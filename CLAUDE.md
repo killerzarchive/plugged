@@ -203,6 +203,24 @@ export const layout = {
 
 ## Visual design system — this is the look to achieve
 
+### Current look (Dec 2026): Clubhouse / Threads / X / BeReal, in black & white
+The user chose this direction. It takes precedence over conflicting specs further down.
+- **Shapes:** mostly rounded squares and rectangles. True circles are only for tiny dots, pips and toggles.
+  - Avatars, for people and businesses, are **squircles**: `<Avatar>` or `borderRadius: squircle(size)` from `constants/layout.ts`.
+  - Buttons are rounded rectangles (`btnRadius` 12; small buttons 9–11), never pills.
+  - Chips and filter tags use `chipRadius` (10).
+  - Photo cards use `photoRadius` (20).
+- **Feed:** Threads-style rows, full width, with hairline separators and a 40 px squircle avatar in the left
+  column (`components/feed/ProofPost.tsx`). Proof photos are BeReal-style 4:5 rounded cards with the
+  business inset top-left and a location pin chip bottom-left.
+- **Discover** (`app/(tabs)/feed.tsx`):
+  - a top bar with the wordmark centered, search on the left and the bell on the right;
+  - a "Who did you support today?" composer row that opens the check-in flow;
+  - cause filters, then today's proof posts, then nearby businesses.
+- **Tab bar:** flat and icon-only (no labels) with a hairline top border. Check-in is a rounded-rectangle button inside the bar.
+- **Story viewer:** always dark, with the photo in a rounded card (not edge to edge), the author above and the location pin below.
+- **Colour:** monochrome only. No pastel avatar fallbacks, and no blue, green or gold accents; `C.danger` is the only exception.
+
 **The aesthetic:** iOS 18-inspired. Pure black and white only. No color accents.
 No gradients. No shadows. No glow. Hierarchy is built entirely through opacity,
 weight, and spacing. Clean, sleek, modern.

@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 300,
+    borderRadius: 10,
     borderWidth: 1.5,
   },
   subTagLabel: {
@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
   avatar: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 13,
     overflow: "hidden",
   },
   rowName: {

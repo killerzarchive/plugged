@@ -1,10 +1,11 @@
 import { isLiveStory, storyHoursLeft } from "@/lib/proof";
-import { getAvatarColor } from "@/lib/avatarColor";
+import { layout, squircle } from "@/constants/layout";
+import { timeAgo } from "@/lib/time";
 import { gql } from "@apollo/client";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
-import { ChevronRight, MapPin, X } from "lucide-react-native";
+import { ChevronRight, MapPin, Store, X } from "lucide-react-native";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -30,7 +31,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 // dark regardless of theme — like every full-screen photo viewer.
 const INK = "#FFFFFF";
 const INK_DIM = "rgba(255,255,255,0.6)";
-const SCRIM = "rgba(0,0,0,0.45)";
 const STORY_MS = 5000;
 
 const STORIES_QUERY = gql`
@@ -38,6 +38,7 @@ const STORIES_QUERY = gql`
     business(businessId: $businessId) {
       id
       name
+      avatar
       location { address }
       posts {
         id
@@ -62,6 +63,7 @@ interface StoriesData {
   business: {
     id: string;
     name: string;
+    avatar?: string | null;
     location?: { address?: string | null } | null;
     posts?: StoryPost[] | null;
   } | null;
@@ -139,18 +141,11 @@ export default function StoryViewer() {
   const hoursLeft = story.createdAt ? storyHoursLeft(story.createdAt, now) : 0;
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
       <StatusBar barStyle="light-content" />
-      <Image source={{ uri: story.media ?? undefined }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-
-      {/* Tap zones: left third goes back, the rest goes forward */}
-      <View style={styles.tapRow}>
-        <Pressable style={styles.tapPrev} onPress={prev} />
-        <Pressable style={styles.tapNext} onPress={next} />
-      </View>
 
       {/* Top: progress bars + author */}
-      <View style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
+      <View style={styles.top}>
         <View style={styles.bars}>
           {stories.map((s, i) => (
             <View key={s.id} style={styles.barTrack}>
@@ -160,112 +155,162 @@ export default function StoryViewer() {
           ))}
         </View>
         <View style={styles.authorRow}>
-          <View style={[styles.avatar, { backgroundColor: getAvatarColor(author?.name) }]}>
-            {author?.pfp ? (
-              <Image source={{ uri: author.pfp }} style={StyleSheet.absoluteFill} />
-            ) : (
-              <Text style={styles.avatarInitial}>{author?.name?.[0]?.toUpperCase() ?? "?"}</Text>
-            )}
-          </View>
           <Pressable
-            style={styles.authorText}
+            style={styles.authorTap}
             onPress={() => {
               if (author?.id) router.push(`/user/${author.id}`);
             }}
           >
-            <Text style={styles.authorName} numberOfLines={1}>{author?.name ?? "Someone"}</Text>
-            <Text style={styles.authorMeta}>Supported · expires in {hoursLeft}h</Text>
+            <View style={styles.avatar}>
+              {author?.pfp ? (
+                <Image source={{ uri: author.pfp }} style={StyleSheet.absoluteFill} />
+              ) : (
+                <Text style={styles.avatarInitial}>{author?.name?.[0]?.toUpperCase() ?? "?"}</Text>
+              )}
+            </View>
+            <View style={styles.authorText}>
+              <Text style={styles.authorName} numberOfLines={1}>{author?.name ?? "Someone"}</Text>
+              <Text style={styles.authorMeta}>
+                {timeAgo(story.createdAt, now)} · gone in {hoursLeft}h
+              </Text>
+            </View>
           </Pressable>
           <TouchableOpacity
             onPress={close}
             activeOpacity={0.82}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            style={styles.closeBtn}
           >
-            <X size={22} color={INK} strokeWidth={2} />
+            <X size={18} color={INK} strokeWidth={2.2} />
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Bottom: location pin → business */}
+      {/* BeReal-style photo card with the business inset */}
+      <View style={styles.card}>
+        <Image source={{ uri: story.media ?? undefined }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        <View style={styles.tapRow}>
+          <Pressable style={styles.tapPrev} onPress={prev} />
+          <Pressable style={styles.tapNext} onPress={next} />
+        </View>
+        <View style={styles.inset} pointerEvents="none">
+          {data.business.avatar ? (
+            <Image source={{ uri: data.business.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          ) : (
+            <Store size={22} color={INK} strokeWidth={1.8} />
+          )}
+        </View>
+      </View>
+
+      {/* Location pin → business */}
       <TouchableOpacity
         activeOpacity={0.85}
         onPress={() => {
           Haptics.selectionAsync();
           router.replace(`/business/${data.business!.id}`);
         }}
-        style={[styles.pin, { bottom: insets.bottom + 20 }]}
+        style={styles.pin}
       >
-        <MapPin size={16} color={INK} strokeWidth={2} />
+        <View style={styles.pinIcon}>
+          <MapPin size={16} color={INK} strokeWidth={2} />
+        </View>
         <View style={styles.pinText}>
           <Text style={styles.pinName} numberOfLines={1}>{data.business.name}</Text>
           {data.business.location?.address ? (
             <Text style={styles.pinAddr} numberOfLines={1}>{data.business.location.address}</Text>
           ) : null}
         </View>
-        <ChevronRight size={16} color={INK} strokeWidth={2} />
+        <ChevronRight size={16} color={INK_DIM} strokeWidth={2} />
       </TouchableOpacity>
     </View>
   );
 }
 
+const INSET = 64;
+const SURFACE = "#161616";
+
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#000000" },
+  root: { flex: 1, backgroundColor: "#000000", gap: 12 },
   center: { alignItems: "center", justifyContent: "center", padding: 24 },
-  tapRow: { ...StyleSheet.absoluteFill, flexDirection: "row" },
-  tapPrev: { flex: 1 },
-  tapNext: { flex: 2 },
-  top: { position: "absolute", top: 0, left: 0, right: 0, paddingHorizontal: 12, gap: 10 },
+  top: { paddingHorizontal: 14, gap: 12 },
   bars: { flexDirection: "row", gap: 4 },
-  barTrack: { flex: 1, height: 2.5, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.3)", overflow: "hidden" },
+  barTrack: { flex: 1, height: 3, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.22)", overflow: "hidden" },
   barFill: { height: "100%", backgroundColor: INK },
   barFull: { width: "100%" },
   authorRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  authorTap: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
   avatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 38,
+    height: 38,
+    borderRadius: squircle(38),
+    backgroundColor: SURFACE,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarInitial: { color: "#000000", fontFamily: "Roobert-Bold", fontSize: 14 },
+  avatarInitial: { color: INK, fontFamily: "Roobert-Bold", fontSize: 15 },
   authorText: { flex: 1 },
-  authorName: {
-    color: INK,
-    fontFamily: "Roobert-SemiBold",
-    fontSize: 14,
-    textShadowColor: SCRIM,
-    textShadowRadius: 6,
+  authorName: { color: INK, fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.3 },
+  authorMeta: { color: INK_DIM, fontFamily: "Roobert-Regular", fontSize: 12, marginTop: 1 },
+  closeBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: SURFACE,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  authorMeta: {
-    color: INK_DIM,
-    fontFamily: "Roobert-Regular",
-    fontSize: 11,
-    textShadowColor: SCRIM,
-    textShadowRadius: 6,
+  card: {
+    flex: 1,
+    marginHorizontal: 8,
+    borderRadius: layout.photoRadius + 4,
+    overflow: "hidden",
+    backgroundColor: SURFACE,
+  },
+  tapRow: { ...StyleSheet.absoluteFill, flexDirection: "row" },
+  tapPrev: { flex: 1 },
+  tapNext: { flex: 2 },
+  inset: {
+    position: "absolute",
+    top: 14,
+    left: 14,
+    width: INSET,
+    height: INSET,
+    borderRadius: squircle(INSET),
+    borderWidth: 2.5,
+    borderColor: "#000000",
+    backgroundColor: SURFACE,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
   },
   pin: {
-    position: "absolute",
-    left: 16,
-    right: 16,
+    marginHorizontal: 8,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    gap: 12,
+    padding: 10,
     borderRadius: 16,
-    backgroundColor: SCRIM,
+    backgroundColor: SURFACE,
+  },
+  pinIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   pinText: { flex: 1 },
-  pinName: { color: INK, fontFamily: "Roobert-SemiBold", fontSize: 14 },
-  pinAddr: { color: INK_DIM, fontFamily: "Roobert-Regular", fontSize: 11, marginTop: 1 },
+  pinName: { color: INK, fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.2 },
+  pinAddr: { color: INK_DIM, fontFamily: "Roobert-Regular", fontSize: 12, marginTop: 1 },
   emptyTitle: { color: INK, fontFamily: "Roobert-Bold", fontSize: 18 },
   emptySub: { color: INK_DIM, fontFamily: "Roobert-Regular", fontSize: 13, marginTop: 6 },
   emptyBtn: {
     marginTop: 20,
     paddingHorizontal: 22,
     height: 42,
-    borderRadius: 21,
+    borderRadius: 12,
     backgroundColor: INK,
     alignItems: "center",
     justifyContent: "center",

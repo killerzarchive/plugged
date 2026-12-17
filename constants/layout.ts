@@ -21,6 +21,11 @@ export const layout = {
   avatarLg:      72,
   badgeSize:     34,
   borderWidth:   StyleSheet.hairlineWidth,
+  // Shape language (Clubhouse / Threads / BeReal): squircle avatars,
+  // rounded-rectangle buttons and chips, big soft photo cards. Reserve true
+  // circles for tiny dots and toggles only.
+  chipRadius:    10,
+  photoRadius:   20,
   gap: {
     xs:  4,
     sm:  8,
@@ -29,4 +34,9 @@ export const layout = {
     xl:  28,
     xxl: 40,
   },
+}
+
+/** Corner radius for a square-ish ("squircle") avatar or tile of this size. */
+export function squircle(size: number): number {
+  return Math.round(size * 0.32);
 }

@@ -1,7 +1,6 @@
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "@/constants/mapStyle";
 import { useColors } from "@/contexts/theme";
 import { type Palette, useThemedStyles } from "@/hooks/useThemedStyles";
-import { getAvatarColor } from "@/lib/avatarColor";
 import { gql } from "@apollo/client";
 import { useMutation, useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
@@ -23,7 +22,6 @@ import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
-const BLUE = "#0A84FF";
 const MAP_H = 200;
 const AVATAR_SIZE = 72;
 
@@ -91,7 +89,7 @@ function UserPin({ uri, name }: { uri?: string; name: string }) {
     <View style={{ alignItems: "center" }}>
       <View style={pinStyles.circle}>
         {uri ? (
-          <Image source={{ uri }} style={{ width: "100%", height: "100%", borderRadius: 999 }} resizeMode="cover" />
+          <Image source={{ uri }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
         ) : (
           <Text style={[pinStyles.initial, { color: C.txt }]}>{initial}</Text>
         )}
@@ -104,7 +102,7 @@ function UserPin({ uri, name }: { uri?: string; name: string }) {
 const makePinStyles = (C: Palette) => StyleSheet.create({
   initial: { fontFamily: "Roobert-Bold", fontSize: 14 },
   circle: {
-    width: 42, height: 42, borderRadius: 21,
+    width: 42, height: 42, borderRadius: 13,
     backgroundColor: C.card, borderWidth: 2, borderColor: C.accent,
     overflow: "hidden", alignItems: "center", justifyContent: "center",
   },
@@ -166,7 +164,7 @@ export default function UserPage() {
         <StatusBar barStyle={C.statusBar} />
         <Text style={styles.notFound}>User not found</Text>
         <TouchableOpacity onPress={() => router.back()} activeOpacity={0.82}>
-          <Text style={{ color: BLUE, fontFamily: "Roobert-SemiBold", fontSize: 14 }}>Go back</Text>
+          <Text style={{ color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 14 }}>Go back</Text>
         </TouchableOpacity>
       </View>
     );
@@ -184,11 +182,11 @@ export default function UserPage() {
             <ArrowLeft size={18} color={C.txt} strokeWidth={2} />
           </TouchableOpacity>
           <Text style={styles.navTitle}>{user.name}</Text>
-          <View style={[styles.navAvatar, !user.pfp && { backgroundColor: getAvatarColor(user.name) }]}>
+          <View style={[styles.navAvatar, !user.pfp && { backgroundColor: C.card2 }]}>
             {user.pfp ? (
               <Image source={{ uri: user.pfp }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
             ) : (
-              <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 13 }}>{initial}</Text>
+              <Text style={{ color: C.txt, fontFamily: "Roobert-Bold", fontSize: 13 }}>{initial}</Text>
             )}
           </View>
         </View>
@@ -232,11 +230,11 @@ export default function UserPage() {
         {/* ── Profile panel ─────────────────────────────────────────────────── */}
         <View style={{ position: "relative" }}>
           <View style={styles.avatarFloater}>
-            <View style={[styles.avatar, { backgroundColor: user.pfp ? C.card : getAvatarColor(user.name) }]}>
+            <View style={[styles.avatar, { backgroundColor: user.pfp ? C.card : C.card2 }]}>
               {user.pfp ? (
                 <Image source={{ uri: user.pfp }} style={StyleSheet.absoluteFill} resizeMode="cover" />
               ) : (
-                <Text style={[styles.avatarInitial, { color: "#000000" }]}>{initial}</Text>
+                <Text style={[styles.avatarInitial, { color: C.txt }]}>{initial}</Text>
               )}
             </View>
           </View>
@@ -244,7 +242,7 @@ export default function UserPage() {
           <View style={styles.panel}>
             {/* Identity */}
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: BLUE }} />
+              <View style={{ width: 8, height: 8, borderRadius: 3, backgroundColor: C.txt }} />
               <Text style={styles.name}>{user.name}</Text>
             </View>
 
@@ -312,7 +310,7 @@ const makeStyles = (C: Palette) => StyleSheet.create({
     justifyContent: "space-between",
   },
   navBack: {
-    width: 36, height: 36, borderRadius: 18,
+    width: 36, height: 36, borderRadius: 12,
     backgroundColor: C.card,
     borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
     alignItems: "center", justifyContent: "center",
@@ -322,7 +320,7 @@ const makeStyles = (C: Palette) => StyleSheet.create({
     flex: 1, textAlign: "center", marginHorizontal: 10,
   },
   navAvatar: {
-    width: 36, height: 36, borderRadius: 18,
+    width: 36, height: 36, borderRadius: 12,
     backgroundColor: C.card, borderWidth: 2, borderColor: C.accent,
     overflow: "hidden", alignItems: "center", justifyContent: "center",
   },
@@ -335,7 +333,7 @@ const makeStyles = (C: Palette) => StyleSheet.create({
   },
   avatar: {
     width: AVATAR_SIZE, height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
+    borderRadius: Math.round(AVATAR_SIZE * 0.32),
     overflow: "hidden", alignItems: "center", justifyContent: "center",
     borderWidth: 5, borderColor: C.bg,
   },
@@ -344,7 +342,7 @@ const makeStyles = (C: Palette) => StyleSheet.create({
   },
   panel: {
     marginTop: -42,
-    borderRadius: 40,
+    borderRadius: 28,
     backgroundColor: C.bg,
     paddingTop: AVATAR_SIZE / 2 + 12,
     paddingBottom: 22,

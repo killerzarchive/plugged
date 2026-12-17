@@ -2,7 +2,6 @@ import { PFP_MUTATION, UPDATE_LOCATION } from "@/app/apollo/mutations/app";
 import { ME_QUERY } from "@/app/apollo/queries/general";
 import { useColors } from "@/contexts/theme";
 import { type Palette, useThemedStyles } from "@/hooks/useThemedStyles";
-import { getAvatarColor } from "@/lib/avatarColor";
 import { pickImage, uploadPfp } from "@/lib/uploadPfp";
 import { useMutation, useQuery } from "@apollo/client/react";
 import * as ExpoLocation from "expo-location";
@@ -25,7 +24,6 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const BLUE = "#0A84FF";
 
 interface MeData {
   me: {
@@ -204,7 +202,7 @@ export default function EditProfileScreen() {
             onPress={handlePickImage}
             activeOpacity={0.82}
             disabled={uploading}
-            style={[styles.avatarWrap, !currentPfp && { backgroundColor: getAvatarColor(me?.name) }]}
+            style={[styles.avatarWrap, !currentPfp && { backgroundColor: C.card2 }]}
           >
             {currentPfp ? (
               <Image
@@ -213,7 +211,7 @@ export default function EditProfileScreen() {
                 resizeMode="cover"
               />
             ) : (
-              <Text style={[styles.avatarInitial, { color: "#000000" }]}>{initial}</Text>
+              <Text style={[styles.avatarInitial, { color: C.txt }]}>{initial}</Text>
             )}
             <View style={styles.cameraOverlay}>
               {uploading ? (
@@ -278,9 +276,9 @@ export default function EditProfileScreen() {
             style={styles.locateBtn}
           >
             {locating ? (
-              <ActivityIndicator color={BLUE} size="small" />
+              <ActivityIndicator color={C.txt} size="small" />
             ) : (
-              <MapPin size={13} color={BLUE} strokeWidth={2} />
+              <MapPin size={13} color={C.txt} strokeWidth={2} />
             )}
             <Text style={styles.locateBtnText}>
               {locating ? "Detecting…" : "Use current location"}
@@ -322,7 +320,7 @@ const makeStyles = (C: Palette) => StyleSheet.create({
   backBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: C.card,
     alignItems: "center",
     justifyContent: "center",
@@ -371,7 +369,7 @@ const makeStyles = (C: Palette) => StyleSheet.create({
   avatarWrap: {
     width: 88,
     height: 88,
-    borderRadius: 44,
+    borderRadius: 28,
     backgroundColor: C.card,
     overflow: "hidden",
     alignItems: "center",
@@ -427,7 +425,7 @@ const makeStyles = (C: Palette) => StyleSheet.create({
     alignSelf: "flex-start",
   },
   locateBtnText: {
-    color: BLUE,
+    color: C.txt,
     fontFamily: "Roobert-SemiBold",
     fontSize: 12,
     letterSpacing: -0.1,

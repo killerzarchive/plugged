@@ -294,7 +294,7 @@ const styles = StyleSheet.create({
   iconBtn: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: 11,
     borderWidth: layout.borderWidth,
     alignItems: "center",
     justifyContent: "center",
@@ -350,7 +350,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 16,
+    borderRadius: 10,
     borderWidth: layout.borderWidth,
   },
   chipText: { fontFamily: "Roobert-SemiBold", fontSize: 12 },

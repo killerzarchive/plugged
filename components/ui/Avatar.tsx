@@ -1,55 +1,65 @@
+import { layout, squircle } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
-import { layout } from "@/constants/layout";
-import { getAvatarColor } from "@/lib/avatarColor";
 import React from "react";
-import { Image, Text, View, ViewStyle } from "react-native";
+import { Image, StyleSheet, Text, View, ViewStyle } from "react-native";
 
-interface AvatarProps {
+export interface AvatarProps {
   uri?: string | null;
   name?: string;
   size?: number;
   style?: ViewStyle;
+  /** Draws a ring around the avatar (e.g. someone with a live proof story). */
   active?: boolean;
 }
 
+/**
+ * Squircle avatar (rounded square, Clubhouse-style) for people and businesses.
+ *
+ * @example <Avatar uri={user.pfp} name={user.name} size={40} active />
+ */
 export function Avatar({ uri, name, size = layout.avatarSm, style, active = false }: AvatarProps) {
   const C = useColors();
-  const radius = size / 2;
-  const fontSize = size * 0.38;
-
-  const activeRing = active ? (
-    <View style={{
-      position: "absolute",
-      top: -3, left: -3,
-      width: size + 6, height: size + 6, borderRadius: radius + 3,
-      borderWidth: 1.5, borderColor: C.accent,
-    }} />
-  ) : null;
-
-  if (uri) {
-    return (
-      <View style={[{ width: size, height: size }, style]}>
-        <Image
-          source={{ uri }}
-          style={{ width: size, height: size, borderRadius: radius }}
-        />
-        {activeRing}
-      </View>
-    );
-  }
+  const radius = squircle(size);
+  const ringGap = 3;
 
   return (
-    <View style={[{ width: size, height: size }, C.elevation1, style]}>
-      <View style={{
-        width: size, height: size, borderRadius: radius,
-        backgroundColor: getAvatarColor(name),
-        alignItems: "center", justifyContent: "center",
-      }}>
-        <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize }}>
-          {name ? name.charAt(0).toUpperCase() : "?"}
-        </Text>
-      </View>
-      {activeRing}
+    <View style={[{ width: size, height: size }, style]}>
+      {uri ? (
+        <Image source={{ uri }} style={{ width: size, height: size, borderRadius: radius, backgroundColor: C.card2 }} />
+      ) : (
+        <View
+          style={[
+            styles.fallback,
+            { width: size, height: size, borderRadius: radius, backgroundColor: C.card2, borderColor: C.border },
+          ]}
+        >
+          <Text style={[styles.initial, { fontSize: size * 0.4, color: C.txt }]}>
+            {name ? name.charAt(0).toUpperCase() : "?"}
+          </Text>
+        </View>
+      )}
+      {active && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.ring,
+            {
+              top: -ringGap,
+              left: -ringGap,
+              width: size + ringGap * 2,
+              height: size + ringGap * 2,
+              borderRadius: radius + ringGap,
+              borderColor: C.accent,
+            },
+          ]}
+        />
+      )}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  fallback: { alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth },
+  initial: { fontFamily: "Roobert-Bold" },
+  ring: { position: "absolute", borderWidth: 1.5 },
+});

@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
   backBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: layout.borderWidth,
@@ -567,7 +567,7 @@ const styles = StyleSheet.create({
   pill: {
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: 10,
     borderWidth: layout.borderWidth,
   },
   dashedPill: {
@@ -576,7 +576,7 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: 10,
     borderWidth: layout.borderWidth,
     borderStyle: "dashed",
   },
@@ -593,7 +593,7 @@ const styles = StyleSheet.create({
   inlineInput: {
     flex: 1,
     borderWidth: layout.borderWidth,
-    borderRadius: 20,
+    borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 8,
     fontSize: 12,
@@ -601,7 +601,7 @@ const styles = StyleSheet.create({
   },
   inlineAddBtn: {
     paddingHorizontal: 16,
-    borderRadius: 20,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: layout.borderWidth,

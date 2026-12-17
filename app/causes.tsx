@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
   backBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: 12,
     borderWidth: layout.borderWidth,
     borderColor: "transparent",
     alignItems: "center",
@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
     gap: 6,
     height: 36,
     paddingHorizontal: 14,
-    borderRadius: 18,
+    borderRadius: 10,
     borderWidth: layout.borderWidth,
   },
   chipText: { fontFamily: "Roobert-SemiBold", fontSize: 13 },

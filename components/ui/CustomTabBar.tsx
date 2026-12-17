@@ -1,7 +1,6 @@
 import { layout } from "@/constants/layout";
 import { ProfileIcon, TabIconProps } from "@/components/ui/TabIcons";
 import { useColors } from "@/contexts/theme";
-import { getAvatarColor } from "@/lib/avatarColor";
 import type {
   BottomTabBarProps,
   BottomTabNavigationOptions,
@@ -66,15 +65,11 @@ export function CustomTabBar({
       {/* Flush to the bottom edge with rounded top corners only — no fill
           behind it, so the rounding actually shows against the screen
           instead of being masked by an opaque square of the same color. */}
+      {/* Flat, icon-only bar (Threads / X): hairline top, no labels. */}
       <View
         style={[
           styles.dock,
-          {
-            backgroundColor: C.bg,
-            paddingBottom: insets.bottom,
-            borderTopLeftRadius: layout.cardRadiusLg,
-            borderTopRightRadius: layout.cardRadiusLg,
-          },
+          { backgroundColor: C.bg, borderTopColor: C.border, paddingBottom: insets.bottom },
         ]}
       >
         <View style={styles.dockRow}>
@@ -84,37 +79,37 @@ export function CustomTabBar({
             if (!route || !config) return null;
             const { Icon, label } = config;
             const isActive = route.key === activeKey;
+            const tint = isActive ? C.txt : C.iconMuted;
 
             return (
               <TouchableOpacity
                 key={route.key}
                 onPress={() => navigateTo(route)}
                 activeOpacity={0.82}
+                accessibilityRole="tab"
+                accessibilityLabel={label}
+                accessibilityState={{ selected: isActive }}
                 style={styles.btn}
               >
                 {slot === "checkin" ? (
-                  <View style={[styles.checkinBtn, { backgroundColor: C.accent, borderColor: C.bg }]}>
-                    <Icon size={20} color={C.accentInv} strokeWidth={2} />
+                  <View style={[styles.checkinBtn, { backgroundColor: isActive ? C.accent : C.card, borderColor: C.border }]}>
+                    <Icon size={20} color={isActive ? C.accentInv : C.txt} strokeWidth={2} />
                   </View>
                 ) : slot === "profile" ? (
-                  avatarUri ? (
-                    <Image source={{ uri: avatarUri }} style={styles.avatar} />
-                  ) : (
-                    <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: getAvatarColor(avatarName) }]}>
-                      <Text style={styles.avatarFallbackText}>
-                        {avatarName ? avatarName.charAt(0).toUpperCase() : "?"}
-                      </Text>
-                    </View>
-                  )
+                  <View style={[styles.avatarRing, { borderColor: isActive ? C.txt : "transparent" }]}>
+                    {avatarUri ? (
+                      <Image source={{ uri: avatarUri }} style={[styles.avatar, { backgroundColor: C.card2 }]} />
+                    ) : (
+                      <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: C.card2 }]}>
+                        <Text style={[styles.avatarFallbackText, { color: C.txt }]}>
+                          {avatarName ? avatarName.charAt(0).toUpperCase() : "?"}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
                 ) : (
-                  <Icon size={20} color={isActive ? C.txt : C.iconMuted} strokeWidth={1.8} />
+                  <Icon size={25} color={tint} strokeWidth={isActive ? 2.4 : 1.8} />
                 )}
-                <Text
-                  style={[styles.label, { color: isActive ? C.txt : C.iconMuted }]}
-                  numberOfLines={1}
-                >
-                  {label}
-                </Text>
               </TouchableOpacity>
             );
           })}
@@ -133,33 +128,37 @@ const styles = StyleSheet.create({
   },
   dock: {
     width: "100%",
+    borderTopWidth: layout.borderWidth,
   },
   dockRow: {
     flexDirection: "row",
     alignItems: "center",
     height: DOCK_HEIGHT,
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
   },
   btn: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 3,
     height: "100%",
   },
   checkinBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    borderWidth: 3,
+    width: 54,
+    height: 40,
+    borderRadius: 13,
+    borderWidth: layout.borderWidth,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: -18,
+  },
+  avatarRing: {
+    padding: 2,
+    borderRadius: 11,
+    borderWidth: 1.5,
   },
   avatar: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 24,
+    height: 24,
+    borderRadius: 8,
     overflow: "hidden",
   },
   avatarFallback: {
@@ -167,13 +166,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   avatarFallbackText: {
-    color: "#000000",
     fontFamily: "Roobert-Bold",
-    fontSize: 10,
-  },
-  label: {
-    fontFamily: "Roobert-SemiBold",
-    fontSize: 9,
-    letterSpacing: 0.02,
+    fontSize: 11,
   },
 });

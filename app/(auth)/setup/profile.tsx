@@ -132,12 +132,12 @@ export default function ProfileSetupScreen() {
                 {pfpUri ? (
                   <Image
                     source={{ uri: pfpUri }}
-                    style={{ height: 128, width: 128, borderRadius: 64 }}
+                    style={{ height: 128, width: 128, borderRadius: 41 }}
                   />
                 ) : (
                   <View
                     style={{
-                      height: 128, width: 128, borderRadius: 64,
+                      height: 128, width: 128, borderRadius: 41,
                       backgroundColor: C.bg2,
                       alignItems: "center", justifyContent: "center",
                     }}

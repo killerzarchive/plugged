@@ -21,7 +21,6 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const BLUE = "#0A84FF";
 
 const CLAIM_STATUS_QUERY = gql`
   query ClaimStatus($businessId: Int!) {
@@ -120,14 +119,14 @@ export default function ClaimBusinessScreen() {
 
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled">
         <View style={styles.iconBadge}>
-          <ShieldCheck size={28} color={BLUE} strokeWidth={1.8} />
+          <ShieldCheck size={28} color={C.txt} strokeWidth={1.8} />
         </View>
 
         <Text style={styles.heading}>{business?.name ?? "This business"}</Text>
 
         {business?.claimed ? (
           <View style={styles.statusCard}>
-            <CheckCircle2 size={20} color={C.success} strokeWidth={2} />
+            <CheckCircle2 size={20} color={C.txt} strokeWidth={2} />
             <Text style={styles.statusTitle}>Already claimed</Text>
             <Text style={styles.statusBody}>This business has already been claimed by its owner.</Text>
           </View>
@@ -201,7 +200,7 @@ function ClaimStatusView({ claim }: { claim: Claim }) {
   if (claim.status === "APPROVED") {
     return (
       <View style={styles.statusCard}>
-        <CheckCircle2 size={20} color={C.success} strokeWidth={2} />
+        <CheckCircle2 size={20} color={C.txt} strokeWidth={2} />
         <Text style={styles.statusTitle}>Claim approved</Text>
         <Text style={styles.statusBody}>You're now the verified owner of this business.</Text>
       </View>
@@ -220,7 +219,7 @@ function ClaimStatusView({ claim }: { claim: Claim }) {
   }
   return (
     <View style={styles.statusCard}>
-      <Clock size={20} color={BLUE} strokeWidth={2} />
+      <Clock size={20} color={C.txt} strokeWidth={2} />
       <Text style={styles.statusTitle}>Pending review</Text>
       <Text style={styles.statusBody}>
         We couldn't auto-verify your contact info. Our team is reviewing your claim and will follow up soon.
@@ -236,13 +235,13 @@ const makeStyles = (C: Palette) => StyleSheet.create({
     paddingHorizontal: 16, paddingBottom: 12,
   },
   navBack: {
-    width: 44, height: 44, borderRadius: 22, backgroundColor: C.card,
+    width: 44, height: 44, borderRadius: 14, backgroundColor: C.card,
     alignItems: "center", justifyContent: "center",
   },
   navTitle: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 16, flex: 1, textAlign: "center", marginHorizontal: 10 },
   iconBadge: {
-    alignSelf: "center", width: 56, height: 56, borderRadius: 28,
-    backgroundColor: "rgba(10,132,255,0.12)", alignItems: "center", justifyContent: "center",
+    alignSelf: "center", width: 56, height: 56, borderRadius: 18,
+    backgroundColor: C.pill, alignItems: "center", justifyContent: "center",
     marginTop: 12, marginBottom: 14,
   },
   heading: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 20, textAlign: "center", letterSpacing: -0.4 },

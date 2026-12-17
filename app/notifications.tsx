@@ -479,7 +479,7 @@ const styles = StyleSheet.create({
   filterChip: {
     paddingHorizontal: 18,
     paddingVertical: 9,
-    borderRadius: 22,
+    borderRadius: 10,
   },
   sectionHead: {
     paddingHorizontal: 20,
@@ -514,7 +514,7 @@ const styles = StyleSheet.create({
   avatarCircle: {
     width: 52,
     height: 52,
-    borderRadius: 26,
+    borderRadius: 17,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
@@ -550,7 +550,7 @@ const styles = StyleSheet.create({
   emptyIcon: {
     width: 64,
     height: 64,
-    borderRadius: 32,
+    borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
   },

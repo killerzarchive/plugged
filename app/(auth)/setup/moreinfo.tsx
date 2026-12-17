@@ -115,11 +115,11 @@ export default function MoreInfoScreen() {
         >
           {pfpUri ? (
             <View style={C.elevation1}>
-              <Image source={{ uri: pfpUri }} style={{ width: 96, height: 96, borderRadius: 48 }} />
+              <Image source={{ uri: pfpUri }} style={{ width: 96, height: 96, borderRadius: 31 }} />
             </View>
           ) : (
             <View
-              style={[{ width: 96, height: 96, borderRadius: 48, backgroundColor: C.bg2, alignItems: "center", justifyContent: "center" }, C.elevation1]}
+              style={[{ width: 96, height: 96, borderRadius: 31, backgroundColor: C.bg2, alignItems: "center", justifyContent: "center" }, C.elevation1]}
             >
               {uploading ? (
                 <ActivityIndicator color={C.txt} size="small" />

@@ -4,7 +4,6 @@ import { CauseTagGroup, groupCauseTags } from "@/constants/causeTagGroups";
 import { Glass } from "@/components/ui/Glass";
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "@/constants/mapStyle";
 import { useColors } from "@/contexts/theme";
-import { getAvatarColor } from "@/lib/avatarColor";
 import { isLiveStory } from "@/lib/proof";
 import { formatTagLabel } from "@/lib/tagName";
 import { gql } from "@apollo/client";
@@ -139,7 +138,7 @@ function BusinessPin({ uri, name }: { uri?: string; name: string }) {
     <View style={{ alignItems: "center" }}>
       <View style={[pinStyles.circle, { backgroundColor: C.card, borderColor: C.txt }]}>
         {uri
-          ? <Image source={{ uri }} style={{ width: "100%", height: "100%", borderRadius: 999 }} resizeMode="cover" />
+          ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
           : <Text style={{ color: C.txt, fontFamily: "Roobert-Bold", fontSize: 14 }}>{name[0]?.toUpperCase()}</Text>
         }
       </View>
@@ -150,7 +149,7 @@ function BusinessPin({ uri, name }: { uri?: string; name: string }) {
 
 const pinStyles = StyleSheet.create({
   circle: {
-    width: 42, height: 42, borderRadius: 21,
+    width: 42, height: 42, borderRadius: 13,
     borderWidth: 2,
     overflow: "hidden", alignItems: "center", justifyContent: "center",
   },
@@ -437,7 +436,7 @@ export default function BusinessPage() {
           <View style={styles.panel}>
             {/* Identity */}
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent }} />
+              <View style={{ width: 8, height: 8, borderRadius: 3, backgroundColor: C.accent }} />
               <Text style={styles.name}>{business.name}</Text>
             </View>
 
@@ -458,8 +457,8 @@ export default function BusinessPage() {
                 {business.author.pfp ? (
                   <Image source={{ uri: business.author.pfp }} style={styles.authorAvatar} resizeMode="cover" />
                 ) : (
-                  <View style={[styles.authorAvatar, { backgroundColor: getAvatarColor(business.author.name), alignItems: "center", justifyContent: "center" }]}>
-                    <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 9 }}>{business.author.name[0]?.toUpperCase()}</Text>
+                  <View style={[styles.authorAvatar, { backgroundColor: C.card2, alignItems: "center", justifyContent: "center" }]}>
+                    <Text style={{ color: C.txt, fontFamily: "Roobert-Bold", fontSize: 9 }}>{business.author.name[0]?.toUpperCase()}</Text>
                   </View>
                 )}
                 <Text style={styles.authorName} numberOfLines={1}>by {business.author.name}</Text>
@@ -495,7 +494,7 @@ export default function BusinessPage() {
 
             {business.claimed ? (
               <View style={styles.claimedPill}>
-                <ShieldCheck size={12} color={C.success} strokeWidth={2} />
+                <ShieldCheck size={12} color={C.txt} strokeWidth={2} />
                 <Text style={styles.claimedText}>Claimed by owner</Text>
               </View>
             ) : (
@@ -530,7 +529,7 @@ export default function BusinessPage() {
                     style={styles.storyItem}
                   >
                     <View style={styles.storyRing}>
-                      <View style={[styles.storyAvatar, { backgroundColor: getAvatarColor(a.name) }]}>
+                      <View style={[styles.storyAvatar, { backgroundColor: C.card2 }]}>
                         {a.pfp
                           ? <Image source={{ uri: a.pfp }} style={StyleSheet.absoluteFill} resizeMode="cover" />
                           : <Text style={styles.storyInitial}>{a.name[0]?.toUpperCase()}</Text>}
@@ -591,7 +590,7 @@ export default function BusinessPage() {
               <View style={{ gap: 8 }}>
                 {(business.tags ?? []).map((bt) => {
                   const statusColor =
-                    bt.status === "CONFIRMED" ? C.success : bt.status === "DISPUTED" ? C.danger : C.txt3;
+                    bt.status === "CONFIRMED" ? C.txt : bt.status === "DISPUTED" ? C.danger : C.txt3;
                   return (
                     <View key={bt.id} style={styles.tagRow}>
                       <View style={{ flex: 1 }}>
@@ -609,7 +608,7 @@ export default function BusinessPage() {
                           activeOpacity={0.82}
                           style={[styles.voteBtn, bt.myVote?.vote === "CONFIRM" && styles.voteBtnConfirmActive]}
                         >
-                          <Check size={14} color={bt.myVote?.vote === "CONFIRM" ? C.bg : C.success} strokeWidth={2.5} />
+                          <Check size={14} color={bt.myVote?.vote === "CONFIRM" ? C.bg : C.txt} strokeWidth={2.5} />
                         </TouchableOpacity>
                         <TouchableOpacity
                           onPress={() => handleVote(bt.id, "DISPUTE")}
@@ -687,8 +686,8 @@ export default function BusinessPage() {
                       {review.user.pfp ? (
                         <Image source={{ uri: review.user.pfp }} style={styles.reviewAvatar} resizeMode="cover" />
                       ) : (
-                        <View style={[styles.reviewAvatar, { backgroundColor: getAvatarColor(review.user.name), alignItems: "center", justifyContent: "center" }]}>
-                          <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 11 }}>{review.user.name[0]?.toUpperCase()}</Text>
+                        <View style={[styles.reviewAvatar, { backgroundColor: C.card2, alignItems: "center", justifyContent: "center" }]}>
+                          <Text style={{ color: C.txt, fontFamily: "Roobert-Bold", fontSize: 11 }}>{review.user.name[0]?.toUpperCase()}</Text>
                         </View>
                       )}
                       <View style={{ flex: 1 }}>
@@ -737,14 +736,14 @@ function createStyles(C: ReturnType<typeof useColors>) {
   storyRow: { gap: 12 },
   storyItem: { alignItems: "center", gap: 5, width: 60 },
   storyRing: {
-    width: 58, height: 58, borderRadius: 29, borderWidth: 2, borderColor: C.accent,
+    width: 58, height: 58, borderRadius: 19, borderWidth: 2, borderColor: C.accent,
     alignItems: "center", justifyContent: "center",
   },
   storyAvatar: {
-    width: 50, height: 50, borderRadius: 25, overflow: "hidden",
+    width: 50, height: 50, borderRadius: 16, overflow: "hidden",
     alignItems: "center", justifyContent: "center",
   },
-  storyInitial: { color: "#000000", fontFamily: "Roobert-Bold", fontSize: 18 },
+  storyInitial: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 18 },
   storyName: { color: C.txt2, fontFamily: "Roobert-Medium", fontSize: 11 },
   navBar: {
     paddingBottom: 12, paddingHorizontal: 16,
@@ -753,7 +752,7 @@ function createStyles(C: ReturnType<typeof useColors>) {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
   },
   navBack: {
-    width: 44, height: 44, borderRadius: 22,
+    width: 44, height: 44, borderRadius: 14,
     backgroundColor: C.card,
     borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
     alignItems: "center", justifyContent: "center",
@@ -766,7 +765,7 @@ function createStyles(C: ReturnType<typeof useColors>) {
     flexDirection: "row", alignItems: "center", gap: 8,
   },
   navDeleteBtn: {
-    width: 44, height: 44, borderRadius: 22,
+    width: 44, height: 44, borderRadius: 14,
     backgroundColor: "rgba(255,69,58,0.12)",
     alignItems: "center", justifyContent: "center",
   },
@@ -786,7 +785,7 @@ function createStyles(C: ReturnType<typeof useColors>) {
     backgroundColor: C.accent, alignItems: "center", justifyContent: "center",
   },
   navCheckinBtnSuccess: {
-    backgroundColor: C.success,
+    backgroundColor: C.txt,
   },
   navCheckinText: {
     color: C.accentInv, fontFamily: "Roobert-Bold", fontSize: 12, letterSpacing: -0.2,
@@ -796,13 +795,13 @@ function createStyles(C: ReturnType<typeof useColors>) {
     left: 0, right: 0, alignItems: "center", zIndex: 10,
   },
   avatar: {
-    width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2,
+    width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: Math.round(AVATAR_SIZE * 0.32),
     overflow: "hidden", alignItems: "center", justifyContent: "center",
     borderWidth: 5, borderColor: C.bg,
   },
   avatarInitial: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 32 },
   panel: {
-    marginTop: -42, borderRadius: 40, backgroundColor: C.bg,
+    marginTop: -42, borderRadius: 28, backgroundColor: C.bg,
     paddingTop: AVATAR_SIZE / 2 + 12, paddingBottom: 22, overflow: "hidden",
   },
   name: {
@@ -812,7 +811,7 @@ function createStyles(C: ReturnType<typeof useColors>) {
   typePill: {
     alignSelf: "center", marginTop: 8,
     paddingHorizontal: 13, paddingVertical: 7,
-    borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
+    borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
   },
   typeText: {
     color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 10, letterSpacing: -0.1,
@@ -824,10 +823,10 @@ function createStyles(C: ReturnType<typeof useColors>) {
   authorRow: {
     flexDirection: "row", alignItems: "center", alignSelf: "center",
     gap: 6, marginTop: 10, paddingHorizontal: 10, paddingVertical: 5,
-    borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
+    borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
   },
   authorAvatar: {
-    width: 18, height: 18, borderRadius: 9, overflow: "hidden",
+    width: 18, height: 18, borderRadius: 6, overflow: "hidden",
   },
   authorName: {
     color: C.txt2, fontFamily: "Roobert-SemiBold",
@@ -847,20 +846,20 @@ function createStyles(C: ReturnType<typeof useColors>) {
   },
   claimedPill: {
     flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "center",
-    marginTop: 12, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
-    backgroundColor: "rgba(50,215,75,0.1)",
+    marginTop: 12, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10,
+    backgroundColor: C.pill,
   },
-  claimedText: { color: C.success, fontFamily: "Roobert-SemiBold", fontSize: 11 },
+  claimedText: { color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 11 },
   claimPill: {
     flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "center",
-    marginTop: 12, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
-    backgroundColor: "rgba(10,132,255,0.1)",
+    marginTop: 12, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10,
+    backgroundColor: C.pill,
   },
   claimText: { color: C.accent, fontFamily: "Roobert-SemiBold", fontSize: 11 },
   addTagBtn: {
     flexDirection: "row", alignItems: "center", gap: 3,
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14,
-    backgroundColor: "rgba(10,132,255,0.1)",
+    backgroundColor: C.pill,
   },
   addTagText: { color: C.accent, fontFamily: "Roobert-Bold", fontSize: 12 },
   tagPicker: {
@@ -880,15 +879,15 @@ function createStyles(C: ReturnType<typeof useColors>) {
     flexDirection: "row", alignItems: "center", gap: 10,
     backgroundColor: C.card, borderRadius: 14, padding: 12,
   },
-  tagStatusDot: { width: 6, height: 6, borderRadius: 3 },
+  tagStatusDot: { width: 6, height: 6, borderRadius: 2 },
   tagName: { color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 13 },
   tagMeta: { color: C.txt2, fontFamily: "Roobert-Regular", fontSize: 11, marginTop: 3 },
   voteBtn: {
-    width: 44, height: 44, borderRadius: 22,
+    width: 44, height: 44, borderRadius: 14,
     alignItems: "center", justifyContent: "center",
     backgroundColor: C.pill,
   },
-  voteBtnConfirmActive: { backgroundColor: C.success },
+  voteBtnConfirmActive: { backgroundColor: C.txt },
   voteBtnDisputeActive: { backgroundColor: C.danger },
   section: { marginTop: 10, marginHorizontal: 12 },
   sectionHeader: {
@@ -931,7 +930,7 @@ function createStyles(C: ReturnType<typeof useColors>) {
     backgroundColor: C.card, borderRadius: 16, padding: 14,
     borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
   },
-  reviewAvatar: { width: 32, height: 32, borderRadius: 16, overflow: "hidden" },
+  reviewAvatar: { width: 32, height: 32, borderRadius: 10, overflow: "hidden" },
   reviewUser: {
     color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 13, letterSpacing: -0.2,
   },
@@ -941,13 +940,13 @@ function createStyles(C: ReturnType<typeof useColors>) {
   // Gold rating treatment — intentionally fixed regardless of theme.
   ratingPill: {
     flexDirection: "row", alignItems: "center", gap: 3,
-    backgroundColor: "rgba(255,215,0,0.08)", borderRadius: 8,
+    backgroundColor: C.pill, borderRadius: 8,
     paddingHorizontal: 7, paddingVertical: 4,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(255,215,0,0.2)",
+    borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
   },
   ratingNum: { color: "#FFD700", fontFamily: "Roobert-Bold", fontSize: 10, marginLeft: 2 },
   reviewDeleteBtn: {
-    marginLeft: 8, width: 26, height: 26, borderRadius: 13,
+    marginLeft: 8, width: 26, height: 26, borderRadius: 8,
     alignItems: "center", justifyContent: "center",
   },
   reviewComment: {
