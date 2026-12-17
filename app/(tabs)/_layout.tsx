@@ -17,11 +17,11 @@ export default function TabLayout() {
       screenOptions={{ headerShown: false }}
       tabBar={(props) => <CustomTabBar {...props} avatarUri={pfp} avatarName={name} />}
     >
-      <Tabs.Screen name="explore" />
-      <Tabs.Screen name="leaderboard" />
       <Tabs.Screen name="feed" />
+      <Tabs.Screen name="explore" />
+      <Tabs.Screen name="checkin" />
+      <Tabs.Screen name="leaderboard" />
       <Tabs.Screen name="profile" />
-      <Tabs.Screen name="create" />
     </Tabs>
   );
 }

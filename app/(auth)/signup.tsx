@@ -17,7 +17,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Svg, { Circle, Polyline, Rect } from "react-native-svg";
+import Svg, { Circle, Polyline } from "react-native-svg";
 import { AuthPayload, SIGNUP_MUTATION } from "../../app/apollo/mutations/auth";
 import { useAuth } from "../../contexts/auth";
 
@@ -183,7 +183,7 @@ export default function SignupScreen() {
           {/* Heading */}
           <Text style={[styles.heading, { color: C.txt }]}>Create your account</Text>
           <Text style={[styles.subheading, { color: C.txt2 }]}>
-            Join your community and start sharing what's happening near you.
+            Find and support businesses that share your values.
           </Text>
 
           {/* First + Last name (side by side) */}
@@ -284,20 +284,6 @@ export default function SignupScreen() {
             }
           </TouchableOpacity>
 
-          {/* OR divider */}
-          <View style={styles.orRow}>
-            <View style={[styles.orLine, { backgroundColor: C.border }]} />
-            <Text style={[styles.orText, { color: C.txt3 }]}>or</Text>
-            <View style={[styles.orLine, { backgroundColor: C.border }]} />
-          </View>
-
-          {/* Sign up with Google */}
-          <TouchableOpacity
-            activeOpacity={0.82}
-            style={[styles.socialBtn, { backgroundColor: C.card, borderColor: C.border }]}
-          >
-            <Text style={[styles.socialBtnText, { color: C.txt }]}>Sign up with Google</Text>
-          </TouchableOpacity>
 
           {/* Link back to login */}
           <View style={styles.loginRow}>

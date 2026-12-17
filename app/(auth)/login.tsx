@@ -17,7 +17,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Svg, { Circle, Line } from "react-native-svg";
+import Svg, { Circle } from "react-native-svg";
 import { AuthPayload, LOGIN_MUTATION } from "../../app/apollo/mutations/auth";
 import { useAuth } from "../../contexts/auth";
 
@@ -32,7 +32,6 @@ function DynamicIsland() {
 
 // ─── Plugged Logo Mark (SVG circle with dots) ─────────────────────────────────
 function PluggedMark({ color, size = 28 }: { color: string; size?: number }) {
-  const r = size / 2;
   const dot = size * 0.12;
   return (
     <Svg width={size} height={size} viewBox="0 0 28 28" fill="none">
@@ -43,27 +42,6 @@ function PluggedMark({ color, size = 28 }: { color: string; size?: number }) {
       <Circle cx="14" cy="20" r={dot} fill={color} />
       <Circle cx="8.5" cy="17" r={dot} fill={color} />
       <Circle cx="8.5" cy="11" r={dot} fill={color} />
-    </Svg>
-  );
-}
-
-// ─── Google / Apple icons (minimal SVG) ──────────────────────────────────────
-function IconGoogle({ size = 18 }: { size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 18 18" fill="none">
-      <Circle cx="9" cy="9" r="8" stroke="#888" strokeWidth={1.2} />
-      <Line x1="9" y1="9" x2="14" y2="9" stroke="#888" strokeWidth={1.2} />
-      <Line x1="9" y1="5" x2="9" y2="13" stroke="#888" strokeWidth={1.2} />
-    </Svg>
-  );
-}
-
-function IconApple({ color, size = 18 }: { color: string; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx="12" cy="8" r="3.5" stroke={color} strokeWidth={1.5} />
-      <Line x1="12" y1="11.5" x2="12" y2="20" stroke={color} strokeWidth={1.5} strokeLinecap="round" />
-      <Line x1="7" y1="20" x2="17" y2="20" stroke={color} strokeWidth={1.5} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -187,10 +165,6 @@ export default function LoginScreen() {
             }
           />
 
-          {/* Forgot password */}
-          <TouchableOpacity style={{ alignSelf: "flex-end", marginBottom: 4, marginTop: 2 }}>
-            <Text style={[styles.forgotText, { color: C.txt2 }]}>Forgot password?</Text>
-          </TouchableOpacity>
 
           {/* Error */}
           {error && (
@@ -215,33 +189,10 @@ export default function LoginScreen() {
             }
           </TouchableOpacity>
 
-          {/* OR divider */}
-          <View style={styles.orRow}>
-            <View style={[styles.orLine, { backgroundColor: C.border }]} />
-            <Text style={[styles.orText, { color: C.txt3 }]}>or</Text>
-            <View style={[styles.orLine, { backgroundColor: C.border }]} />
-          </View>
-
-          {/* Social buttons */}
-          <TouchableOpacity
-            activeOpacity={0.82}
-            style={[styles.socialBtn, { backgroundColor: C.card, borderColor: C.border }]}
-          >
-            <IconGoogle size={17} />
-            <Text style={[styles.socialBtnText, { color: C.txt }]}>Continue with Google</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.82}
-            style={[styles.socialBtn, { backgroundColor: C.card, borderColor: C.border }]}
-          >
-            <IconApple color={C.txt} size={17} />
-            <Text style={[styles.socialBtnText, { color: C.txt }]}>Continue with Apple</Text>
-          </TouchableOpacity>
 
           {/* Link to sign up */}
           <View style={styles.signupRow}>
-            <Text style={[styles.signupPrompt, { color: C.txt2 }]}>Don't have an account?</Text>
+            <Text style={[styles.signupPrompt, { color: C.txt2 }]}>Don&apos;t have an account?</Text>
             <TouchableOpacity onPress={() => router.push("/(auth)/signup")}>
               <Text style={[styles.signupLink, { color: C.txt }]}> Sign up</Text>
             </TouchableOpacity>

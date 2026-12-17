@@ -1,10 +1,11 @@
-import { ADD_BUSINESS_TAG, CREATE_CHECKIN, CREATE_REVIEW, DELETE_BUSINESS, DELETE_REVIEW, VOTE_ON_TAG } from "@/app/apollo/mutations/app";
+import { ADD_BUSINESS_TAG, CREATE_REVIEW, DELETE_BUSINESS, DELETE_REVIEW, VOTE_ON_TAG } from "@/app/apollo/mutations/app";
 import { CAUSE_TAGS } from "@/app/apollo/queries/general";
 import { CauseTagGroup, groupCauseTags } from "@/constants/causeTagGroups";
 import { Glass } from "@/components/ui/Glass";
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "@/constants/mapStyle";
 import { useColors } from "@/contexts/theme";
 import { getAvatarColor } from "@/lib/avatarColor";
+import { isLiveStory } from "@/lib/proof";
 import { formatTagLabel } from "@/lib/tagName";
 import { gql } from "@apollo/client";
 import { useMutation, useQuery } from "@apollo/client/react";
@@ -12,12 +13,11 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import * as ExpoLocation from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowLeft, Check, Plus, ShieldCheck, Star, Trash2, X } from "lucide-react-native";
+import { ArrowLeft, Camera, Check, Plus, ShieldCheck, Star, Trash2, X } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Dimensions,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -34,7 +34,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const MAP_H = 200;
 const AVATAR_SIZE = 72;
-const { width: SW } = Dimensions.get("window");
 
 const BUSINESS_QUERY = gql`
   query business($businessId: Int!) {
@@ -125,17 +124,6 @@ function fmtNum(n: number): string {
   return String(n);
 }
 
-function getFirstMedia(raw?: string | null): string | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      const first = parsed[0];
-      return typeof first === "string" ? first : first?.url ?? null;
-    }
-    return typeof parsed === "string" ? parsed : null;
-  } catch { return raw; }
-}
 
 function timeAgo(iso: string) {
   const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
@@ -179,7 +167,6 @@ export default function BusinessPage() {
   const C = useColors();
   const styles = React.useMemo(() => createStyles(C), [C]);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [activeTab, setActiveTab] = useState<"Posts" | "Reviews">("Posts");
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
@@ -196,11 +183,11 @@ export default function BusinessPage() {
   const [updateBusinessRating] = useMutation(UPDATE_BUSINESS_RATING);
   const [deleteReview, { loading: deletingReview }] = useMutation(DELETE_REVIEW);
   const [deleteBusiness, { loading: deletingBusiness }] = useMutation(DELETE_BUSINESS);
-  const [createCheckIn, { loading: checkinLoading }] = useMutation(CREATE_CHECKIN);
   const [voteOnTag] = useMutation(VOTE_ON_TAG);
   const [addBusinessTag, { loading: addingTag }] = useMutation(ADD_BUSINESS_TAG);
-  const [checkinSuccess, setCheckinSuccess] = useState(false);
   const [showTagPicker, setShowTagPicker] = useState(false);
+  // Fixed per visit — stories only need hour-level freshness.
+  const [now] = useState(() => Date.now());
   const { data: causeTagsData } = useQuery<{ causeTags: CauseTagOption[] }>(CAUSE_TAGS, { skip: !showTagPicker });
 
   const business = data?.business;
@@ -236,18 +223,11 @@ export default function BusinessPage() {
     } catch {}
   };
 
-  const handleCheckIn = async () => {
+  const handleCheckIn = () => {
     if (!id) return;
     Haptics.selectionAsync();
-    try {
-      await createCheckIn({ variables: { businessId: parseInt(id, 10) } });
-      setCheckinSuccess(true);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setTimeout(() => setCheckinSuccess(false), 3000);
-      refetch();
-    } catch (e: any) {
-      alert(e?.message || "Check-in failed");
-    }
+    // Every check-in goes through the proof flow: location check + camera.
+    router.push({ pathname: "/(tabs)/checkin", params: { businessId: String(id) } });
   };
 
   const handleVote = async (businessTagId: string, vote: "CONFIRM" | "DISPUTE") => {
@@ -355,9 +335,11 @@ export default function BusinessPage() {
     );
   }
 
-  const posts = business.posts ?? [];
+  const stories = (business.posts ?? []).filter((p) => isLiveStory(p, now));
+  const storyAuthors = Array.from(
+    new Map(stories.filter((p) => p.author).map((p) => [p.author!.id, p.author!])).values(),
+  );
   const reviews = business.reviews ?? [];
-  const cellSize = SW / 3;
   const myUserId = data?.me?.id;
   const isOwner = Boolean(myUserId) && String(myUserId) === String(business.author?.id);
 
@@ -390,13 +372,9 @@ export default function BusinessPage() {
             <TouchableOpacity
               onPress={handleCheckIn}
               activeOpacity={0.82}
-              disabled={checkinLoading}
-              style={[styles.navCheckinBtn, checkinSuccess && styles.navCheckinBtnSuccess]}
+              style={styles.navCheckinBtn}
             >
-              {checkinLoading
-                ? <ActivityIndicator color={C.accentInv} size="small" />
-                : <Text style={styles.navCheckinText}>{checkinSuccess ? "Checked in!" : "Check in"}</Text>
-              }
+              <Text style={styles.navCheckinText}>Check in</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={handleFollowToggle}
@@ -437,7 +415,7 @@ export default function BusinessPage() {
               </MapView>
             ) : (
               <LinearGradient
-                colors={["rgba(24,119,242,0.35)", "rgba(0,0,0,0.9)", C.bg]}
+                colors={[C.txt4, C.bg]}
                 start={{ x: 0.4, y: 0 }} end={{ x: 0.6, y: 1 }}
                 style={StyleSheet.absoluteFill}
               />
@@ -474,7 +452,7 @@ export default function BusinessPage() {
             {/* Author */}
             {business.author ? (
               <TouchableOpacity
-                onPress={() => { Haptics.selectionAsync(); router.push(`/profile-view?type=user&id=${business.author!.id}` as any); }}
+                onPress={() => { Haptics.selectionAsync(); router.push(`/user/${business.author!.id}`); }}
                 activeOpacity={0.82} style={styles.authorRow}
               >
                 {business.author.pfp ? (
@@ -496,8 +474,8 @@ export default function BusinessPage() {
               </View>
               <View style={styles.statDivider} />
               <View style={styles.statItem}>
-                <Text style={styles.statNum}>{fmtNum(posts.length)}</Text>
-                <Text style={styles.statLabel}>Posts</Text>
+                <Text style={styles.statNum}>{fmtNum(storyAuthors.length)}</Text>
+                <Text style={styles.statLabel}>Today</Text>
               </View>
               <View style={styles.statDivider} />
               <View style={styles.statItem}>
@@ -529,6 +507,39 @@ export default function BusinessPage() {
                 <ShieldCheck size={12} color={C.accent} strokeWidth={2} />
                 <Text style={styles.claimText}>Claim this business</Text>
               </TouchableOpacity>
+            )}
+          </View>
+
+          {/* ── Supported today: live proof stories ─────────────────────────── */}
+          <View style={[styles.section, { marginTop: 16 }]}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Supported today</Text>
+            </View>
+            {storyAuthors.length === 0 ? (
+              <TouchableOpacity onPress={handleCheckIn} activeOpacity={0.82} style={styles.storyEmpty}>
+                <Camera size={16} color={C.txt} strokeWidth={1.8} />
+                <Text style={styles.storyEmptyText}>No proof yet today — be the first</Text>
+              </TouchableOpacity>
+            ) : (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.storyRow}>
+                {storyAuthors.map((a) => (
+                  <TouchableOpacity
+                    key={a.id}
+                    activeOpacity={0.82}
+                    onPress={() => { Haptics.selectionAsync(); router.push(`/stories/${business.id}`); }}
+                    style={styles.storyItem}
+                  >
+                    <View style={styles.storyRing}>
+                      <View style={[styles.storyAvatar, { backgroundColor: getAvatarColor(a.name) }]}>
+                        {a.pfp
+                          ? <Image source={{ uri: a.pfp }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                          : <Text style={styles.storyInitial}>{a.name[0]?.toUpperCase()}</Text>}
+                      </View>
+                    </View>
+                    <Text style={styles.storyName} numberOfLines={1}>{a.name.split(" ")[0]}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
             )}
           </View>
 
@@ -657,107 +668,57 @@ export default function BusinessPage() {
             </View>
           )}
 
-          {/* ── Tabs ────────────────────────────────────────────────────────── */}
           <View style={[styles.section, { marginTop: 20 }]}>
             <View style={styles.sectionHeader}>
-              <View style={{ flexDirection: "row", gap: 20 }}>
-                {(["Posts", "Reviews"] as const).map((tab) => (
-                  <TouchableOpacity
-                    key={tab}
-                    onPress={() => { Haptics.selectionAsync(); setActiveTab(tab); }}
-                    activeOpacity={0.82}
-                    style={{ flexDirection: "row", alignItems: "center", gap: 7 }}
-                  >
-                    {activeTab === tab && <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.accent }} />}
-                    <Text style={[styles.sectionTitle, activeTab !== tab && { color: C.txt3 }]}>{tab}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              {activeTab === "Posts" && (
-                <TouchableOpacity
-                  onPress={() => { Haptics.selectionAsync(); router.push(`/(tabs)/create?mode=POST&businessId=${business.id}` as any); }}
-                  activeOpacity={0.82}
-                  style={styles.addTagBtn}
-                >
-                  <Plus size={13} color={C.accent} strokeWidth={2.5} />
-                  <Text style={styles.addTagText}>New Post</Text>
-                </TouchableOpacity>
-              )}
+              <Text style={styles.sectionTitle}>Reviews</Text>
             </View>
           </View>
 
-          {/* ── Posts grid ──────────────────────────────────────────────────── */}
-          {activeTab === "Posts" && (
-            posts.length === 0 ? (
-              <View style={styles.section}>
-                <Text style={styles.emptyText}>No posts yet</Text>
-              </View>
-            ) : (
-              <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-                {posts.map((post) => {
-                  const uri = getFirstMedia(post.media);
-                  return (
-                    <View key={post.id} style={{ width: cellSize, height: cellSize, padding: 1 }}>
-                      {uri
-                        ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
-                        : <View style={{ width: "100%", height: "100%", backgroundColor: C.card, alignItems: "center", justifyContent: "center" }}>
-                            <Text style={{ color: C.txt4, fontFamily: "Roobert-Regular", fontSize: 10 }}>No media</Text>
-                          </View>
-                      }
-                    </View>
-                  );
-                })}
-              </View>
-            )
-          )}
-
           {/* ── Reviews ─────────────────────────────────────────────────────── */}
-          {activeTab === "Reviews" && (
-            <View style={[styles.section, { gap: 10 }]}>
-              {reviews.length === 0 ? (
-                <Text style={styles.emptyText}>No reviews yet</Text>
-              ) : (
-                reviews.map((review) => {
-                  const stars = Math.max(1, Math.round(Number(review.rating)));
-                  return (
-                    <View key={review.id} style={styles.reviewCard}>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 8 }}>
-                        {review.user.pfp ? (
-                          <Image source={{ uri: review.user.pfp }} style={styles.reviewAvatar} resizeMode="cover" />
-                        ) : (
-                          <View style={[styles.reviewAvatar, { backgroundColor: getAvatarColor(review.user.name), alignItems: "center", justifyContent: "center" }]}>
-                            <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 11 }}>{review.user.name[0]?.toUpperCase()}</Text>
-                          </View>
-                        )}
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.reviewUser}>{review.user.name}</Text>
-                          <Text style={styles.reviewTime}>{timeAgo(review.createdAt)} ago</Text>
+          <View style={[styles.section, { gap: 10 }]}>
+            {reviews.length === 0 ? (
+              <Text style={styles.emptyText}>No reviews yet</Text>
+            ) : (
+              reviews.map((review) => {
+                const stars = Math.max(1, Math.round(Number(review.rating)));
+                return (
+                  <View key={review.id} style={styles.reviewCard}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                      {review.user.pfp ? (
+                        <Image source={{ uri: review.user.pfp }} style={styles.reviewAvatar} resizeMode="cover" />
+                      ) : (
+                        <View style={[styles.reviewAvatar, { backgroundColor: getAvatarColor(review.user.name), alignItems: "center", justifyContent: "center" }]}>
+                          <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 11 }}>{review.user.name[0]?.toUpperCase()}</Text>
                         </View>
-                        <View style={styles.ratingPill}>
-                          {Array.from({ length: stars }).map((_, i) => (
-                            <Star key={i} size={10} color="#FFD700" fill="#FFD700" strokeWidth={0} />
-                          ))}
-                          <Text style={styles.ratingNum}>{review.rating}</Text>
-                        </View>
-                        {myUserId && String(myUserId) === String(review.user.id) && (
-                          <TouchableOpacity
-                            onPress={() => handleDeleteReview(review.id)}
-                            activeOpacity={0.82}
-                            disabled={deletingReview}
-                            style={styles.reviewDeleteBtn}
-                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                          >
-                            <Trash2 size={14} color={C.danger} strokeWidth={2} />
-                          </TouchableOpacity>
-                        )}
+                      )}
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.reviewUser}>{review.user.name}</Text>
+                        <Text style={styles.reviewTime}>{timeAgo(review.createdAt)} ago</Text>
                       </View>
-                      {review.comment ? <Text style={styles.reviewComment}>{review.comment}</Text> : null}
+                      <View style={styles.ratingPill}>
+                        {Array.from({ length: stars }).map((_, i) => (
+                          <Star key={i} size={10} color="#FFD700" fill="#FFD700" strokeWidth={0} />
+                        ))}
+                        <Text style={styles.ratingNum}>{review.rating}</Text>
+                      </View>
+                      {myUserId && String(myUserId) === String(review.user.id) && (
+                        <TouchableOpacity
+                          onPress={() => handleDeleteReview(review.id)}
+                          activeOpacity={0.82}
+                          disabled={deletingReview}
+                          style={styles.reviewDeleteBtn}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        >
+                          <Trash2 size={14} color={C.danger} strokeWidth={2} />
+                        </TouchableOpacity>
+                      )}
                     </View>
-                  );
-                })
-              )}
-            </View>
-          )}
+                    {review.comment ? <Text style={styles.reviewComment}>{review.comment}</Text> : null}
+                  </View>
+                );
+              })
+            )}
+          </View>
         </View>
 
       </ScrollView>
@@ -767,6 +728,24 @@ export default function BusinessPage() {
 
 function createStyles(C: ReturnType<typeof useColors>) {
   return StyleSheet.create({
+  storyEmpty: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+    paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: C.border, borderStyle: "dashed",
+  },
+  storyEmptyText: { color: C.txt2, fontFamily: "Roobert-Medium", fontSize: 13 },
+  storyRow: { gap: 12 },
+  storyItem: { alignItems: "center", gap: 5, width: 60 },
+  storyRing: {
+    width: 58, height: 58, borderRadius: 29, borderWidth: 2, borderColor: C.accent,
+    alignItems: "center", justifyContent: "center",
+  },
+  storyAvatar: {
+    width: 50, height: 50, borderRadius: 25, overflow: "hidden",
+    alignItems: "center", justifyContent: "center",
+  },
+  storyInitial: { color: "#000000", fontFamily: "Roobert-Bold", fontSize: 18 },
+  storyName: { color: C.txt2, fontFamily: "Roobert-Medium", fontSize: 11 },
   navBar: {
     paddingBottom: 12, paddingHorizontal: 16,
     backgroundColor: "rgba(0,0,0,0.45)",

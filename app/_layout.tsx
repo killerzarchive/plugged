@@ -49,12 +49,11 @@ function RootLayoutContent() {
       <Stack.Screen name="user/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="business/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="claim-business" options={{ headerShown: false }} />
-      <Stack.Screen name="post/[id]" options={{ headerShown: false }} />
+      <Stack.Screen name="add-business" options={{ headerShown: false }} />
+      <Stack.Screen name="causes" options={{ headerShown: false }} />
+      <Stack.Screen name="stories/[businessId]" options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen name="landing" options={{ headerShown: false }} />
       <Stack.Screen name="settings" options={{ headerShown: false }} />
-      <Stack.Screen name="pluggedplus" options={{ headerShown: false, presentation: 'modal' }} />
-      <Stack.Screen name="posts" options={{ headerShown: false, presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }} />
-      <Stack.Screen name="profile-view" options={{ headerShown: false, presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="index" options={{ headerShown: false }} />
     </Stack>
   );

@@ -1,45 +1,70 @@
-# Plugged — Claude Code Master Prompt (Updated Visual Design)
+# Plugged — Claude Code Project Guide
 
 ## CRITICAL: READ THIS FIRST
 
-This project already exists at `C:/Users/kille/plugged`.
-Run with: `npx expo start`
+Project root: `/Users/killerzworld/Black/plugged`. Run with `npx expo start`.
 
-SDK: **Expo SDK 54** — Expo Go compatible only.
-DO NOT use `@rnmapbox/maps` — it crashes Expo Go. Use `react-native-maps` only.
-DO NOT use `react-navigation` directly — use `expo-router v4` only.
-DO NOT add new packages without checking Expo Go compatibility first.
+SDK: **Expo SDK 58** (React Native 0.88, React 19.3, expo-router 58). Must stay Expo Go compatible.
+Check `npx expo install --check` before adding or upgrading any package.
+DO NOT use `@rnmapbox/maps` (crashes Expo Go). Use `react-native-maps` only.
+DO NOT use `@react-navigation/*` directly. Use `expo-router` only.
 
 ---
 
 ## What this app is
 
-Plugged is a real-time social nightlife discovery app for young adults (18–25).
-Live city map, check-ins, dynamic heatmap, friend activity, gamification
-(streaks, leaderboards), venue/hotspot discovery.
-Emotional drivers: FOMO, social connection, status.
+Plugged is a **values-based local business discovery app**. People find businesses
+that share their causes (Black-owned, women-owned, LGBTQ+, eco, local, and so on), check in with
+photo proof that they actually supported them, and push those businesses up a weekly city board.
+
+### The MVP: 10 features. Build only on these.
+
+1. **Browse by cause**: 5 fixed groups → sub-causes (`constants/causeTagGroups.ts`).
+2. **Map and nearby search**: the `explore` tab; react-native-maps with geocoded businesses.
+3. **Community-verified cause tags**: add and vote; tags have a `status` (`DISPUTED` is hidden).
+4. **Business claiming**: `app/claim-business.tsx`.
+5. **Add a business**: `app/add-business.tsx` (geocodes the address; `returnTo=checkin` supported).
+6. **Business page**: `app/business/[id].tsx` (causes, info, check-in, today's stories, reviews).
+7. **Check-in with proof**: the `checkin` tab. A **camera-only** photo (bag, receipt or product),
+   a 200 m location check, and a 24 h story. Rules are in `lib/proof.ts`.
+8. **Points and a weekly city board**: the `leaderboard` tab (businesses, `period: "7d"`, filtered to your city).
+9. **Impact profile**: the `profile` tab (points, check-ins, businesses supported, causes, streak).
+10. **Follow a cause**: `app/causes.tsx` (FOLLOW_CAUSE / UNFOLLOW_CAUSE).
+
+Also present: email login and sign-up, a short onboarding (`app/(auth)/setup`), settings, and notifications.
+
+**Cut from the MVP. Do not re-add without asking:** posts, comments, likes, medals and tiers,
+heatmap and extra maps, user leaderboards, City/World scopes, Plugged+ and RevenueCat, incognito,
+Google/Apple sign-in, forgot password, promo videos and banners.
+
+### Proof stories
+A check-in with a photo calls `createCheckIn`, uploads the photo (`lib/uploadPostMedia.ts`), then
+calls `createPost` with `type: "CHECK_IN"`. A story is "live" for 24 h (`isLiveStory`).
+Viewer: `app/stories/[businessId].tsx`. Camera only (`takeProofPhoto`), never the gallery.
+
+**Still needed on the server** (currently client-side only): enforce the 200 m check,
+expire or hide stories after 24 h, and award bonus points for proof check-ins.
 
 ---
 
-## Existing tech stack — never deviate
+## Tech stack
 
-| Layer | Tool | Status |
-|---|---|---|
-| Framework | Expo SDK 54, React Native 0.76.5 | installed |
-| Language | TypeScript strict, no `any` | configured |
-| Routing | Expo Router v4 (file-based) | wired |
-| Backend | Supabase auth + postgres + real-time | lib/supabase.ts |
-| API | Apollo Client + GraphQL | app/apollo/ |
-| Map | react-native-maps 1.18.0 | installed |
-| Animations | react-native-reanimated v3 | installed |
-| Icons | react-native-svg v15 + lucide-react-native | installed |
-| State | Zustand v5 | add if not installed |
-| Payments | RevenueCat (stub in dev, native build for prod) | add when shipping |
-| Push | expo-notifications | installed |
+| Layer | Tool |
+|---|---|
+| Framework | Expo SDK 58, React Native 0.88, TypeScript strict (no `any`) |
+| Routing | expo-router 58 (file-based). Tabs: feed (Discover) · explore (Map) · checkin · leaderboard (Board) · profile |
+| API | **GraphQL** via Apollo Client 4 (`@apollo/client/react` hooks). Queries in `app/apollo/queries`, mutations in `app/apollo/mutations` |
+| Backend | `https://plugged-289i.onrender.com` (cold start ~30 s; introspection disabled, so the client queries are the schema reference) |
+| Storage | Supabase **storage only**: buckets `pfp`, `posts`, `businesses` (`lib/supabase.ts`, `lib/upload*.ts`) |
+| Map | react-native-maps. Never add/remove markers per render (New Arch crash); dim them instead |
+| Animations | react-native-reanimated |
+| Icons | lucide-react-native + react-native-svg |
+| Push | expo-notifications (`lib/pushNotifications.ts`) |
 
-**To add Zustand:** `npx expo install zustand @react-native-async-storage/async-storage`
-**RevenueCat note:** requires native build — wrap all RC calls in `__DEV__` guards
-so the app runs in Expo Go (see stub pattern below).
+### expo-router 58 / RN 0.88 gotchas
+- Tabs: no `initialRouteName` prop; use `export const unstable_settings = { initialRouteName: "feed" }`.
+- The custom tab bar gets `{ state, descriptors, emitter, navigateToTab, insets }` (types from `expo-router/tabs`).
+- `StatusBar` has no `backgroundColor`/`translucent`. `ViewToken` → `ListViewToken`. ScrollView ref type: `ScrollViewInstance`.
 
 ---
 
@@ -176,7 +201,10 @@ export const layout = {
 
 **The aesthetic:** iOS 18-inspired. Pure black and white only. No color accents.
 No gradients. No shadows. No glow. Hierarchy is built entirely through opacity,
-weight, and spacing. Clean, sleek, modern nightlife app.
+weight, and spacing. Clean, sleek, modern.
+
+> Some specs below (venue pins, hotspot cards, friend rows, the Plugged+ paywall) come from the
+> earlier nightlife concept. Apply their *styling* to the business equivalents and skip anything cut from the MVP.
 
 ### Dynamic Island
 - Position absolute, top 12, horizontally centered
@@ -363,279 +391,7 @@ weight, and spacing. Clean, sleek, modern nightlife app.
 
 ---
 
-## Map implementation — react-native-maps (Expo Go compatible)
-
-```ts
-// constants/mapStyle.ts
-export const DARK_MAP_STYLE = [
-  { elementType: 'geometry',            stylers: [{ color: '#0a0a0a' }] },
-  { elementType: 'labels.text.fill',    stylers: [{ color: '#444444' }] },
-  { elementType: 'labels.text.stroke',  stylers: [{ color: '#0a0a0a' }] },
-  { featureType: 'road', elementType: 'geometry',        stylers: [{ color: '#1a1a1a' }] },
-  { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#111111' }] },
-  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#222222' }] },
-  { featureType: 'water',     elementType: 'geometry',  stylers: [{ color: '#050505' }] },
-  { featureType: 'poi',       stylers: [{ visibility: 'off' }] },
-  { featureType: 'transit',   stylers: [{ visibility: 'off' }] },
-  { featureType: 'administrative', elementType: 'geometry', stylers: [{ color: '#1a1a1a' }] },
-  { featureType: 'landscape',      elementType: 'geometry', stylers: [{ color: '#0d0d0d' }] },
-]
-
-export const LIGHT_MAP_STYLE = [
-  { elementType: 'geometry',          stylers: [{ color: '#f5f5f5' }] },
-  { elementType: 'labels.text.fill',  stylers: [{ color: '#888888' }] },
-  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#e8e8e8' }] },
-  { featureType: 'water',   elementType: 'geometry', stylers: [{ color: '#e0e0e0' }] },
-  { featureType: 'poi',     stylers: [{ visibility: 'off' }] },
-  { featureType: 'transit', stylers: [{ visibility: 'off' }] },
-  { featureType: 'landscape', elementType: 'geometry', stylers: [{ color: '#f0f0f0' }] },
-]
-```
-
-```tsx
-// components/map/LiveHeatmap.tsx — full working component
-import { useRef } from 'react'
-import { View, StyleSheet } from 'react-native'
-import MapView, { PROVIDER_GOOGLE, Marker, Region } from 'react-native-maps'
-import { useColors } from '@/contexts/theme'
-import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from '@/constants/mapStyle'
-import { VenuePin } from './VenuePin'
-import { MapPillBar } from './MapPillBar'
-import type { Venue } from '@/types'
-
-interface Props {
-  venues: Venue[]
-  userLat?: number
-  userLng?: number
-  city: string
-  activeCount: number
-  onVenuePress: (venue: Venue) => void
-}
-
-export function LiveHeatmap({ venues, userLat, userLng, city, activeCount, onVenuePress }: Props) {
-  const C = useColors()
-  const mapRef = useRef<MapView>(null)
-
-  const region: Region = {
-    latitude:       userLat  ?? 30.2672,
-    longitude:      userLng  ?? -97.7431,
-    latitudeDelta:  0.04,
-    longitudeDelta: 0.04,
-  }
-
-  return (
-    <View style={styles.container}>
-      <MapView
-        ref={mapRef}
-        style={StyleSheet.absoluteFillObject}
-        provider={PROVIDER_GOOGLE}
-        initialRegion={region}
-        customMapStyle={C.bg === '#000000' ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
-        showsUserLocation
-        showsMyLocationButton={false}
-        showsCompass={false}
-        showsScale={false}
-        showsBuildings={false}
-        showsTraffic={false}
-        showsIndoors={false}
-        rotateEnabled={false}
-        pitchEnabled={false}
-        moveOnMarkerPress={false}
-      >
-        {venues.slice(0, 5).map((venue, i) => (
-          <Marker
-            key={venue.id}
-            coordinate={{ latitude: venue.lat, longitude: venue.lng }}
-            onPress={() => onVenuePress(venue)}
-            anchor={{ x: 0.5, y: 1 }}
-            tracksViewChanges={false}
-          >
-            <VenuePin venue={venue} isPrimary={i === 0} />
-          </Marker>
-        ))}
-      </MapView>
-      <MapPillBar city={city} activeCount={activeCount} />
-    </View>
-  )
-}
-
-const styles = StyleSheet.create({
-  container: { height: 210, overflow: 'hidden' },
-})
-```
-
-```tsx
-// components/map/VenuePin.tsx
-import { View, Text, StyleSheet } from 'react-native'
-import Animated, {
-  useSharedValue, useAnimatedStyle,
-  withRepeat, withSequence, withTiming
-} from 'react-native-reanimated'
-import { useEffect } from 'react'
-import { useColors } from '@/contexts/theme'
-import type { Venue } from '@/types'
-
-interface Props { venue: Venue; isPrimary: boolean }
-
-export function VenuePin({ venue, isPrimary }: Props) {
-  const C = useColors()
-  const opacity = useSharedValue(1)
-
-  useEffect(() => {
-    if (!isPrimary) return
-    opacity.value = withRepeat(
-      withSequence(withTiming(0.3, { duration: 600 }), withTiming(1, { duration: 600 })),
-      -1
-    )
-  }, [isPrimary])
-
-  const dotAnim = useAnimatedStyle(() => ({ opacity: opacity.value }))
-
-  const bg     = isPrimary ? C.accent  : C.card2
-  const bdCol  = isPrimary ? 'transparent' : C.border
-  const txtCol = isPrimary ? C.accentInv  : C.txt
-  const tailBg = isPrimary ? C.accent : C.txt3
-
-  return (
-    <View style={styles.wrap}>
-      <View style={[styles.bubble, { backgroundColor: bg, borderColor: bdCol }]}>
-        {isPrimary && (
-          <Animated.View style={[styles.dot, { backgroundColor: C.accentInv }, dotAnim]} />
-        )}
-        {!isPrimary && <View style={[styles.dot, { backgroundColor: C.txt3 }]} />}
-        <Text style={[styles.name, { color: txtCol }]} numberOfLines={1}>
-          {venue.name}
-        </Text>
-        <Text style={[styles.count, { color: txtCol, opacity: 0.5 }]}>
-          {venue.liveCount}
-        </Text>
-      </View>
-      <View style={[styles.tail, { backgroundColor: tailBg }]} />
-    </View>
-  )
-}
-
-const styles = StyleSheet.create({
-  wrap:   { alignItems: 'center' },
-  bubble: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  dot:   { width: 5, height: 5, borderRadius: 3 },
-  name:  { fontFamily: 'Roobert-Bold', fontSize: 10, letterSpacing: -0.2 },
-  count: { fontFamily: 'Roobert-Regular', fontSize: 9 },
-  tail:  { width: 2, height: 6, borderRadius: 1 },
-})
-```
-
-```tsx
-// components/map/MapPillBar.tsx
-import { View, Text, StyleSheet } from 'react-native'
-import Animated, {
-  useSharedValue, useAnimatedStyle,
-  withRepeat, withSequence, withTiming
-} from 'react-native-reanimated'
-import { useColors } from '@/contexts/theme'
-
-interface Props { city: string; activeCount: number }
-
-export function MapPillBar({ city, activeCount }: Props) {
-  const C = useColors()
-  const opacity = useSharedValue(1)
-  opacity.value = withRepeat(
-    withSequence(withTiming(0.3, { duration: 700 }), withTiming(1, { duration: 700 })), -1
-  )
-  const dotAnim = useAnimatedStyle(() => ({ opacity: opacity.value }))
-
-  return (
-    <View style={[styles.pill, { backgroundColor: C.card, borderColor: C.border }]}>
-      <Animated.View style={[styles.dot, { backgroundColor: C.txt }, dotAnim]} />
-      <Text style={[styles.city,  { color: C.txt  }]}>{city}</Text>
-      <Text style={[styles.count, { color: C.txt3 }]}>{activeCount} out tonight</Text>
-    </View>
-  )
-}
-
-const styles = StyleSheet.create({
-  pill: {
-    position: 'absolute', bottom: 12, left: 18,
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    borderRadius: 18, paddingHorizontal: 12, paddingVertical: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  dot:   { width: 5, height: 5, borderRadius: 3 },
-  city:  { fontFamily: 'Roobert-Medium',  fontSize: 11 },
-  count: { fontFamily: 'Roobert-Regular', fontSize: 11 },
-})
-```
-
----
-
-## RevenueCat stub — safe for Expo Go
-
-```ts
-// lib/revenuecat.ts
-export async function initPurchases(): Promise<void> {
-  if (__DEV__) { console.log('[RC] stubbed in dev'); return }
-  const { default: Purchases } = await import('react-native-purchases')
-  Purchases.configure({ apiKey: process.env.EXPO_PUBLIC_RC_KEY_IOS! })
-}
-
-export async function checkPlusEntitlement(): Promise<boolean> {
-  if (__DEV__) return false
-  try {
-    const { default: Purchases } = await import('react-native-purchases')
-    const info = await Purchases.getCustomerInfo()
-    return info.entitlements.active['plus'] !== undefined
-  } catch { return false }
-}
-
-export async function purchasePlus(): Promise<boolean> {
-  if (__DEV__) { console.log('[RC] purchase stubbed'); return false }
-  try {
-    const { default: Purchases } = await import('react-native-purchases')
-    const offerings = await Purchases.getOfferings()
-    const pkg = offerings.current?.availablePackages[0]
-    if (!pkg) return false
-    await Purchases.purchasePackage(pkg)
-    return true
-  } catch { return false }
-}
-```
-
----
-
-## lib/supabase.ts — existing file, keep as-is but verify this pattern
-
-```ts
-import 'react-native-url-polyfill/auto'
-import { createClient } from '@supabase/supabase-js'
-import * as SecureStore from 'expo-secure-store'
-
-const ExpoSecureStoreAdapter = {
-  getItem:    (key: string) => SecureStore.getItemAsync(key),
-  setItem:    (key: string, value: string) => SecureStore.setItemAsync(key, value),
-  removeItem: (key: string) => SecureStore.deleteItemAsync(key),
-}
-
-export const supabase = createClient(
-  process.env.EXPO_PUBLIC_SUPABASE_URL!,
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!,
-  {
-    auth: {
-      storage: ExpoSecureStoreAdapter,
-      autoRefreshToken: true,
-      persistSession: true,
-      detectSessionInUrl: false,
-    },
-  }
-)
-```
-
----
-
-## Routing — expo-router v4 only
+## Routing — expo-router only
 
 ```tsx
 // CORRECT
@@ -706,154 +462,12 @@ const styles = StyleSheet.create({
 
 ---
 
-## Zustand v5 — add if not installed
-
-```bash
-npx expo install zustand @react-native-async-storage/async-storage
-```
-
-```ts
-// stores/userStore.ts
-import { create } from 'zustand'
-import { persist, createJSONStorage } from 'zustand/middleware'
-import AsyncStorage from '@react-native-async-storage/async-storage'
-
-interface UserStore {
-  profile: User | null
-  points: number
-  weeklyPoints: number
-  streakDays: number
-  isPlus: boolean
-  setProfile: (p: User) => void
-  addPoints:  (n: number) => void
-  setPlus:    (v: boolean) => void
-}
-
-export const useUserStore = create<UserStore>()(
-  persist(
-    (set) => ({
-      profile: null, points: 0, weeklyPoints: 0, streakDays: 0, isPlus: false,
-      setProfile: (p) => set({ profile: p }),
-      addPoints:  (n) => set((s) => ({ points: s.points + n, weeklyPoints: s.weeklyPoints + n })),
-      setPlus:    (v) => set({ isPlus: v }),
-    }),
-    { name: 'user-storage', storage: createJSONStorage(() => AsyncStorage) }
-  )
-)
-```
-
----
-
-## File structure (existing + additions)
+## .env (never print or commit values)
 
 ```
-C:/Users/kille/plugged/
-├── app/
-│   ├── _layout.tsx              ← root: fonts loaded, providers
-│   ├── (auth)/
-│   │   ├── _layout.tsx
-│   │   ├── login.tsx
-│   │   └── signup.tsx
-│   ├── (tabs)/
-│   │   ├── _layout.tsx          ← BlurView tab bar
-│   │   ├── index.tsx            ← Discover
-│   │   ├── friends.tsx
-│   │   ├── checkin.tsx
-│   │   ├── leaderboard.tsx
-│   │   └── profile.tsx
-│   ├── venue/[id].tsx
-│   ├── settings.tsx
-│   ├── pluggedplus.tsx
-│   └── apollo/                  ← existing Apollo config
-│       ├── client.ts
-│       └── queries/
-│
-├── components/
-│   ├── ui/
-│   │   ├── Button.tsx
-│   │   ├── Input.tsx
-│   │   ├── Card.tsx
-│   │   ├── Avatar.tsx
-│   │   ├── Toggle.tsx
-│   │   ├── LiveChip.tsx
-│   │   ├── SegmentedControl.tsx
-│   │   ├── PillTag.tsx
-│   │   ├── StatBlock.tsx
-│   │   ├── SectionHeader.tsx
-│   │   ├── OrDivider.tsx
-│   │   ├── ProgressBar.tsx
-│   │   ├── SocialButton.tsx
-│   │   └── SettingRow.tsx
-│   ├── map/
-│   │   ├── LiveHeatmap.tsx      ← react-native-maps version above
-│   │   ├── VenuePin.tsx
-│   │   └── MapPillBar.tsx
-│   ├── venue/
-│   │   ├── SpotCard.tsx
-│   │   ├── PostItem.tsx
-│   │   ├── VibeGrid.tsx
-│   │   └── VenueHero.tsx
-│   ├── leaderboard/
-│   │   ├── RankRow.tsx
-│   │   └── ProgressCard.tsx
-│   └── profile/
-│       ├── BadgeGrid.tsx
-│       └── StreakTracker.tsx
-│
-├── contexts/
-│   ├── theme.tsx                ← existing, update colors
-│   └── auth.tsx                 ← existing
-│
-├── hooks/
-│   ├── useCheckIn.ts
-│   ├── useHotspots.ts
-│   ├── useFriends.ts
-│   ├── useLeaderboard.ts
-│   └── useTheme.ts
-│
-├── stores/
-│   ├── userStore.ts
-│   ├── venueStore.ts
-│   └── friendStore.ts
-│
-├── lib/
-│   ├── supabase.ts              ← existing
-│   └── revenuecat.ts            ← stub pattern above
-│
-├── constants/
-│   ├── colors.ts                ← replace with tokens above
-│   ├── typography.ts            ← replace with Roobert tokens above
-│   ├── layout.ts                ← replace with tokens above
-│   └── mapStyle.ts              ← new: dark/light Google Maps JSON
-│
-└── types/
-    └── index.ts
-```
-
----
-
-## Database schema (Supabase — existing)
-
-```
-users:      id, username, display_name, avatar_url, city, created_at
-venues:     id, name, area, city, lat, lng, category, live_count, vibe_score
-check_ins:  id, user_id, venue_id, vibe_rating, note, created_at
-follows:    follower_id, following_id
-points:     user_id, total_points, weekly_points, streak_days, last_checkin_date
-badges:     user_id, badge_type, earned_at
-```
-
----
-
-## .env
-
-```
-EXPO_PUBLIC_SUPABASE_URL=your_supabase_url
-EXPO_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
-EXPO_PUBLIC_GOOGLE_MAPS_IOS_KEY=your_google_ios_key
-EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY=your_google_android_key
-EXPO_PUBLIC_RC_KEY_IOS=your_revenuecat_ios_key
-EXPO_PUBLIC_RC_KEY_ANDROID=your_revenuecat_android_key
+EXPO_PUBLIC_SUPABASE_URL=
+EXPO_PUBLIC_SUPABASE_ANON_KEY=
+EXPO_PUBLIC_MAPBOX_TOKEN=
 ```
 
 ---
@@ -870,33 +484,6 @@ fontWeight strings in StyleSheet ← use fontFamily: 'Roobert-X' instead
 hardcoded hex colors in components ← always use C.xxx from useColors()
 inline style objects for static values ← always StyleSheet.create
 ```
-
----
-
-## Gamification logic
-
-| Action | Points |
-|---|---|
-| Standard check-in | +10 |
-| First ever at a venue | +25 |
-| First person tonight at venue | +50 |
-| Adding a note | +15 |
-| 3–6 day streak | ×1.5 multiplier |
-| 7+ day streak | ×2.0 multiplier |
-
-Badges: `pioneer` (first 10 at venue tonight), `streak7`, `streak30`,
-`top10` (weekly leaderboard), `explorer` (10 different venues).
-Weekly leaderboard resets Monday 00:00 UTC.
-
----
-
-## Plugged+ features ($9.99/mo or $89.99/yr)
-
-- Early alerts: push 30 min before venue trends publicly
-- Incognito mode: invisible on friend maps (gate in settings via `checkPlusEntitlement()`)
-- Exclusive badge drops: plus-only `badge_type` values
-- Crew leaderboard: private rankings among mutual follows
-- Priority alerts: instant delivery on friend check-in push
 
 ---
 
@@ -925,7 +512,7 @@ Weekly leaderboard resets Monday 00:00 UTC.
 **"Build the [screen] screen"**
 → Complete `.tsx` file + every new component it needs.
 Uses `useColors()` from `contexts/theme.tsx`, Roobert fonts,
-existing Supabase setup from `lib/supabase.ts`. Paste-ready.
+the existing Apollo/GraphQL queries in `app/apollo/`. Paste-ready.
 
 **"Create the [component] component"**
 → Full file: Props interface, all variants, dark/light via useColors(),
@@ -942,5 +529,5 @@ StyleSheet with Roobert fonts, JSDoc usage example at top.
 color tokens, new component specs) while preserving existing logic and
 Supabase/Apollo integration.
 
-Always complete. Never partial. Always Expo Go compatible. Always SDK 54.
+Always complete. Never partial. Always Expo Go compatible. Always SDK 58.
 Always Roobert fonts. Always useColors() for every color value.

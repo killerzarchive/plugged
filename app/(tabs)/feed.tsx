@@ -1,449 +1,326 @@
 import { ALL_BUSINESSES, CAUSE_TAGS, ME_QUERY, UNREAD_NOTIFICATION_COUNT } from "@/app/apollo/queries/general";
-import { CategoryIconRow, CategoryItem } from "@/components/home/CategoryIconRow";
 import { CauseGroupModal } from "@/components/home/CauseGroupModal";
 import { FilterItem, FilterPillsRow } from "@/components/home/FilterPillsRow";
-import { HomeSearchBar } from "@/components/home/HomeSearchBar";
-import { LocationBar } from "@/components/home/LocationBar";
-import { NearbyMiniMap } from "@/components/home/NearbyMiniMap";
-import { PromoBanner } from "@/components/home/PromoBanner";
-import { TrendingItem, TrendingSection } from "@/components/home/TrendingSection";
-import { Divider } from "@/components/ui/Divider";
-import { businessMatchesCategory, CANONICAL_CATEGORIES, getCategoryIcon } from "@/constants/businessCategories";
+import { Avatar } from "@/components/ui/Avatar";
 import { allCauseTagGroups, CAUSE_TAG_GROUP_LABELS, CauseTagGroup } from "@/constants/causeTagGroups";
 import { CAUSE_TAG_IMAGES } from "@/constants/causeTagImages";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
-import { getCityState } from "@/lib/address";
-import { haversineKm } from "@/lib/geo";
 import { useBusinessesWithCoords } from "@/hooks/useBusinessesWithCoords";
+import { haversineKm } from "@/lib/geo";
+import { formatDistance, isLiveStory } from "@/lib/proof";
+import { formatTagLabel } from "@/lib/tagName";
 import { useQuery } from "@apollo/client/react";
-import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import { router } from "expo-router";
-import { Flame, MapPin, RotateCw, Sparkles, Star, Tag } from "lucide-react-native";
-import React, { useEffect, useMemo, useState } from "react";
-import { ScrollView, StatusBar, StyleSheet, View, Text, TouchableOpacity } from "react-native";
+import { Bell, ChevronRight, MapPin, RotateCw, Search, Store, Tag } from "lucide-react-native";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Image,
+  RefreshControl,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface Business {
   id: string;
   name: string;
-  avatar?: string;
-  type?: (string | null)[];
-  createdAt?: string;
-  ratings?: number;
-  followersCount?: number;
-  checkins?: { id: string }[];
-  location?: { latitude?: number; longitude?: number; address?: string };
-  tags?: { causeTagId: string; tag: { id: string; name: string } }[];
+  avatar?: string | null;
+  type?: (string | null)[] | null;
+  location?: { latitude?: number | null; longitude?: number | null; address?: string | null } | null;
+  tags?: { causeTagId: string; status?: string | null; tag: { id: string; name: string } }[] | null;
+  posts?: { id: string; type?: string | null; media?: string | null; createdAt?: string | null }[] | null;
 }
 
-const CATEGORY_ROW: CategoryItem[] = CANONICAL_CATEGORIES.map((c) => ({
-  id: c,
-  label: c,
-  Icon: getCategoryIcon(c),
-}));
-
-// Only the 5 fixed cause categories show here — individual sub-tags (e.g.
-// "Latino-owned", "Supports LGBTQ+") live one level down, inside each one.
-const CAUSE_GROUP_PILLS: FilterItem[] = allCauseTagGroups().map((g) => ({
+const CAUSE_PILLS: FilterItem[] = allCauseTagGroups().map((g) => ({
   id: g.group,
   label: g.label,
   imageSource: CAUSE_TAG_IMAGES[g.label],
   Icon: Tag,
 }));
 
-// Quick filters — each narrows every section below. Only filters the data
-// can actually back (there are no opening hours on Business yet).
-const FILTERS: FilterItem[] = [
-  { id: "top", label: "Top Rated", Icon: Star },
-  { id: "nearby", label: "Within 10 km", Icon: MapPin },
-  { id: "popular", label: "Popular", Icon: Flame },
-  { id: "new", label: "New", Icon: Sparkles },
-];
+const NEAR_LIMIT = 15;
 
-const NEARBY_KM = 10;
-const NEW_DAYS = 30;
-
-export default function FeedScreen() {
+export default function DiscoverScreen() {
   const C = useColors();
   const insets = useSafeAreaInsets();
 
-  const [search, setSearch] = useState("");
-  const [address, setAddress] = useState("Your area");
-  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [activeCause, setActiveCause] = useState<string | null>(null);
+  const [address, setAddress] = useState("Finding your location…");
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [activeCause, setActiveCause] = useState<CauseTagGroup | null>(null);
   const [openCauseGroup, setOpenCauseGroup] = useState<CauseTagGroup | null>(null);
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
-  const [activeFilters, setActiveFilters] = useState<string[]>([]);
-  // Captured once per mount — "New" only needs day-level precision.
   const [now] = useState(() => Date.now());
 
   const { data: meData } = useQuery<{ me: { pfp?: string; name?: string } }>(ME_QUERY);
-  const { data: bizData } = useQuery<{ allBusinesses: Business[] }>(ALL_BUSINESSES);
-  const { data: causeTagsData } = useQuery<{ causeTags: { id: string; group: string }[] }>(CAUSE_TAGS);
+  const { data: bizData, refetch, networkStatus } = useQuery<{ allBusinesses: Business[] }>(ALL_BUSINESSES, {
+    notifyOnNetworkStatusChange: true,
+  });
+  const { data: causeData } = useQuery<{ causeTags: { id: string; group: string }[] }>(CAUSE_TAGS);
   const { data: unreadData } = useQuery<{ unreadNotificationCount: number }>(UNREAD_NOTIFICATION_COUNT);
   const hasUnread = (unreadData?.unreadNotificationCount ?? 0) > 0;
 
-  async function refreshLocation() {
+  const refreshLocation = useCallback(async () => {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") return;
+      if (status !== "granted") {
+        setAddress("Location off — showing all businesses");
+        return;
+      }
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-      const results = await Location.reverseGeocodeAsync({
+      setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+      const [r] = await Location.reverseGeocodeAsync({
         latitude: pos.coords.latitude,
         longitude: pos.coords.longitude,
       });
-      const r = results[0];
-      const street = [r?.streetNumber, r?.street].filter(Boolean).join(" ");
-      const cityLine = [r?.city ?? r?.subregion, r?.region].filter(Boolean).join(", ");
-      const full = [street, cityLine, r?.postalCode].filter(Boolean).join(", ");
-      if (full) setAddress(full);
-    } catch { }
-  }
+      const line = [r?.city ?? r?.subregion, r?.region].filter(Boolean).join(", ");
+      setAddress(line || "Near you");
+    } catch {
+      setAddress("Couldn't get your location");
+    }
+  }, []);
 
   useEffect(() => {
     refreshLocation();
-  }, []);
+  }, [refreshLocation]);
 
-  const allBusinesses = bizData?.allBusinesses ?? [];
+  const allBusinesses = useMemo(() => bizData?.allBusinesses ?? [], [bizData]);
 
-  // Which cause-tag ids belong to the currently active category — used to
-  // filter every section below down to businesses in that cause.
-  const activeCauseTagIds = useMemo(() => {
+  const causeTagIds = useMemo(() => {
     if (!activeCause) return null;
     return new Set(
-      (causeTagsData?.causeTags ?? []).filter((t) => t.group === activeCause).map((t) => String(t.id)),
+      (causeData?.causeTags ?? []).filter((t) => t.group === activeCause).map((t) => String(t.id)),
     );
-  }, [activeCause, causeTagsData]);
+  }, [activeCause, causeData]);
 
-  const businesses = useMemo(() => {
-    return allBusinesses.filter((b) => {
-      if (
-        activeCauseTagIds &&
-        !(b.tags ?? []).some((bt) => activeCauseTagIds.has(String(bt.causeTagId)))
-      ) {
-        return false;
-      }
-      if (activeCategory && !businessMatchesCategory(b, activeCategory)) return false;
-      if (activeFilters.includes("top") && (b.ratings ?? 0) < 4) return false;
-      if (
-        activeFilters.includes("popular") &&
-        (b.followersCount ?? 0) + (b.checkins?.length ?? 0) === 0
-      ) {
-        return false;
-      }
-      if (activeFilters.includes("new")) {
-        const created = b.createdAt ? new Date(b.createdAt).getTime() : NaN;
-        if (!Number.isFinite(created) || now - created > NEW_DAYS * 86_400_000) return false;
-      }
-      return true;
-    });
-  }, [allBusinesses, activeCauseTagIds, activeCategory, activeFilters, now]);
-
-  // Resolves a lat/lng for every business — using stored coords when real,
-  // otherwise geocoding the address (cached across screens).
-  const businessesWithCoordsRaw = useBusinessesWithCoords(businesses);
-
-  // Distance filter needs resolved coords, so it's applied here rather than
-  // in the plain filter above.
-  const nearbyOnly = activeFilters.includes("nearby") && userCoords != null;
-  const businessesWithCoords = useMemo(() => {
-    if (!nearbyOnly || !userCoords) return businessesWithCoordsRaw;
-    return businessesWithCoordsRaw.filter(
-      (b) => haversineKm(userCoords.lat, userCoords.lng, b.lat, b.lng) <= NEARBY_KM,
-    );
-  }, [businessesWithCoordsRaw, nearbyOnly, userCoords]);
-
-  // The list the Featured / Top-rated rails draw from.
-  const listed = useMemo(() => {
-    if (!nearbyOnly) return businesses;
-    const ok = new Set(businessesWithCoords.map((b) => b.business.id));
-    return businesses.filter((b) => ok.has(b.id));
-  }, [businesses, businessesWithCoords, nearbyOnly]);
-
-  // Kept separate (unfiltered) so the mini-map's marker set never churns
-  // when a cause pill toggles — react-native-maps crashes intermittently
-  // under the New Architecture when a MapView's markers are added/removed
-  // on every render.
-  const allBusinessesWithCoords = useBusinessesWithCoords(allBusinesses);
-
-  const nearby: TrendingItem[] = useMemo(() => {
-    if (!userCoords) return [];
-    return [...businessesWithCoords]
-      .map((b) => ({
-        ...b,
-        distanceKm: haversineKm(userCoords.lat, userCoords.lng, b.lat, b.lng),
-      }))
-      .sort((a, b) => a.distanceKm - b.distanceKm)
-      .slice(0, 10)
-      .map(({ business: b, distanceKm }) => ({
-        id: b.id,
-        name: b.name,
-        area: distanceKm < 1 ? `${Math.round(distanceKm * 1000)} m away` : `${distanceKm.toFixed(1)} km away`,
-        imageUri: b.avatar,
-      }));
-  }, [businessesWithCoords, userCoords]);
-
-  const nearbyPins = useMemo(() => {
-    if (!userCoords) return [];
-    return [...allBusinessesWithCoords]
-      .map((b) => ({
-        ...b,
-        distanceKm: haversineKm(userCoords.lat, userCoords.lng, b.lat, b.lng),
-      }))
-      .sort((a, b) => a.distanceKm - b.distanceKm)
-      .slice(0, 12)
-      .map(({ business: b, lat, lng }) => ({ id: b.id, name: b.name, lat, lng }));
-  }, [allBusinessesWithCoords, userCoords]);
-
-  const featured: TrendingItem[] = useMemo(
+  const businesses = useMemo(
     () =>
-      [...listed]
-        .sort(
-          (a, b) =>
-            (b.followersCount ?? 0) + (b.checkins?.length ?? 0) -
-            ((a.followersCount ?? 0) + (a.checkins?.length ?? 0)),
-        )
-        .slice(0, 10)
-        .map((b) => ({
-        id: b.id,
-        name: b.name,
-        area: getCityState(b.location?.address) ?? undefined,
-        imageUri: b.avatar,
-        count: b.followersCount,
-      })),
-    [listed],
+      causeTagIds
+        ? allBusinesses.filter((b) => (b.tags ?? []).some((t) => causeTagIds.has(String(t.causeTagId))))
+        : allBusinesses,
+    [allBusinesses, causeTagIds],
   );
 
-  const topRated: TrendingItem[] = useMemo(
-    () =>
-      [...listed]
-        .filter((b) => (b.ratings ?? 0) > 0)
-        .sort((a, b) => (b.ratings ?? 0) - (a.ratings ?? 0))
-        .slice(0, 10)
-        .map((b, i) => ({
-          id: b.id,
-          name: b.name,
-          area: getCityState(b.location?.address) ?? undefined,
-          imageUri: b.avatar,
-          rank: i + 1,
-        })),
-    [listed],
-  );
+  const withCoords = useBusinessesWithCoords(businesses);
 
-  function openBusiness(item: TrendingItem) {
-    Haptics.selectionAsync();
-    router.push(`/business/${item.id}` as any);
-  }
+  // Nearest first when we know where you are; otherwise the order the API gave.
+  const ranked = useMemo(() => {
+    const rows = withCoords.map((b) => ({
+      business: b.business,
+      meters: coords ? haversineKm(coords.lat, coords.lng, b.lat, b.lng) * 1000 : null,
+      liveCount: (b.business.posts ?? []).filter((p) => isLiveStory(p, now)).length,
+    }));
+    if (coords) rows.sort((a, b) => (a.meters ?? Infinity) - (b.meters ?? Infinity));
+    return rows;
+  }, [withCoords, coords, now]);
 
-  function openExplore(params?: Record<string, string>) {
-    Haptics.selectionAsync();
-    router.push({ pathname: "/(tabs)/explore", params } as any);
-  }
+  const today = useMemo(() => ranked.filter((r) => r.liveCount > 0).slice(0, 12), [ranked]);
+  const near = useMemo(() => ranked.slice(0, NEAR_LIMIT), [ranked]);
 
-  // "All →" on a section opens that cause's sub-tag modal when a cause is
-  // active, otherwise falls back to the general explore screen.
-  function handleSeeAll() {
-    if (activeCause) {
-      Haptics.selectionAsync();
-      setOpenCauseGroup(activeCause as CauseTagGroup);
-    } else {
-      openExplore();
-    }
-  }
-
-  function toggleFilter(id: string) {
-    setActiveFilters((prev) =>
-      prev.includes(id) ? prev.filter((f) => f !== id) : [...prev, id],
-    );
-  }
+  const firstName = meData?.me?.name?.split(" ")[0];
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
+    <View style={[styles.root, { backgroundColor: C.bg }]}>
       <StatusBar barStyle={C.statusBar} />
 
-      <View style={{ paddingTop: insets.top, backgroundColor: C.bg }}>
-        <LocationBar
-          address={address}
-          title="Feed"
-          hasNotification={hasUnread}
-          avatarUri={meData?.me?.pfp}
-          avatarName={meData?.me?.name}
-          onPressLocation={() => openExplore()}
-          onPressCreate={() => {
-            Haptics.selectionAsync();
-            router.push("/(tabs)/create" as any);
-          }}
-          onPressNotifications={() => {
-            Haptics.selectionAsync();
-            router.push("/notifications" as any);
-          }}
-          onPressAvatar={() => {
-            Haptics.selectionAsync();
-            router.push("/(tabs)/profile" as any);
-          }}
-        />
-      </View>
-      <ScrollView
-        style={{ flex: 1 }}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 170, gap: 18 }}
-      >
-        <CategoryIconRow
-          categories={CATEGORY_ROW}
-          activeId={activeCategory}
-          onPress={(id) => setActiveCategory((cur) => (cur === id ? null : id))}
-          size="sm"
-        />
-
-        <Divider />
-
-        <View style={styles.greetRow}>
-          <View style={styles.greetText}>
-            <View style={styles.greetTitleRow}>
-              <View style={[styles.greetDot, { backgroundColor: C.txt }]} />
-              <Text style={[styles.greetTitle, { color: C.txt }]} numberOfLines={1}>
-                Hello, {meData?.me?.name?.split(" ")[0] || "there"}
-              </Text>
-            </View>
-            <Text style={[styles.greetAddr, { color: C.txt3 }]} numberOfLines={2}>
-              {address}
-            </Text>
-          </View>
+      {/* Header */}
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.flex}>
+          <Text style={[styles.title, { color: C.txt }]}>Discover</Text>
           <TouchableOpacity
             onPress={() => {
               Haptics.selectionAsync();
               refreshLocation();
             }}
             activeOpacity={0.82}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={[styles.updateBtn, { backgroundColor: C.accent }]}
+            style={styles.locRow}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           >
-            <RotateCw size={12} color={C.accentInv} strokeWidth={2.2} />
-            <Text style={[styles.updateBtnText, { color: C.accentInv }]}>Update</Text>
+            <MapPin size={12} color={C.txt3} strokeWidth={2} />
+            <Text style={[styles.locText, { color: C.txt3 }]} numberOfLines={1}>{address}</Text>
+            <RotateCw size={11} color={C.txt3} strokeWidth={2} />
           </TouchableOpacity>
         </View>
+        <TouchableOpacity
+          onPress={() => router.push("/notifications")}
+          activeOpacity={0.82}
+          style={[styles.iconBtn, { backgroundColor: C.card, borderColor: C.border }]}
+        >
+          <Bell size={16} color={C.txt} strokeWidth={1.8} />
+          {hasUnread && <View style={[styles.pip, { backgroundColor: C.txt, borderColor: C.card }]} />}
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => router.push("/(tabs)/profile")} activeOpacity={0.82}>
+          <Avatar uri={meData?.me?.pfp} name={meData?.me?.name} size={34} />
+        </TouchableOpacity>
+      </View>
 
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
+        refreshControl={
+          <RefreshControl refreshing={networkStatus === 4} onRefresh={() => { refetch(); }} tintColor={C.txt3} />
+        }
+      >
+        {/* Search → Map tab */}
+        <TouchableOpacity
+          onPress={() => router.push("/(tabs)/explore")}
+          activeOpacity={0.85}
+          style={[styles.search, { backgroundColor: C.card, borderColor: C.border }]}
+        >
+          <Search size={15} color={C.txt3} strokeWidth={1.8} />
+          <Text style={[styles.searchText, { color: C.txt3 }]}>Search businesses or causes</Text>
+        </TouchableOpacity>
+
+        {/* Causes */}
+        <View style={styles.sectionHead}>
+          <Text style={[styles.sectionTitle, { color: C.txt }]}>
+            {firstName ? `What do you support, ${firstName}?` : "What do you support?"}
+          </Text>
+          {activeCause && (
+            <TouchableOpacity
+              onPress={() => setOpenCauseGroup(activeCause)}
+              activeOpacity={0.82}
+              style={styles.seeAll}
+            >
+              <Text style={[styles.seeAllText, { color: C.txt3 }]}>Browse</Text>
+              <ChevronRight size={13} color={C.txt3} strokeWidth={2} />
+            </TouchableOpacity>
+          )}
+        </View>
         <FilterPillsRow
-          filters={CAUSE_GROUP_PILLS}
+          filters={CAUSE_PILLS}
           activeIds={activeCause ? [activeCause] : []}
           onToggle={(id) => {
             Haptics.selectionAsync();
-            setActiveCause((cur) => (cur === id ? null : id));
+            setActiveCause((cur) => (cur === id ? null : (id as CauseTagGroup)));
           }}
           rows={1}
         />
 
-        <FilterPillsRow
-          filters={FILTERS}
-          activeIds={activeFilters}
-          onToggle={(id) => {
-            Haptics.selectionAsync();
-            toggleFilter(id);
-          }}
-        />
+        {/* Supported today — live proof stories */}
+        {today.length > 0 && (
+          <>
+            <View style={styles.sectionHead}>
+              <Text style={[styles.sectionTitle, { color: C.txt }]}>Supported today</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.storyRow}>
+              {today.map(({ business }) => (
+                <TouchableOpacity
+                  key={business.id}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    router.push(`/stories/${business.id}`);
+                  }}
+                  activeOpacity={0.82}
+                  style={styles.storyItem}
+                >
+                  <View style={[styles.storyRing, { borderColor: C.accent }]}>
+                    <View style={[styles.storyAvatar, { backgroundColor: C.card2 }]}>
+                      {business.avatar ? (
+                        <Image source={{ uri: business.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                      ) : (
+                        <Store size={18} color={C.txt3} strokeWidth={1.8} />
+                      )}
+                    </View>
+                  </View>
+                  <Text style={[styles.storyName, { color: C.txt2 }]} numberOfLines={1}>{business.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </>
+        )}
 
-        <Divider />
-
-        <TrendingSection
-          title="Near you"
-          items={nearby}
-          onSeeAll={handleSeeAll}
-          onPressItem={openBusiness}
-        />
-
-        <Divider />
-
-        <NearbyMiniMap
-          userCoords={userCoords}
-          pins={nearbyPins}
-          onPress={() => openExplore()}
-        />
-
-        <Divider />
-
-        <View style={styles.bannerVideoBox}>
-          <VideoPlayer
-            source={require("@/assets/Find.mp4")}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            shouldPlay
-            isLooping
-            isMuted
-          />
-        </View>
-        <View style={styles.bannerVideoTextBox}>
-          <Text style={[styles.bannerVideoText, { color: C.txt }]}>
-            Discover, Connect, Support!
-          </Text>
-          <Text style={[styles.bannerVideoSubtext, { color: C.txt3 }]}>
-            Where values become action.
-          </Text>
-          <TouchableOpacity
-            onPress={() => openExplore()}
-            activeOpacity={0.82}
-            style={[styles.bannerVideoCta, { backgroundColor: C.accent }]}
-          >
-            <Text style={[styles.bannerVideoCtaText, { color: C.accentInv }]}>
-              Explore now
-            </Text>
+        {/* Near you */}
+        <View style={styles.sectionHead}>
+          <Text style={[styles.sectionTitle, { color: C.txt }]}>{coords ? "Near you" : "Businesses"}</Text>
+          <TouchableOpacity onPress={() => router.push("/(tabs)/explore")} activeOpacity={0.82} style={styles.seeAll}>
+            <Text style={[styles.seeAllText, { color: C.txt3 }]}>Map</Text>
+            <ChevronRight size={13} color={C.txt3} strokeWidth={2} />
           </TouchableOpacity>
         </View>
-
-        <Divider />
-
-
-        <PromoBanner
-          title="Shop your values"
-          subtitle="Discover local businesses making a real difference nearby."
-          ctaLabel="Explore causes"
-          onPress={() => openExplore()}
-        />
-
-        <Divider />
-
-        <TrendingSection
-          title="Featured businesses"
-          items={featured}
-          onSeeAll={handleSeeAll}
-          onPressItem={openBusiness}
-        />
-
-        <Divider />
-
-        <TrendingSection
-          title="Top rated near you"
-          items={topRated}
-          onSeeAll={handleSeeAll}
-          onPressItem={openBusiness}
-        />
+        {near.length === 0 ? (
+          <View style={[styles.empty, { borderColor: C.border }]}>
+            <Text style={[styles.emptyText, { color: C.txt3 }]}>
+              {activeCause
+                ? `No ${CAUSE_TAG_GROUP_LABELS[activeCause].toLowerCase()} businesses yet`
+                : "No businesses yet"}
+            </Text>
+            <TouchableOpacity
+              onPress={() => router.push("/add-business")}
+              activeOpacity={0.82}
+              style={[styles.emptyBtn, { backgroundColor: C.accent }]}
+            >
+              <Text style={[styles.emptyBtnText, { color: C.accentInv }]}>Add a business</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          near.map(({ business, meters, liveCount }) => {
+            const causes = (business.tags ?? []).filter((t) => t.status !== "DISPUTED").slice(0, 2);
+            return (
+              <TouchableOpacity
+                key={business.id}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  router.push(`/business/${business.id}`);
+                }}
+                activeOpacity={0.82}
+                style={[styles.row, { borderBottomColor: C.border }]}
+              >
+                <View style={[styles.rowAvatar, { backgroundColor: C.card2 }]}>
+                  {business.avatar ? (
+                    <Image source={{ uri: business.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                  ) : (
+                    <Store size={18} color={C.txt3} strokeWidth={1.8} />
+                  )}
+                </View>
+                <View style={styles.flex}>
+                  <Text style={[styles.rowName, { color: C.txt }]} numberOfLines={1}>{business.name}</Text>
+                  <Text style={[styles.rowMeta, { color: C.txt3 }]} numberOfLines={1}>
+                    {[meters != null ? formatDistance(meters) : null, business.type?.find(Boolean)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                  {causes.length > 0 && (
+                    <View style={styles.chips}>
+                      {causes.map((t) => (
+                        <View key={t.tag.id} style={[styles.chip, { backgroundColor: C.pill }]}>
+                          <Text style={[styles.chipText, { color: C.txt2 }]} numberOfLines={1}>
+                            {formatTagLabel(t.tag.name)}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+                {liveCount > 0 && (
+                  <View style={[styles.live, { backgroundColor: C.accent }]}>
+                    <Text style={[styles.liveText, { color: C.accentInv }]}>{liveCount} today</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })
+        )}
       </ScrollView>
-
-      {/* Floating above the tab bar rather than pinned under the header —
-          reachable from anywhere in the scroll without hiding content. */}
-      <View style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 45, zIndex: 20 }}>
-        <HomeSearchBar
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search businesses, causes…"
-          onPressMap={() => openExplore()}
-          onSubmit={() => {
-            if (search.trim()) openExplore({ q: search.trim() });
-          }}
-        />
-      </View>
 
       <CauseGroupModal
         visible={openCauseGroup != null}
         group={openCauseGroup}
         groupLabel={openCauseGroup ? CAUSE_TAG_GROUP_LABELS[openCauseGroup] : ""}
-        businesses={allBusinesses}
+        businesses={allBusinesses.map((b) => ({
+          id: b.id,
+          name: b.name,
+          avatar: b.avatar ?? undefined,
+          tags: b.tags ?? undefined,
+        }))}
         onPressBusiness={(id) => {
           setOpenCauseGroup(null);
-          router.push(`/business/${id}` as any);
+          router.push(`/business/${id}`);
         }}
         onClose={() => setOpenCauseGroup(null)}
       />
@@ -452,86 +329,110 @@ export default function FeedScreen() {
 }
 
 const styles = StyleSheet.create({
-  greetRow: {
+  root: { flex: 1 },
+  flex: { flex: 1 },
+  header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
+    gap: 10,
     paddingHorizontal: layout.screenPadding,
-    paddingTop: 4,
+    paddingBottom: 10,
   },
-  greetText: {
-    flex: 1,
-    gap: 3,
-  },
-  greetTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  greetDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  greetTitle: {
-    fontFamily: "Roobert-Bold",
-    fontSize: 18,
-    letterSpacing: -0.4,
-    flexShrink: 1,
-  },
-  greetAddr: {
-    fontFamily: "Roobert-Medium",
-    fontSize: 12,
-    lineHeight: 16,
-    paddingLeft: 14,
-  },
-  updateBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    height: 32,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-  },
-  updateBtnText: {
-    fontFamily: "Roobert-SemiBold",
-    fontSize: 12,
-  },
-  bannerVideoBox: {
-    height: 190,
-    marginHorizontal: layout.screenPadding,
-    borderRadius: layout.cardRadiusLg,
-    overflow: "hidden",
-  },
-  bannerVideoTextBox: {
-    paddingHorizontal: layout.screenPadding,
-  },
-  bannerVideoText: {
-    fontFamily: "Roobert-Heavy",
-    fontSize: 17,
-    paddingHorizontal: 4,
-  },
-  bannerVideoSubtext: {
-    fontFamily: "Roobert-Regular",
-    fontSize: 13,
-    lineHeight: 18,
-    paddingHorizontal: 4,
-    marginTop: 2,
-  },
-  bannerVideoCta: {
-    alignSelf: "flex-start",
-    marginTop: 10,
-    marginHorizontal: 4,
-    paddingVertical: 18,
-    borderRadius: 80,
-    width: '100%',
+  title: { fontFamily: "Roobert-Bold", fontSize: 28, letterSpacing: -0.8 },
+  locRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
+  locText: { fontFamily: "Roobert-Medium", fontSize: 12, flexShrink: 1 },
+  iconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: layout.borderWidth,
     alignItems: "center",
     justifyContent: "center",
   },
-  bannerVideoCtaText: {
-    fontFamily: "Roobert-Bold",
-    fontSize: 16,
-    letterSpacing: -0.2,
+  pip: {
+    position: "absolute",
+    top: 6,
+    right: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    borderWidth: 1.5,
   },
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    height: layout.inputHeight,
+    marginHorizontal: layout.screenPadding,
+    marginTop: 4,
+    paddingHorizontal: 14,
+    borderRadius: layout.inputRadius,
+    borderWidth: layout.borderWidth,
+  },
+  searchText: { fontFamily: "Roobert-Regular", fontSize: 14 },
+  sectionHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: 22,
+    paddingBottom: 10,
+  },
+  sectionTitle: { fontFamily: "Roobert-Bold", fontSize: 17, letterSpacing: -0.4, flexShrink: 1 },
+  seeAll: { flexDirection: "row", alignItems: "center", gap: 2 },
+  seeAllText: { fontFamily: "Roobert-Medium", fontSize: 12 },
+  storyRow: { paddingHorizontal: layout.screenPadding, gap: 14 },
+  storyItem: { width: 66, alignItems: "center", gap: 6 },
+  storyRing: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  storyAvatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  storyName: { fontFamily: "Roobert-Medium", fontSize: 11, maxWidth: 66 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    marginHorizontal: layout.screenPadding,
+    borderBottomWidth: layout.borderWidth,
+  },
+  rowAvatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 12,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rowName: { fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.3 },
+  rowMeta: { fontFamily: "Roobert-Regular", fontSize: 12, marginTop: 2 },
+  chips: { flexDirection: "row", gap: 6, marginTop: 6 },
+  chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, maxWidth: 140 },
+  chipText: { fontFamily: "Roobert-Medium", fontSize: 10 },
+  live: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
+  liveText: { fontFamily: "Roobert-SemiBold", fontSize: 10 },
+  empty: {
+    marginHorizontal: layout.screenPadding,
+    paddingVertical: 28,
+    borderRadius: layout.cardRadius,
+    borderWidth: layout.borderWidth,
+    borderStyle: "dashed",
+    alignItems: "center",
+    gap: 12,
+  },
+  emptyText: { fontFamily: "Roobert-Medium", fontSize: 13 },
+  emptyBtn: { paddingHorizontal: 18, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  emptyBtnText: { fontFamily: "Roobert-Bold", fontSize: 13 },
 });

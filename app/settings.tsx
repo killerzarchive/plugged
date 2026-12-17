@@ -7,17 +7,14 @@ import { registerForPushNotificationsAsync } from "@/lib/pushNotifications";
 import { useMutation } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
-import { type Href, router } from "expo-router";
+import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import {
   Bell,
   ChevronRight,
-  FileText,
-  HelpCircle,
   LogOut,
   MapPin,
   Moon,
-  Shield,
   User,
 } from "lucide-react-native";
 import React from "react";
@@ -109,47 +106,6 @@ function Divider() {
   return <View style={[styles.divider, { backgroundColor: C.border, marginLeft: 56 }]} />;
 }
 
-// ─── Plugged+ upgrade card ───────────────────────────────────────────────────
-function PluggedPlusCard() {
-  const C = useColors();
-  return (
-    <View style={[styles.plusCard, { backgroundColor: C.card, borderColor: C.border }]}>
-      <View style={styles.plusTop}>
-        <View>
-          <Text style={[styles.plusTitle, { color: C.txt }]}>Plugged+</Text>
-          <Text style={[styles.plusSub, { color: C.txt2 }]}>
-            Early alerts, incognito, exclusive badges.
-          </Text>
-        </View>
-        <View style={[styles.plusBadge, { borderColor: C.border2, backgroundColor: C.bg3 }]}>
-          <Text style={[styles.plusBadgeText, { color: C.txt2 }]}>PRO</Text>
-        </View>
-      </View>
-      <View style={[styles.plusDivider, { backgroundColor: C.border }]} />
-      <View style={styles.plusPricing}>
-        <View>
-          <Text style={[styles.plusPrice, { color: C.txt }]}>$9.99</Text>
-          <Text style={[styles.plusPriceSub, { color: C.txt3 }]}>/ month</Text>
-        </View>
-        <View>
-          <Text style={[styles.plusPrice, { color: C.txt }]}>$7.49</Text>
-          <Text style={[styles.plusPriceSub, { color: C.txt3 }]}>/ month, annual</Text>
-        </View>
-      </View>
-      <TouchableOpacity
-        activeOpacity={0.82}
-        onPress={() => {
-          Haptics.selectionAsync();
-          router.push("/pluggedplus" as Href);
-        }}
-        style={[styles.plusCta, { backgroundColor: C.accent }]}
-      >
-        <Text style={[styles.plusCtaText, { color: C.accentInv }]}>Upgrade to Plugged+</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
-
 const NOTIF_PREF_KEY = "notif_pref";
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
@@ -201,8 +157,6 @@ export default function SettingsScreen() {
     }
   };
 
-  const comingSoon = (what: string) =>
-    Alert.alert(what, "This is coming soon.");
 
   const handleSignOut = () => {
     Alert.alert(
@@ -322,37 +276,7 @@ export default function SettingsScreen() {
                   : "Off — tap to allow in device settings"
             }
             onPress={() => Linking.openSettings()}
-          />
-          <Divider />
-          <Row
             last
-            icon={<Shield size={18} color={C.txt2} />}
-            title="Incognito mode"
-            subtitle="Hide your activity — Plugged+ only"
-            onPress={() => router.push("/pluggedplus" as Href)}
-          />
-        </View>
-
-        {/* ── Subscription ── */}
-        <SectionLabel label="Subscription" />
-        <PluggedPlusCard />
-
-        {/* ── Support ── */}
-        <SectionLabel label="Support" />
-        <View style={styles.cardGroup}>
-          <Row
-            first
-            icon={<HelpCircle size={18} color={C.txt2} />}
-            title="Help & support"
-            subtitle="FAQs, contact us"
-            onPress={() => comingSoon("Help & support")}
-          />
-          <Divider />
-          <Row
-            last
-            icon={<FileText size={18} color={C.txt2} />}
-            title="Privacy policy"
-            onPress={() => comingSoon("Privacy policy")}
           />
         </View>
 
@@ -422,30 +346,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   segmentText: { fontFamily: "Roobert-SemiBold", fontSize: 12 },
-  plusCard: {
-    borderRadius: layout.cardRadius,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: layout.cardPadding,
-  },
-  plusTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
-  plusTitle: { ...type.h3, marginBottom: 4 },
-  plusSub: { ...type.bodySm },
-  plusBadge: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  plusBadgeText: { ...type.labelSm, letterSpacing: 0.5 },
-  plusDivider: { height: StyleSheet.hairlineWidth, marginVertical: 14 },
-  plusPricing: { flexDirection: "row", gap: 32, marginBottom: 16 },
-  plusPrice: { ...type.h2 },
-  plusPriceSub: { ...type.caption, marginTop: 2 },
-  plusCta: {
-    height: layout.btnHeight,
-    borderRadius: layout.btnRadius,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  plusCtaText: { ...type.body, fontFamily: "Roobert-Bold" },
 });

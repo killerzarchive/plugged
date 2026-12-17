@@ -58,14 +58,13 @@ interface NotifData {
   unreadNotificationCount: number;
 }
 
-type FilterKey = "All" | "Check-ins" | "Followers" | "Alerts" | "Posts";
+type FilterKey = "All" | "Check-ins" | "Followers" | "Alerts";
 
 const FILTERS: { key: FilterKey; types?: NotifType[] }[] = [
   { key: "All" },
   { key: "Check-ins", types: ["CHECKIN"] },
   { key: "Followers", types: ["NEW_FOLLOWER"] },
   { key: "Alerts", types: ["PSA", "TRENDING", "TAG_CONFIRMED", "CLAIM_APPROVED", "CLAIM_REJECTED"] },
-  { key: "Posts", types: ["NEW_POST"] },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -231,13 +230,14 @@ export default function NotificationsScreen() {
 
   function handlePress(notif: Notification) {
     if (notif.type === "NEW_FOLLOWER" && notif.actorId) {
-      router.push(`/profile-view?type=user&id=${notif.actorId}` as any);
+      router.push(`/user/${notif.actorId}`);
     } else if ((notif.type === "CLAIM_APPROVED" || notif.type === "CLAIM_REJECTED") && notif.businessId) {
       router.push(`/claim-business?businessId=${notif.businessId}` as any);
+    } else if (notif.type === "CHECKIN" && notif.businessId) {
+      // A friend's check-in — open that business's live proof stories.
+      router.push(`/stories/${notif.businessId}`);
     } else if (notif.businessId) {
-      router.push(`/profile-view?type=business&id=${notif.businessId}` as any);
-    } else if (notif.postId) {
-      router.push(`/post/${notif.postId}` as any);
+      router.push(`/business/${notif.businessId}`);
     }
   }
 

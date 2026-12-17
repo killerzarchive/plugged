@@ -50,7 +50,20 @@
       "expo-image",
       "expo-status-bar",
       "expo-web-browser",
-      "expo-video"
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Plugged uses your camera to take a photo that proves you supported a business.",
+          "photosPermission": "Plugged uses your photos for your profile picture and business images."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Plugged uses your location to show nearby businesses and confirm you're there when you check in."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

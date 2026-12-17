@@ -1,0 +1,598 @@
+import { CREATE_CHECKIN, CREATE_POST } from "@/app/apollo/mutations/app";
+import { ALL_BUSINESSES } from "@/app/apollo/queries/general";
+import { layout } from "@/constants/layout";
+import { useColors } from "@/contexts/theme";
+import { useBusinessesWithCoords } from "@/hooks/useBusinessesWithCoords";
+import { haversineKm } from "@/lib/geo";
+import {
+  CHECKIN_RADIUS_M,
+  formatDistance,
+  PROOF_POST_TYPE,
+  takeProofPhoto,
+} from "@/lib/proof";
+import { uploadPostMedia } from "@/lib/uploadPostMedia";
+import { useMutation, useQuery } from "@apollo/client/react";
+import * as Haptics from "expo-haptics";
+import * as Location from "expo-location";
+import { router, useLocalSearchParams } from "expo-router";
+import {
+  ArrowLeft,
+  Camera,
+  CheckCircle2,
+  LocateFixed,
+  MapPin,
+  Plus,
+  RotateCcw,
+  Search,
+  Store,
+} from "lucide-react-native";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Image,
+  Linking,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+interface Business {
+  id: string;
+  name: string;
+  avatar?: string | null;
+  type?: (string | null)[] | null;
+  location?: { latitude?: number | null; longitude?: number | null; address?: string | null } | null;
+}
+
+type Step = "pick" | "proof" | "done";
+type Coords = { lat: number; lng: number };
+
+export default function CheckInScreen() {
+  const C = useColors();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ businessId?: string }>();
+
+  const [step, setStep] = useState<Step>("pick");
+  const [query, setQuery] = useState("");
+  const [me, setMe] = useState<Coords | null>(null);
+  const [locState, setLocState] = useState<"loading" | "ok" | "denied" | "error">("loading");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [postedStory, setPostedStory] = useState(false);
+
+  const { data } = useQuery<{ allBusinesses: Business[] }>(ALL_BUSINESSES);
+  const businesses = useMemo(() => data?.allBusinesses ?? [], [data]);
+  const withCoords = useBusinessesWithCoords(businesses);
+
+  const [createCheckIn] = useMutation(CREATE_CHECKIN);
+  const [createPost] = useMutation(CREATE_POST);
+
+  const locate = useCallback(async () => {
+    setLocState("loading");
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        setLocState("denied");
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      setMe({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+      setLocState("ok");
+    } catch {
+      setLocState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    locate();
+  }, [locate]);
+
+  // Opened from a business page or right after adding a business.
+  useEffect(() => {
+    if (typeof params.businessId === "string" && params.businessId) {
+      setSelectedId(params.businessId);
+      setPhotoUri(null);
+      setStep("proof");
+    }
+  }, [params.businessId]);
+
+  const distanceTo = useCallback(
+    (id: string): number | null => {
+      if (!me) return null;
+      const hit = withCoords.find((b) => String(b.business.id) === String(id));
+      if (!hit) return null;
+      return haversineKm(me.lat, me.lng, hit.lat, hit.lng) * 1000;
+    },
+    [me, withCoords],
+  );
+
+  const list = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const rows = withCoords
+      .filter((b) => !q || b.business.name.toLowerCase().includes(q))
+      .map((b) => ({
+        business: b.business,
+        meters: me ? haversineKm(me.lat, me.lng, b.lat, b.lng) * 1000 : null,
+      }));
+    rows.sort((a, b) => (a.meters ?? Infinity) - (b.meters ?? Infinity));
+    return rows.slice(0, 40);
+  }, [withCoords, query, me]);
+
+  const selected = businesses.find((b) => String(b.id) === String(selectedId)) ?? null;
+  const selectedMeters = selectedId ? distanceTo(selectedId) : null;
+  const inRange = selectedMeters != null && selectedMeters <= CHECKIN_RADIUS_M;
+
+  function reset() {
+    setStep("pick");
+    setSelectedId(null);
+    setPhotoUri(null);
+    setPostedStory(false);
+    setQuery("");
+    router.setParams({ businessId: undefined });
+  }
+
+  async function handleTakePhoto() {
+    Haptics.selectionAsync();
+    try {
+      const res = await takeProofPhoto();
+      if (res.status === "ok") setPhotoUri(res.uri);
+      else if (res.status === "denied") {
+        Alert.alert(
+          "Camera access needed",
+          "Proof photos are taken with your camera. Allow camera access for Plugged in Settings.",
+          [
+            { text: "Cancel", style: "cancel" },
+            { text: "Open Settings", onPress: () => Linking.openSettings() },
+          ],
+        );
+      }
+    } catch {
+      Alert.alert("Camera unavailable", "Couldn't open the camera on this device.");
+    }
+  }
+
+  async function submit(withProof: boolean) {
+    if (!selected || !inRange) return;
+    setSubmitting(true);
+    try {
+      const businessId = parseInt(String(selected.id), 10);
+      await createCheckIn({ variables: { businessId } });
+      if (withProof && photoUri) {
+        const { publicUrl } = await uploadPostMedia(photoUri);
+        await createPost({
+          variables: {
+            businessId,
+            data: {
+              title: `Supported ${selected.name}`,
+              type: PROOF_POST_TYPE,
+              media: publicUrl,
+              published: true,
+            },
+          },
+          refetchQueries: [{ query: ALL_BUSINESSES }],
+        });
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setPostedStory(withProof && !!photoUri);
+      setStep("done");
+    } catch (e) {
+      Alert.alert("Check-in failed", e instanceof Error ? e.message : "Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // ── Step 3: done ────────────────────────────────────────────────────────
+  if (step === "done" && selected) {
+    return (
+      <View style={[styles.root, styles.center, { backgroundColor: C.bg, paddingTop: insets.top }]}>
+        <StatusBar barStyle={C.statusBar} />
+        <CheckCircle2 size={56} color={C.txt} strokeWidth={1.5} />
+        <Text style={[styles.doneTitle, { color: C.txt }]}>You supported {selected.name}</Text>
+        <Text style={[styles.doneSub, { color: C.txt3 }]}>
+          {postedStory
+            ? "Your proof is live as a story for 24 hours."
+            : "Checked in. Add a proof photo next time to post a story."}
+        </Text>
+        <View style={styles.doneActions}>
+          <TouchableOpacity
+            activeOpacity={0.82}
+            onPress={() => {
+              const id = selected.id;
+              reset();
+              router.push(`/business/${id}`);
+            }}
+            style={[styles.primaryBtn, { backgroundColor: C.accent }]}
+          >
+            <Text style={[styles.primaryBtnText, { color: C.accentInv }]}>View business</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            activeOpacity={0.82}
+            onPress={reset}
+            style={[styles.secondaryBtn, { borderColor: C.border }]}
+          >
+            <Text style={[styles.secondaryBtnText, { color: C.txt }]}>Done</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  // ── Step 2: proof ───────────────────────────────────────────────────────
+  if (step === "proof" && selectedId) {
+    return (
+      <View style={[styles.root, { backgroundColor: C.bg }]}>
+        <StatusBar barStyle={C.statusBar} />
+        <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+          <TouchableOpacity
+            onPress={reset}
+            activeOpacity={0.82}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={[styles.iconBtn, { backgroundColor: C.card, borderColor: C.border }]}
+          >
+            <ArrowLeft size={18} color={C.txt} strokeWidth={2} />
+          </TouchableOpacity>
+          <Text style={[styles.headerTitle, { color: C.txt }]}>Check in</Text>
+          <View style={styles.iconBtn} />
+        </View>
+
+        <View style={styles.body}>
+          {!selected ? (
+            <ActivityIndicator color={C.txt} />
+          ) : (
+            <>
+              <View style={[styles.bizCard, { backgroundColor: C.card, borderColor: C.border }]}>
+                <View style={[styles.bizAvatar, { backgroundColor: C.card2 }]}>
+                  {selected.avatar ? (
+                    <Image source={{ uri: selected.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                  ) : (
+                    <Store size={18} color={C.txt3} strokeWidth={1.8} />
+                  )}
+                </View>
+                <View style={styles.flex}>
+                  <Text style={[styles.bizName, { color: C.txt }]} numberOfLines={1}>{selected.name}</Text>
+                  {selected.location?.address ? (
+                    <Text style={[styles.bizAddr, { color: C.txt3 }]} numberOfLines={1}>
+                      {selected.location.address}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+
+              <View
+                style={[
+                  styles.rangePill,
+                  { backgroundColor: inRange ? C.accent : C.card, borderColor: inRange ? C.accent : C.border },
+                ]}
+              >
+                <MapPin size={13} color={inRange ? C.accentInv : C.txt2} strokeWidth={2} />
+                <Text style={[styles.rangeText, { color: inRange ? C.accentInv : C.txt2 }]}>
+                  {locState === "loading"
+                    ? "Finding your location…"
+                    : selectedMeters == null
+                      ? "Can't confirm your location"
+                      : inRange
+                        ? "You're here"
+                        : `${formatDistance(selectedMeters)} away — you need to be within ${CHECKIN_RADIUS_M} m`}
+                </Text>
+                {!inRange && locState !== "loading" && (
+                  <TouchableOpacity onPress={locate} activeOpacity={0.82} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <LocateFixed size={14} color={C.txt} strokeWidth={2} />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <TouchableOpacity
+                onPress={handleTakePhoto}
+                disabled={!inRange}
+                activeOpacity={0.85}
+                style={[
+                  styles.photoBox,
+                  { backgroundColor: C.card, borderColor: C.border, opacity: inRange ? 1 : 0.4 },
+                ]}
+              >
+                {photoUri ? (
+                  <>
+                    <Image source={{ uri: photoUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    <View style={[styles.retake, { backgroundColor: C.bg }]}>
+                      <RotateCcw size={13} color={C.txt} strokeWidth={2} />
+                      <Text style={[styles.retakeText, { color: C.txt }]}>Retake</Text>
+                    </View>
+                  </>
+                ) : (
+                  <View style={styles.photoEmpty}>
+                    <Camera size={30} color={C.txt} strokeWidth={1.5} />
+                    <Text style={[styles.photoTitle, { color: C.txt }]}>Take a proof photo</Text>
+                    <Text style={[styles.photoSub, { color: C.txt3 }]}>
+                      Your bag, receipt or what you bought
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+              <Text style={[styles.tip, { color: C.txt3 }]}>
+                Camera only. Cover card numbers on receipts. Your photo is visible for 24 hours.
+              </Text>
+
+              <View style={styles.flex} />
+
+              <TouchableOpacity
+                onPress={() => submit(true)}
+                disabled={!inRange || !photoUri || submitting}
+                activeOpacity={0.82}
+                style={[
+                  styles.primaryBtn,
+                  { backgroundColor: C.accent, opacity: !inRange || !photoUri ? 0.35 : 1 },
+                ]}
+              >
+                {submitting ? (
+                  <ActivityIndicator color={C.accentInv} />
+                ) : (
+                  <Text style={[styles.primaryBtnText, { color: C.accentInv }]}>Check in with proof</Text>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => submit(false)}
+                disabled={!inRange || submitting}
+                activeOpacity={0.82}
+                style={[styles.linkBtn, { opacity: inRange ? 1 : 0.35, marginBottom: insets.bottom + 90 }]}
+              >
+                <Text style={[styles.linkBtnText, { color: C.txt3 }]}>Check in without a photo</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  // ── Step 1: pick a business ─────────────────────────────────────────────
+  return (
+    <View style={[styles.root, { backgroundColor: C.bg }]}>
+      <StatusBar barStyle={C.statusBar} />
+      <View style={[styles.pickHeader, { paddingTop: insets.top + 12 }]}>
+        <Text style={[styles.title, { color: C.txt }]}>Check in</Text>
+        <Text style={[styles.subtitle, { color: C.txt3 }]}>Where are you supporting today?</Text>
+        <View style={[styles.search, { backgroundColor: C.input, borderColor: C.inputBorder }]}>
+          <Search size={15} color={C.txt3} strokeWidth={1.8} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search businesses"
+            placeholderTextColor={C.txt3}
+            autoCorrect={false}
+            style={[styles.searchInput, { color: C.txt }]}
+          />
+        </View>
+        {locState === "denied" && (
+          <TouchableOpacity onPress={() => Linking.openSettings()} activeOpacity={0.82}>
+            <Text style={[styles.warn, { color: C.txt2 }]}>
+              Location is off — check-ins need it. Tap to allow in Settings.
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <FlatList
+        data={list}
+        keyExtractor={(r) => String(r.business.id)}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
+        renderItem={({ item }) => {
+          const near = item.meters != null && item.meters <= CHECKIN_RADIUS_M;
+          return (
+            <TouchableOpacity
+              activeOpacity={0.82}
+              onPress={() => {
+                Haptics.selectionAsync();
+                setSelectedId(String(item.business.id));
+                setPhotoUri(null);
+                setStep("proof");
+              }}
+              style={[styles.row, { borderBottomColor: C.border }]}
+            >
+              <View style={[styles.rowAvatar, { backgroundColor: C.card2 }]}>
+                {item.business.avatar ? (
+                  <Image source={{ uri: item.business.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                ) : (
+                  <Store size={16} color={C.txt3} strokeWidth={1.8} />
+                )}
+              </View>
+              <View style={styles.flex}>
+                <Text style={[styles.rowName, { color: C.txt }]} numberOfLines={1}>{item.business.name}</Text>
+                <Text style={[styles.rowMeta, { color: C.txt3 }]} numberOfLines={1}>
+                  {item.business.location?.address ?? ""}
+                </Text>
+              </View>
+              {item.meters != null && (
+                <Text style={[styles.rowDist, { color: near ? C.txt : C.txt3 }]}>
+                  {near ? "Here" : formatDistance(item.meters)}
+                </Text>
+              )}
+            </TouchableOpacity>
+          );
+        }}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Text style={[styles.emptyText, { color: C.txt3 }]}>
+              {query.trim() ? `No businesses match "${query.trim()}"` : "No businesses yet"}
+            </Text>
+          </View>
+        }
+        ListFooterComponent={
+          <TouchableOpacity
+            activeOpacity={0.82}
+            onPress={() =>
+              router.push({
+                pathname: "/add-business",
+                params: { returnTo: "checkin", name: query.trim() },
+              })
+            }
+            style={[styles.addRow, { borderColor: C.border }]}
+          >
+            <Plus size={16} color={C.txt} strokeWidth={2} />
+            <Text style={[styles.addText, { color: C.txt }]}>Can&apos;t find it? Add it</Text>
+          </TouchableOpacity>
+        }
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  flex: { flex: 1 },
+  center: { alignItems: "center", justifyContent: "center", paddingHorizontal: layout.screenPadding },
+  pickHeader: { paddingHorizontal: layout.screenPadding, paddingBottom: 8, gap: 10 },
+  title: { fontFamily: "Roobert-Bold", fontSize: 28, letterSpacing: -0.8 },
+  subtitle: { fontFamily: "Roobert-Regular", fontSize: 14, marginTop: -6 },
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    height: layout.inputHeight,
+    borderRadius: layout.inputRadius,
+    borderWidth: layout.borderWidth,
+    paddingHorizontal: 14,
+  },
+  searchInput: { flex: 1, height: "100%", fontFamily: "Roobert-Regular", fontSize: 14 },
+  warn: { fontFamily: "Roobert-Medium", fontSize: 12 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    marginHorizontal: layout.screenPadding,
+    borderBottomWidth: layout.borderWidth,
+  },
+  rowAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rowName: { fontFamily: "Roobert-SemiBold", fontSize: 14, letterSpacing: -0.2 },
+  rowMeta: { fontFamily: "Roobert-Regular", fontSize: 11, marginTop: 2 },
+  rowDist: { fontFamily: "Roobert-SemiBold", fontSize: 12 },
+  empty: { paddingVertical: 32, alignItems: "center" },
+  emptyText: { fontFamily: "Roobert-Medium", fontSize: 13 },
+  addRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    height: 48,
+    marginHorizontal: layout.screenPadding,
+    marginTop: 16,
+    borderRadius: layout.btnRadius,
+    borderWidth: layout.borderWidth,
+    borderStyle: "dashed",
+  },
+  addText: { fontFamily: "Roobert-SemiBold", fontSize: 14 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: layout.screenPadding,
+    paddingBottom: 8,
+  },
+  headerTitle: { fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.4 },
+  iconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: layout.borderWidth,
+    borderColor: "transparent",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  body: { flex: 1, paddingHorizontal: layout.screenPadding, paddingTop: 12, gap: 12 },
+  bizCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 12,
+    borderRadius: layout.cardRadius,
+    borderWidth: layout.borderWidth,
+  },
+  bizAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 11,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bizName: { fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.3 },
+  bizAddr: { fontFamily: "Roobert-Regular", fontSize: 12, marginTop: 2 },
+  rangePill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+    borderWidth: layout.borderWidth,
+    maxWidth: "100%",
+  },
+  rangeText: { fontFamily: "Roobert-SemiBold", fontSize: 12, flexShrink: 1 },
+  photoBox: {
+    height: 300,
+    borderRadius: layout.cardRadiusLg,
+    borderWidth: layout.borderWidth,
+    overflow: "hidden",
+  },
+  photoEmpty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 6 },
+  photoTitle: { fontFamily: "Roobert-SemiBold", fontSize: 15, marginTop: 6 },
+  photoSub: { fontFamily: "Roobert-Regular", fontSize: 12 },
+  retake: {
+    position: "absolute",
+    right: 12,
+    bottom: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+  },
+  retakeText: { fontFamily: "Roobert-SemiBold", fontSize: 12 },
+  tip: { fontFamily: "Roobert-Regular", fontSize: 11, lineHeight: 15 },
+  primaryBtn: {
+    height: layout.btnHeight,
+    borderRadius: layout.btnRadius,
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "stretch",
+  },
+  primaryBtnText: { fontFamily: "Roobert-Bold", fontSize: 15, letterSpacing: -0.3 },
+  secondaryBtn: {
+    height: layout.btnHeight,
+    borderRadius: layout.btnRadius,
+    borderWidth: layout.borderWidth,
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "stretch",
+  },
+  secondaryBtnText: { fontFamily: "Roobert-SemiBold", fontSize: 14 },
+  linkBtn: { alignItems: "center", paddingVertical: 12 },
+  linkBtnText: { fontFamily: "Roobert-Medium", fontSize: 13 },
+  doneTitle: {
+    fontFamily: "Roobert-Bold",
+    fontSize: 22,
+    letterSpacing: -0.6,
+    textAlign: "center",
+    marginTop: 16,
+  },
+  doneSub: { fontFamily: "Roobert-Regular", fontSize: 14, textAlign: "center", marginTop: 6, lineHeight: 20 },
+  doneActions: { alignSelf: "stretch", gap: 10, marginTop: 28 },
+});

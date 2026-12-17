@@ -6,7 +6,7 @@ import type {
   BottomTabBarProps,
   BottomTabNavigationOptions,
 } from "expo-router/tabs";
-import { BadgePlus, HousePlug, Map, Network } from "lucide-react-native";
+import { Camera, Compass, Map, Trophy } from "lucide-react-native";
 import React from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
@@ -16,15 +16,15 @@ interface TabConfig {
 }
 
 const TAB_CONFIG: Record<string, TabConfig> = {
-  feed: { Icon: HousePlug, label: "Feed" },
-  explore: { Icon: Map, label: "Explore" },
-  create: { Icon: BadgePlus, label: "Add" },
-  leaderboard: { Icon: Network, label: "Board" },
+  feed: { Icon: Compass, label: "Discover" },
+  explore: { Icon: Map, label: "Map" },
+  checkin: { Icon: Camera, label: "Check in" },
+  leaderboard: { Icon: Trophy, label: "Board" },
   profile: { Icon: ProfileIcon, label: "Profile" },
 };
 
 // Fixed visual order of the bar.
-const SLOT_ORDER = ["feed", "explore", "create", "leaderboard", "profile"] as const;
+const SLOT_ORDER = ["feed", "explore", "checkin", "leaderboard", "profile"] as const;
 
 type TabOptions = BottomTabNavigationOptions & { href?: string | null };
 
@@ -92,7 +92,11 @@ export function CustomTabBar({
                 activeOpacity={0.82}
                 style={styles.btn}
               >
-                {slot === "profile" ? (
+                {slot === "checkin" ? (
+                  <View style={[styles.checkinBtn, { backgroundColor: C.accent, borderColor: C.bg }]}>
+                    <Icon size={20} color={C.accentInv} strokeWidth={2} />
+                  </View>
+                ) : slot === "profile" ? (
                   avatarUri ? (
                     <Image source={{ uri: avatarUri }} style={styles.avatar} />
                   ) : (
@@ -142,6 +146,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 3,
     height: "100%",
+  },
+  checkinBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 3,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: -18,
   },
   avatar: {
     width: 20,
