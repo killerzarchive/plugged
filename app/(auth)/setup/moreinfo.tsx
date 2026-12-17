@@ -1,5 +1,7 @@
 import { LabeledInput } from "@/components/ui/LabeledInput";
-import tw from "@/lib/tw";
+import { layout } from "@/constants/layout";
+import { type } from "@/constants/typography";
+import { useColors } from "@/contexts/theme";
 import { useMutation } from "@apollo/client/react";
 import { router } from "expo-router";
 import React from "react";
@@ -8,6 +10,7 @@ import {
   Image,
   SafeAreaView,
   ScrollView,
+  StatusBar,
   Text,
   TouchableOpacity,
   View,
@@ -27,6 +30,7 @@ const USER_TYPES = [
 ];
 
 export default function MoreInfoScreen() {
+  const C = useColors();
   const [pfpUri, setPfpUri] = React.useState<string | null>(null);
   const [bio, setBio] = React.useState("");
   const [uploading, setUploading] = React.useState(false);
@@ -83,22 +87,23 @@ export default function MoreInfoScreen() {
   const busy = saving || uploading;
 
   return (
-    <SafeAreaView style={tw`flex-1 bg-black`}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+      <StatusBar barStyle={C.statusBar} />
       <ScrollView
-        contentContainerStyle={tw`px-7 py-8`}
+        contentContainerStyle={{ paddingHorizontal: layout.screenPadding, paddingVertical: 24 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         {/* Progress indicator */}
-        <View style={tw`flex-row gap-1.5 mb-8`}>
-          <View style={tw`h-1 flex-1 bg-white rounded-full`} />
-          <View style={tw`h-1 flex-1 bg-[#222] rounded-full`} />
+        <View style={{ flexDirection: "row", gap: 6, marginBottom: 28 }}>
+          <View style={{ height: 4, flex: 1, backgroundColor: C.accent, borderRadius: 2 }} />
+          <View style={{ height: 4, flex: 1, backgroundColor: C.bg3, borderRadius: 2 }} />
         </View>
 
-        <Text style={[tw`text-white text-4xl mb-2`, { fontFamily: "Roobert-Bold" }]}>
+        <Text style={{ ...type.h1, color: C.txt, marginBottom: 8 }}>
           Set up your profile
         </Text>
-        <Text style={[tw`text-gray-400 mb-8`, { fontFamily: "Roobert-Regular" }]}>
+        <Text style={{ ...type.body, color: C.txt2, marginBottom: 28 }}>
           Help your community know who you are.
         </Text>
 
@@ -106,33 +111,35 @@ export default function MoreInfoScreen() {
         <TouchableOpacity
           onPress={handlePick}
           activeOpacity={0.8}
-          style={tw`items-center mb-8`}
+          style={{ alignItems: "center", marginBottom: 28 }}
         >
           {pfpUri ? (
-            <Image source={{ uri: pfpUri }} style={tw`w-24 h-24 rounded-full`} />
+            <View style={C.elevation1}>
+              <Image source={{ uri: pfpUri }} style={{ width: 96, height: 96, borderRadius: 48 }} />
+            </View>
           ) : (
             <View
-              style={tw`w-24 h-24 rounded-full border border-[#2a2a2a] items-center justify-center`}
+              style={[{ width: 96, height: 96, borderRadius: 48, backgroundColor: C.bg2, alignItems: "center", justifyContent: "center" }, C.elevation1]}
             >
               {uploading ? (
-                <ActivityIndicator color="#fff" size="small" />
+                <ActivityIndicator color={C.txt} size="small" />
               ) : (
-                <Text style={[tw`text-white text-3xl`, { fontFamily: "Roobert-Light" }]}>
+                <Text style={{ color: C.txt2, fontSize: 32, fontFamily: "Roobert-Light" }}>
                   +
                 </Text>
               )}
             </View>
           )}
-          <Text style={[tw`text-gray-500 text-xs mt-2`, { fontFamily: "Roobert-Medium" }]}>
+          <Text style={{ color: C.txt3, fontSize: 11, marginTop: 10, fontFamily: "Roobert-Medium" }}>
             {pfpUri ? "Tap to change" : "Add photo"}
           </Text>
         </TouchableOpacity>
 
         {/* User type */}
-        <Text style={[tw`text-white mb-3`, { fontFamily: "Roobert-SemiBold" }]}>
+        <Text style={{ color: C.txt, marginBottom: 12, fontFamily: "Roobert-SemiBold", fontSize: 15 }}>
           What brings you here?
         </Text>
-        <View style={tw`flex-row flex-wrap gap-2 mb-6`}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 24 }}>
           {USER_TYPES.map((t) => {
             const selected = userType === t;
             return (
@@ -140,19 +147,17 @@ export default function MoreInfoScreen() {
                 key={t}
                 onPress={() => setUserType(selected ? null : t)}
                 activeOpacity={0.8}
-                style={[
-                  tw`px-4 py-2 rounded-xl`,
-                  selected
-                    ? tw`bg-white`
-                    : tw`border border-[#2a2a2a]`,
-                ]}
+                style={{
+                  paddingHorizontal: 16, paddingVertical: 9, borderRadius: layout.pillRadius,
+                  backgroundColor: selected ? C.accent : C.card,
+                }}
               >
                 <Text
-                  style={[
-                    tw`text-sm`,
-                    selected ? tw`text-black` : tw`text-gray-300`,
-                    { fontFamily: "Roobert-SemiBold" },
-                  ]}
+                  style={{
+                    fontSize: 13,
+                    color: selected ? C.accentInv : C.txt2,
+                    fontFamily: "Roobert-SemiBold",
+                  }}
                 >
                   {t}
                 </Text>
@@ -177,12 +182,15 @@ export default function MoreInfoScreen() {
           onPress={handleContinue}
           disabled={busy}
           activeOpacity={0.85}
-          style={[tw`w-full bg-white py-4 rounded-2xl items-center`, busy && tw`opacity-40`]}
+          style={[
+            { width: "100%", backgroundColor: C.accent, paddingVertical: 16, borderRadius: layout.btnRadius, alignItems: "center", opacity: busy ? 0.4 : 1 },
+            C.elevation1,
+          ]}
         >
           {saving ? (
-            <ActivityIndicator color="#000" size="small" />
+            <ActivityIndicator color={C.accentInv} size="small" />
           ) : (
-            <Text style={[tw`text-black text-base`, { fontFamily: "Roobert-SemiBold" }]}>
+            <Text style={{ color: C.accentInv, fontSize: 15, fontFamily: "Roobert-SemiBold" }}>
               Continue
             </Text>
           )}
@@ -191,9 +199,9 @@ export default function MoreInfoScreen() {
         <TouchableOpacity
           onPress={() => router.push("/(auth)/setup/location")}
           activeOpacity={0.7}
-          style={tw`items-center mt-4`}
+          style={{ alignItems: "center", marginTop: 16 }}
         >
-          <Text style={[tw`text-gray-600 text-sm`, { fontFamily: "Roobert-Medium" }]}>
+          <Text style={{ color: C.txt3, fontSize: 13, fontFamily: "Roobert-Medium" }}>
             Skip for now
           </Text>
         </TouchableOpacity>

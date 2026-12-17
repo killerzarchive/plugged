@@ -276,7 +276,7 @@ export default function SignupScreen() {
             activeOpacity={0.82}
             onPress={handleSignup}
             disabled={!canSubmit}
-            style={[styles.primaryBtn, { backgroundColor: C.accent, opacity: canSubmit ? 1 : 0.35 }]}
+            style={[styles.primaryBtn, C.elevation1, { backgroundColor: C.accent, opacity: canSubmit ? 1 : 0.35 }]}
           >
             {loading
               ? <ActivityIndicator color={C.accentInv} />

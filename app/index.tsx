@@ -5,7 +5,7 @@ export default function Index() {
   const { token } = useAuth();
   
   if (token) {
-    return <Redirect href="/(tabs)" />;
+    return <Redirect href="/(tabs)/feed" />;
   }
   // Unauthenticated users should land on the marketing landing page
   return <Redirect href="/landing" />;

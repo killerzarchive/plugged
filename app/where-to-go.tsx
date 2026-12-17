@@ -1,4 +1,4 @@
-import { FOLLOWING_CHECKINS, LEADERBOARD_HOTSPOTS, ME_QUERY } from "@/app/apollo/queries/general";
+import { FOLLOWING_CHECKINS, LEADERBOARD_BUSINESSES, ME_QUERY } from "@/app/apollo/queries/general";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
@@ -20,9 +20,9 @@ import { useColors } from "@/contexts/theme";
 interface CheckInItem {
   id: string; createdAt: string;
   user: { id: string; name: string; pfp?: string };
-  hotspot: { id: string; name: string; avatar?: string; type?: string; location?: { address?: string } };
+  business: { id: string; name: string; avatar?: string; type?: string; location?: { address?: string } };
 }
-interface LeaderboardHotspot {
+interface LeaderboardBusiness {
   id: string; name: string; avatar?: string; type?: string;
   checkins?: { id: string; createdAt?: string }[];
   location?: { address?: string };
@@ -103,14 +103,14 @@ function VibeTag({ vibe }: { vibe: Vibe }) {
 
 // ─── Suggestion card ──────────────────────────────────────────────────────────
 function SuggestionCard({
-  hotspot, reason, badge, rank, onPress,
+  business, reason, badge, rank, onPress,
 }: {
-  hotspot: { id: string; name: string; avatar?: string; type?: string; location?: { address?: string } };
+  business: { id: string; name: string; avatar?: string; type?: string; location?: { address?: string } };
   reason: string; badge?: string; rank?: number; onPress: () => void;
 }) {
   const C = useColors();
-  const city = getCityState(hotspot.location?.address);
-  const initial = hotspot.name?.[0]?.toUpperCase() ?? "?";
+  const city = getCityState(business.location?.address);
+  const initial = business.name?.[0]?.toUpperCase() ?? "?";
 
   return (
     <TouchableOpacity
@@ -125,8 +125,8 @@ function SuggestionCard({
     >
       {/* Cover */}
       <View style={{ height: 140 }}>
-        {hotspot.avatar
-          ? <Image source={{ uri: hotspot.avatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+        {business.avatar
+          ? <Image source={{ uri: business.avatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
           : <View style={{ flex: 1, backgroundColor: "#1C1C1E", alignItems: "center", justifyContent: "center" }}>
               <Text style={{ color: "rgba(255,255,255,0.2)", fontFamily: "Roobert-Bold", fontSize: 56 }}>{initial}</Text>
             </View>
@@ -141,16 +141,16 @@ function SuggestionCard({
         )}
 
         {/* Type chip */}
-        {hotspot.type && (
+        {business.type && (
           <View style={{ position: "absolute", top: 12, right: 12, backgroundColor: "rgba(0,0,0,0.45)", borderRadius: 16, paddingHorizontal: 10, paddingVertical: 5 }}>
-            <Text style={{ color: "rgba(255,255,255,0.85)", fontFamily: "Roobert-Medium", fontSize: 11 }}>{hotspot.type}</Text>
+            <Text style={{ color: "rgba(255,255,255,0.85)", fontFamily: "Roobert-Medium", fontSize: 11 }}>{business.type}</Text>
           </View>
         )}
 
         {/* Name overlay */}
         <View style={{ position: "absolute", bottom: 12, left: 14, right: 14 }}>
           <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.4 }} numberOfLines={1}>
-            {hotspot.name}
+            {business.name}
           </Text>
           {city && (
             <Text style={{ color: "rgba(255,255,255,0.6)", fontFamily: "Roobert-Regular", fontSize: 12, marginTop: 1 }}>{city}</Text>
@@ -211,36 +211,36 @@ export default function WhereToGoScreen() {
     });
 
   const { data: leaderboardData, loading: leaderboardLoading } =
-    useQuery<{ leaderboardHotspots: LeaderboardHotspot[] }>(LEADERBOARD_HOTSPOTS, {
+    useQuery<{ leaderboardBusinesses: LeaderboardBusiness[] }>(LEADERBOARD_BUSINESSES, {
       fetchPolicy: "cache-and-network",
     });
 
   const loading = checkinsLoading || leaderboardLoading;
   const tl = timeLabel();
 
-  // ── Friends mode: group by hotspot, rank by friend check-in count ──
+  // ── Friends mode: group by business, rank by friend check-in count ──
   const friendsSuggestions = useMemo(() => {
     const checkins = checkinsData?.followerRecentCheckins ?? [];
     const since = cutoff24h();
     const recent = checkins.filter(c => new Date(c.createdAt).getTime() >= since);
-    const map = new Map<string, { hotspot: CheckInItem["hotspot"]; users: CheckInItem["user"][] }>();
+    const map = new Map<string, { business: CheckInItem["business"]; users: CheckInItem["user"][] }>();
     for (const c of recent) {
-      const entry = map.get(c.hotspot.id) ?? { hotspot: c.hotspot, users: [] };
+      const entry = map.get(c.business.id) ?? { business: c.business, users: [] };
       if (!entry.users.find(u => u.id === c.user.id)) entry.users.push(c.user);
-      map.set(c.hotspot.id, entry);
+      map.set(c.business.id, entry);
     }
     return [...map.values()]
       .sort((a, b) => b.users.length - a.users.length)
       .slice(0, 10);
   }, [checkinsData]);
 
-  // ── Activity mode: top hotspots by 24h check-in count ──
+  // ── Activity mode: top businesses by 24h check-in count ──
   const activitySuggestions = useMemo(() => {
-    const hotspots = leaderboardData?.leaderboardHotspots ?? [];
+    const businesses = leaderboardData?.leaderboardBusinesses ?? [];
     const since = cutoff24h();
-    return hotspots
+    return businesses
       .map(h => ({
-        hotspot: h,
+        business: h,
         count: (h.checkins ?? []).filter(c => c.createdAt && new Date(c.createdAt).getTime() >= since).length,
       }))
       .sort((a, b) => b.count - a.count)
@@ -248,16 +248,16 @@ export default function WhereToGoScreen() {
       .slice(0, 10);
   }, [leaderboardData]);
 
-  // ── Time mode: filter hotspots by type tags relevant to time of day ──
+  // ── Time mode: filter businesses by type tags relevant to time of day ──
   const timeSuggestions = useMemo(() => {
-    const hotspots = leaderboardData?.leaderboardHotspots ?? [];
+    const businesses = leaderboardData?.leaderboardBusinesses ?? [];
     const tags = getTimeTags();
     const since = cutoff7d();
-    const scored = hotspots.map(h => {
+    const scored = businesses.map(h => {
       const types = Array.isArray(h.type) ? (h.type as string[]) : [h.type ?? ""];
       const typeMatch = types.some(t => tags.some(tag => t.toLowerCase().includes(tag)));
       const count = (h.checkins ?? []).filter(c => c.createdAt && new Date(c.createdAt).getTime() >= since).length;
-      return { hotspot: h, count, typeMatch };
+      return { business: h, count, typeMatch };
     });
     // Sort: type matches first, then by check-in count
     return scored
@@ -363,12 +363,12 @@ export default function WhereToGoScreen() {
             return filtered.length === 0
               ? <EmptyState title="No spots match" sub="Try a different vibe filter or follow more people." />
               : filtered.map((item, i) => (
-                  <View key={item.hotspot.id}>
+                  <View key={item.business.id}>
                     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4, paddingHorizontal: 2 }}>
                       <VibeTag vibe={getVibe(item.users.length)} />
                     </View>
                     <SuggestionCard
-                      hotspot={item.hotspot}
+                      business={item.business}
                       rank={i + 1}
                       reason={
                         item.users.length === 1
@@ -376,7 +376,7 @@ export default function WhereToGoScreen() {
                           : `${item.users[0].name} + ${item.users.length - 1} friend${item.users.length > 2 ? "s" : ""} checked in`
                       }
                       badge={`${item.users.length} friend${item.users.length !== 1 ? "s" : ""}`}
-                      onPress={() => router.push(`/profile-view?type=hotspot&id=${item.hotspot.id}` as any)}
+                      onPress={() => router.push(`/profile-view?type=business&id=${item.business.id}` as any)}
                     />
                   </View>
                 ));
@@ -391,16 +391,16 @@ export default function WhereToGoScreen() {
             return filtered.length === 0
               ? <EmptyState title="No spots match" sub="Try a different vibe or check back soon." />
               : filtered.map((item, i) => (
-                  <View key={item.hotspot.id}>
+                  <View key={item.business.id}>
                     <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4, paddingHorizontal: 2 }}>
                       <VibeTag vibe={getVibe(item.count)} />
                     </View>
                     <SuggestionCard
-                      hotspot={item.hotspot}
+                      business={item.business}
                       rank={i + 1}
                       reason={`${item.count} check-in${item.count !== 1 ? "s" : ""} in the last 24 hours`}
                       badge={`${item.count} today`}
-                      onPress={() => router.push(`/profile-view?type=hotspot&id=${item.hotspot.id}` as any)}
+                      onPress={() => router.push(`/profile-view?type=business&id=${item.business.id}` as any)}
                     />
                   </View>
                 ));
@@ -415,12 +415,12 @@ export default function WhereToGoScreen() {
             return filtered.length === 0
               ? <EmptyState title="Nothing found" sub="Try a different vibe filter or mode." />
               : filtered.map((item, i) => (
-                  <View key={item.hotspot.id}>
+                  <View key={item.business.id}>
                     <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4, paddingHorizontal: 2 }}>
                       <VibeTag vibe={getVibe(item.count)} />
                     </View>
                     <SuggestionCard
-                      hotspot={item.hotspot}
+                      business={item.business}
                       rank={i + 1}
                       reason={
                         item.typeMatch
@@ -428,7 +428,7 @@ export default function WhereToGoScreen() {
                           : `${item.count} check-ins this week`
                       }
                       badge={item.typeMatch ? tl.label : undefined}
-                      onPress={() => router.push(`/profile-view?type=hotspot&id=${item.hotspot.id}` as any)}
+                      onPress={() => router.push(`/profile-view?type=business&id=${item.business.id}` as any)}
                     />
                   </View>
                 ));

@@ -1,6 +1,7 @@
-import tw from "@/lib/tw";
+import { layout } from "@/constants/layout";
+import { type } from "@/constants/typography";
+import { useColors } from "@/contexts/theme";
 import { useMutation, useQuery } from "@apollo/client/react";
-import { useNavigation } from "@react-navigation/native";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import React from "react";
@@ -8,19 +9,24 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  SafeAreaView,
   ScrollView,
+  StatusBar,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
-import { MeData } from "../../(tabs)/profile";
 import { pickImage, uploadPfp } from "../../../lib/uploadPfp";
 import { PFP_MUTATION } from "../../apollo/mutations/app";
 import { ME_QUERY } from "../../apollo/queries/general";
 
+interface MeData {
+  me: { id: string; name?: string | null; pfp?: string | null; bio?: string | null } | null;
+}
+
 export default function ProfileSetupScreen() {
-  const navigation = useNavigation();
+  const C = useColors();
   const { data: meData } = useQuery<MeData>(ME_QUERY);
   const [bio, setBio] = React.useState("");
   const [pfpUri, setPfpUri] = React.useState<string | null>(null);
@@ -78,126 +84,141 @@ export default function ProfileSetupScreen() {
       }
 
       // Proceed to location setup next (do not mark onboarding complete until location saved)
-      try {
-        router.push("/(auth)/setup/location");
-      } catch (e) {
-        navigation.navigate("LocationSetup" as never);
-      }
+      router.push("/(auth)/setup/location");
     } catch (e) {
       setError("Failed to save profile");
       console.warn("Save profile error:", e);
       setSaving(false);
     }
-  }, [pfpUri, bio, meData?.me?.id, updateProfile, navigation]);
+  }, [pfpUri, bio, meData?.me?.id, updateProfile]);
 
-  const handleSkip = React.useCallback(async () => {
-    try {
-      router.push("/(auth)/setup/location");
-    } catch (e) {
-      navigation.navigate("LocationSetup" as never);
-    }
-  }, [navigation]);
+  const handleSkip = React.useCallback(() => {
+    router.push("/(auth)/setup/location");
+  }, []);
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={tw`flex-1 bg-black`}
-    >
-      <ScrollView
-        contentContainerStyle={tw`px-7 py-10 flex-grow`}
-        keyboardShouldPersistTaps="handled"
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+      <StatusBar barStyle={C.statusBar} />
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
       >
-        <View style={tw`mt-10 flex-1`}>
-          <Text style={tw`text-white text-3xl font-bold mb-2`}>
-            Complete Your Profile
-          </Text>
-          <Text style={tw`text-gray-400 text-sm mb-8`}>
-            Add a profile picture and bio to help others get to know you
-          </Text>
-
-          {error && (
-            <View style={tw`bg-red-900 rounded-lg p-3 mb-4`}>
-              <Text style={tw`text-red-200`}>{error}</Text>
-            </View>
-          )}
-
-          {/* Profile Picture Section */}
-          <View style={tw`items-center mb-8`}>
-            <TouchableOpacity
-              onPress={handlePickImage}
-              disabled={uploading}
-              style={tw`mb-3`}
-            >
-              {pfpUri ? (
-                <Image
-                  source={{ uri: pfpUri }}
-                  style={tw`h-32 w-32 rounded-full`}
-                />
-              ) : (
-                <View
-                  style={tw`h-32 w-32 rounded-full bg-gray-800 border-2 border-gray-600 items-center justify-center`}
-                >
-                  {uploading ? (
-                    <ActivityIndicator color="#60a5fa" />
-                  ) : (
-                    <Text style={tw`text-gray-400 text-4xl`}>+</Text>
-                  )}
-                </View>
-              )}
-            </TouchableOpacity>
-            <TouchableOpacity onPress={handlePickImage} disabled={uploading}>
-              <Text style={tw`text-blue-500 font-semibold`}>
-                {pfpUri ? "Change Photo" : "Add Profile Picture"}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Bio Section */}
-          <View style={tw`mb-8`}>
-            <Text style={tw`text-white font-semibold mb-2`}>Bio</Text>
-            <TextInput
-              value={bio}
-              onChangeText={setBio}
-              placeholder="Tell us about yourself..."
-              placeholderTextColor="#9CA3AF"
-              style={tw`text-white border border-gray-700 rounded-lg px-4 py-3 bg-gray-900 min-h-24`}
-              multiline
-              maxLength={160}
-              textAlignVertical="top"
-            />
-            <Text style={tw`text-gray-500 text-xs mt-1 text-right`}>
-              {bio.length}/160
+        <ScrollView
+          contentContainerStyle={{ paddingHorizontal: layout.screenPadding, paddingTop: 24, paddingBottom: 32, flexGrow: 1 }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={{ ...type.h1, color: C.txt, marginBottom: 6 }}>
+              Complete your profile
             </Text>
-          </View>
+            <Text style={{ ...type.body, color: C.txt2, marginBottom: 28 }}>
+              Add a profile picture and bio to help others get to know you.
+            </Text>
 
-          {/* Action Buttons */}
-          <View style={tw`mt-auto gap-3`}>
-            <TouchableOpacity
-              onPress={handleSave}
-              disabled={saving || uploading}
-              style={tw`bg-blue-600 rounded-lg py-4 items-center ${
-                saving || uploading ? "opacity-50" : ""
-              }`}
-            >
-              {saving ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={tw`text-white font-semibold text-lg`}>
-                  Continue
+            {error ? (
+              <View style={{ backgroundColor: C.bg3, borderRadius: 12, padding: 12, marginBottom: 16 }}>
+                <Text style={{ color: C.danger, fontFamily: "Roobert-Medium", fontSize: 13 }}>{error}</Text>
+              </View>
+            ) : null}
+
+            {/* Profile Picture Section */}
+            <View style={{ alignItems: "center", marginBottom: 32 }}>
+              <TouchableOpacity
+                onPress={handlePickImage}
+                disabled={uploading}
+                style={[{ marginBottom: 12 }, C.elevation2]}
+              >
+                {pfpUri ? (
+                  <Image
+                    source={{ uri: pfpUri }}
+                    style={{ height: 128, width: 128, borderRadius: 64 }}
+                  />
+                ) : (
+                  <View
+                    style={{
+                      height: 128, width: 128, borderRadius: 64,
+                      backgroundColor: C.bg2,
+                      alignItems: "center", justifyContent: "center",
+                    }}
+                  >
+                    {uploading ? (
+                      <ActivityIndicator color={C.accent} />
+                    ) : (
+                      <Text style={{ color: C.txt3, fontSize: 40, fontFamily: "Roobert-Light" }}>+</Text>
+                    )}
+                  </View>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity onPress={handlePickImage} disabled={uploading}>
+                <Text style={{ color: C.accent, fontFamily: "Roobert-SemiBold", fontSize: 14 }}>
+                  {pfpUri ? "Change photo" : "Add profile picture"}
                 </Text>
-              )}
-            </TouchableOpacity>
+              </TouchableOpacity>
+            </View>
 
-            <TouchableOpacity
-              onPress={handleSkip}
-              disabled={saving || uploading}
-              style={tw`py-3 items-center`}
-            >
-              <Text style={tw`text-gray-400 font-semibold`}>Skip for now</Text>
-            </TouchableOpacity>
+            {/* Bio Section */}
+            <View style={{ marginBottom: 28 }}>
+              <Text style={{ ...type.label, color: C.txt2, marginBottom: 8, textTransform: "uppercase" }}>Bio</Text>
+              <TextInput
+                value={bio}
+                onChangeText={setBio}
+                placeholder="Tell us about yourself..."
+                placeholderTextColor={C.txt3}
+                style={{
+                  color: C.txt,
+                  borderRadius: layout.inputRadius,
+                  paddingHorizontal: 16, paddingVertical: 14,
+                  backgroundColor: C.input,
+                  minHeight: 96,
+                  fontFamily: "Roobert-Regular",
+                  fontSize: 14,
+                }}
+                multiline
+                maxLength={160}
+                textAlignVertical="top"
+              />
+              <Text style={{ color: C.txt3, fontSize: 11, marginTop: 6, textAlign: "right", fontFamily: "Roobert-Regular" }}>
+                {bio.length}/160
+              </Text>
+            </View>
+
+            {/* Action Buttons */}
+            <View style={{ marginTop: "auto", gap: 12 }}>
+              <TouchableOpacity
+                onPress={handleSave}
+                disabled={saving || uploading}
+                style={[
+                  {
+                    backgroundColor: C.accent,
+                    borderRadius: layout.btnRadius,
+                    height: layout.btnHeight,
+                    alignItems: "center", justifyContent: "center",
+                    opacity: saving || uploading ? 0.5 : 1,
+                  },
+                  C.elevation1,
+                ]}
+              >
+                {saving ? (
+                  <ActivityIndicator color={C.accentInv} />
+                ) : (
+                  <Text style={{ color: C.accentInv, fontFamily: "Roobert-Bold", fontSize: 15 }}>
+                    Continue
+                  </Text>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={handleSkip}
+                disabled={saving || uploading}
+                style={{ paddingVertical: 12, alignItems: "center" }}
+              >
+                <Text style={{ color: C.txt2, fontFamily: "Roobert-SemiBold", fontSize: 14 }}>Skip for now</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }

@@ -1,4 +1,7 @@
-import { DARK_MAP_STYLE } from "@/constants/mapStyle";
+import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "@/constants/mapStyle";
+import { useColors } from "@/contexts/theme";
+import { type Palette, useThemedStyles } from "@/hooks/useThemedStyles";
+import { getAvatarColor } from "@/lib/avatarColor";
 import { gql } from "@apollo/client";
 import { useMutation, useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
@@ -20,7 +23,7 @@ import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
-const BLUE = "#1877F2";
+const BLUE = "#0A84FF";
 const MAP_H = 200;
 const AVATAR_SIZE = 72;
 
@@ -81,6 +84,8 @@ function fmtNum(n: number): string {
 }
 
 function UserPin({ uri, name }: { uri?: string; name: string }) {
+  const C = useColors();
+  const pinStyles = useThemedStyles(makePinStyles);
   const initial = name[0]?.toUpperCase() ?? "?";
   return (
     <View style={{ alignItems: "center" }}>
@@ -88,7 +93,7 @@ function UserPin({ uri, name }: { uri?: string; name: string }) {
         {uri ? (
           <Image source={{ uri }} style={{ width: "100%", height: "100%", borderRadius: 999 }} resizeMode="cover" />
         ) : (
-          <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 14 }}>{initial}</Text>
+          <Text style={[pinStyles.initial, { color: C.txt }]}>{initial}</Text>
         )}
       </View>
       <View style={pinStyles.triangle} />
@@ -96,21 +101,24 @@ function UserPin({ uri, name }: { uri?: string; name: string }) {
   );
 }
 
-const pinStyles = StyleSheet.create({
+const makePinStyles = (C: Palette) => StyleSheet.create({
+  initial: { fontFamily: "Roobert-Bold", fontSize: 14 },
   circle: {
     width: 42, height: 42, borderRadius: 21,
-    backgroundColor: "#1a1a1a", borderWidth: 2, borderColor: "#fff",
+    backgroundColor: C.card, borderWidth: 2, borderColor: C.accent,
     overflow: "hidden", alignItems: "center", justifyContent: "center",
   },
   triangle: {
     width: 0, height: 0,
     borderLeftWidth: 6, borderRightWidth: 6, borderTopWidth: 9,
     borderLeftColor: "transparent", borderRightColor: "transparent",
-    borderTopColor: "#fff", marginTop: -1,
+    borderTopColor: C.accent, marginTop: -1,
   },
 });
 
 export default function UserPage() {
+  const C = useColors();
+  const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
 
@@ -123,7 +131,7 @@ export default function UserPage() {
   const [unfollowUser, { loading: unfollowLoading }] = useMutation(UNFOLLOW_USER);
 
   const user = data?.user;
-  const isOwnProfile = meData?.me?.id === id;
+  const isOwnProfile = meData?.me?.id != null && String(meData.me.id) === String(id);
   const initial = user?.name?.[0]?.toUpperCase() ?? "?";
   const hasLocation = !!(
     user?.location?.latitude && user?.location?.longitude &&
@@ -145,18 +153,18 @@ export default function UserPage() {
 
   if (loading && !user) {
     return (
-      <View style={{ flex: 1, backgroundColor: "#000", alignItems: "center", justifyContent: "center" }}>
-        <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
-        <ActivityIndicator color={BLUE} />
+      <View style={[styles.center, { backgroundColor: C.bg }]}>
+        <StatusBar barStyle={C.statusBar} />
+        <ActivityIndicator color={C.txt} />
       </View>
     );
   }
 
   if (error || !user) {
     return (
-      <View style={{ flex: 1, backgroundColor: "#000", alignItems: "center", justifyContent: "center", padding: 24 }}>
-        <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
-        <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 16, marginBottom: 8 }}>User not found</Text>
+      <View style={[styles.center, styles.centerPad, { backgroundColor: C.bg }]}>
+        <StatusBar barStyle={C.statusBar} />
+        <Text style={styles.notFound}>User not found</Text>
         <TouchableOpacity onPress={() => router.back()} activeOpacity={0.82}>
           <Text style={{ color: BLUE, fontFamily: "Roobert-SemiBold", fontSize: 14 }}>Go back</Text>
         </TouchableOpacity>
@@ -165,22 +173,22 @@ export default function UserPage() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#000" }}>
-      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+    <View style={[styles.root, { backgroundColor: C.bg }]}>
+      <StatusBar barStyle={C.statusBar} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}>
 
         {/* ── Nav bar ───────────────────────────────────────────────────────── */}
         <View style={[styles.navBar, { marginTop: insets.top }]}>
           <TouchableOpacity onPress={() => { Haptics.selectionAsync(); router.back(); }} activeOpacity={0.82} style={styles.navBack}>
-            <ArrowLeft size={18} color="#fff" strokeWidth={2} />
+            <ArrowLeft size={18} color={C.txt} strokeWidth={2} />
           </TouchableOpacity>
           <Text style={styles.navTitle}>{user.name}</Text>
-          <View style={styles.navAvatar}>
+          <View style={[styles.navAvatar, !user.pfp && { backgroundColor: getAvatarColor(user.name) }]}>
             {user.pfp ? (
               <Image source={{ uri: user.pfp }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
             ) : (
-              <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 13 }}>{initial}</Text>
+              <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 13 }}>{initial}</Text>
             )}
           </View>
         </View>
@@ -190,9 +198,9 @@ export default function UserPage() {
           <View style={{ height: MAP_H + insets.top, borderTopLeftRadius: 40, borderTopRightRadius: 40, overflow: "hidden" }}>
             {hasLocation ? (
               <MapView
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
                 provider={PROVIDER_GOOGLE}
-                customMapStyle={DARK_MAP_STYLE}
+                customMapStyle={C.dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
                 initialRegion={{
                   latitude: user.location!.latitude,
                   longitude: user.location!.longitude,
@@ -213,9 +221,9 @@ export default function UserPage() {
               </MapView>
             ) : (
               <LinearGradient
-                colors={["rgba(24,119,242,0.35)", "rgba(0,0,0,0.9)", "#000"]}
+                colors={[C.txt4, C.bg]}
                 start={{ x: 0.4, y: 0 }} end={{ x: 0.6, y: 1 }}
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
               />
             )}
           </View>
@@ -224,11 +232,11 @@ export default function UserPage() {
         {/* ── Profile panel ─────────────────────────────────────────────────── */}
         <View style={{ position: "relative" }}>
           <View style={styles.avatarFloater}>
-            <View style={[styles.avatar, { backgroundColor: "#000" }]}>
+            <View style={[styles.avatar, { backgroundColor: user.pfp ? C.card : getAvatarColor(user.name) }]}>
               {user.pfp ? (
-                <Image source={{ uri: user.pfp }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
+                <Image source={{ uri: user.pfp }} style={StyleSheet.absoluteFill} resizeMode="cover" />
               ) : (
-                <Text style={styles.avatarInitial}>{initial}</Text>
+                <Text style={[styles.avatarInitial, { color: "#000000" }]}>{initial}</Text>
               )}
             </View>
           </View>
@@ -255,9 +263,9 @@ export default function UserPage() {
                 style={[styles.followBtn, user.isFollowingUser && styles.followBtnFollowing]}
               >
                 {followLoading || unfollowLoading ? (
-                  <ActivityIndicator color={user.isFollowingUser ? "#fff" : "#000"} size="small" />
+                  <ActivityIndicator color={user.isFollowingUser ? C.txt : C.accentInv} size="small" />
                 ) : (
-                  <Text style={[styles.followBtnText, user.isFollowingUser && { color: "#fff" }]}>
+                  <Text style={[styles.followBtnText, user.isFollowingUser && { color: C.txt }]}>
                     {user.isFollowingUser ? "Following" : "Follow"}
                   </Text>
                 )}
@@ -289,11 +297,14 @@ export default function UserPage() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (C: Palette) => StyleSheet.create({
+  root: { flex: 1 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  centerPad: { padding: 24 },
+  notFound: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 16, marginBottom: 8 },
   navBar: {
     paddingBottom: 12,
     paddingHorizontal: 16,
-    backgroundColor: "rgba(0,0,0,0.45)",
     borderBottomRightRadius: 20,
     borderBottomLeftRadius: 20,
     flexDirection: "row",
@@ -302,16 +313,17 @@ const styles = StyleSheet.create({
   },
   navBack: {
     width: 36, height: 36, borderRadius: 18,
-    backgroundColor: "#1a1a1a",
-    borderWidth: StyleSheet.hairlineWidth, borderColor: "#333",
+    backgroundColor: C.card,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
     alignItems: "center", justifyContent: "center",
   },
   navTitle: {
-    color: "#fff", fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.4,
+    color: C.txt, fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.4,
+    flex: 1, textAlign: "center", marginHorizontal: 10,
   },
   navAvatar: {
     width: 36, height: 36, borderRadius: 18,
-    backgroundColor: "#1a1a1a", borderWidth: 2, borderColor: "#fff",
+    backgroundColor: C.card, borderWidth: 2, borderColor: C.accent,
     overflow: "hidden", alignItems: "center", justifyContent: "center",
   },
   avatarFloater: {
@@ -325,43 +337,43 @@ const styles = StyleSheet.create({
     width: AVATAR_SIZE, height: AVATAR_SIZE,
     borderRadius: AVATAR_SIZE / 2,
     overflow: "hidden", alignItems: "center", justifyContent: "center",
-    borderWidth: 5, borderColor: "#000",
+    borderWidth: 5, borderColor: C.bg,
   },
   avatarInitial: {
-    color: "#fff", fontFamily: "Roobert-Bold", fontSize: 32,
+    color: C.txt, fontFamily: "Roobert-Bold", fontSize: 32,
   },
   panel: {
     marginTop: -42,
     borderRadius: 40,
-    backgroundColor: "#000",
+    backgroundColor: C.bg,
     paddingTop: AVATAR_SIZE / 2 + 12,
     paddingBottom: 22,
     overflow: "hidden",
   },
   name: {
-    color: "#fff", fontFamily: "Roobert-Bold", fontSize: 22,
+    color: C.txt, fontFamily: "Roobert-Bold", fontSize: 22,
     letterSpacing: -0.5, textAlign: "center",
   },
   bio: {
-    color: "#fff", fontFamily: "Roobert-Medium", fontSize: 12.5,
+    color: C.txt2, fontFamily: "Roobert-Medium", fontSize: 12.5,
     lineHeight: 19, textAlign: "center", paddingHorizontal: 24, marginTop: 8,
   },
   locationText: {
-    color: "rgba(255,255,255,0.4)", fontFamily: "Roobert-Regular", fontSize: 12,
+    color: C.txt3, fontFamily: "Roobert-Regular", fontSize: 12,
     textAlign: "center", marginTop: 5, paddingHorizontal: 24,
   },
   followBtn: {
     alignSelf: "center", marginTop: 16,
     height: 40, paddingHorizontal: 36,
-    borderRadius: 12, backgroundColor: "#fff",
+    borderRadius: 12, backgroundColor: C.accent,
     alignItems: "center", justifyContent: "center",
   },
   followBtnFollowing: {
     backgroundColor: "transparent",
-    borderWidth: StyleSheet.hairlineWidth, borderColor: "#333",
+    borderWidth: StyleSheet.hairlineWidth, borderColor: C.border2,
   },
   followBtnText: {
-    color: "#000", fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.2,
+    color: C.accentInv, fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.2,
   },
   statsRow: {
     flexDirection: "row",
@@ -374,10 +386,10 @@ const styles = StyleSheet.create({
     flex: 1, alignItems: "center", paddingVertical: 14, gap: 2,
   },
   statNum: {
-    color: "#fff", fontFamily: "Roobert-Bold", fontSize: 15, letterSpacing: -0.5,
+    color: C.txt, fontFamily: "Roobert-Bold", fontSize: 15, letterSpacing: -0.5,
   },
   statLabel: {
-    color: "#fff", fontFamily: "Roobert-SemiBold", fontSize: 11, letterSpacing: 0.1,
+    color: C.txt3, fontFamily: "Roobert-SemiBold", fontSize: 11, letterSpacing: 0.1,
   },
   statDivider: {
     marginVertical: 10,
@@ -390,10 +402,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between", marginBottom: 10,
   },
   sectionTitle: {
-    color: "#fff", fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.4,
+    color: C.txt, fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.4,
   },
   emptyText: {
-    color: "rgba(255,255,255,0.25)", fontFamily: "Roobert-Regular",
+    color: C.txt3, fontFamily: "Roobert-Regular",
     fontSize: 13, paddingVertical: 16,
   },
 });

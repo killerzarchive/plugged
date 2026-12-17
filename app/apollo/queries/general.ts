@@ -14,14 +14,28 @@ export const ME_QUERY = gql`
       type
       joined
       followersCount
+      lastDailyCheckin
+      checkins {
+        id
+        createdAt
+        business {
+          id
+          name
+          avatar
+          type
+          location {
+            latitude
+            longitude
+            address
+          }
+        }
+      }
       reviews {
         id
         rating
         comment
-        hotspot {
+        business {
           id
-          isEvent
-      
           name
           avatar
           description
@@ -42,14 +56,11 @@ export const ME_QUERY = gql`
           longitude
           address
         }
-        hotspots {
+        businesses {
           id
           name
           avatar
           description
-          isPopup
-          popupStart
-          popupEnd
           type
           followersCount
           ratings
@@ -96,7 +107,7 @@ export const ME_QUERY = gql`
             name
             pfp
           }
-          hotspot {
+          business {
             id
             name
             type
@@ -112,19 +123,17 @@ export const ME_QUERY = gql`
           }
         }
       }
-      followingHotspots {
+      followingBusinesses {
         id
         name
         avatar
-        isEvent
         description
         followersCount
-        checkins{
-        id
+        checkins {
+          id
         }
         type
         createdAt
-        time
         visits
         ratings
         location {
@@ -147,7 +156,7 @@ export const ME_QUERY = gql`
             name
             pfp
           }
-          hotspot {
+          business {
             id
             name
             type
@@ -162,66 +171,19 @@ export const ME_QUERY = gql`
           }
         }
       }
-      followingEventHotspots {
+      followingCauses {
         id
         name
-        avatar
-        description
-        createdAt
+        icon
         followersCount
-        isEvent
-        checkins{
-        id
-        }
-        type
-        visits
-        ratings
-        site
-        time
-        location {
-          id
-          latitude
-          longitude
-          address
-        }
-        posts {
-          id
-          title
-          content
-          media
-          type
-          createdAt
-          likesCount
-          isLikedByMe
-          author {
-            id
-            name
-            pfp
-          }
-          hotspot {
-            id
-            name
-            type
-            avatar
-            description
-            location {
-              id
-              latitude
-              longitude
-              address
-            }
-          }
-        }
       }
-      hotspots {
+      businesses {
         id
         name
         type
         avatar
         description
-        isEvent
         createdAt
-        time
         ratings
         posts {
           id
@@ -237,7 +199,7 @@ export const ME_QUERY = gql`
           address
         }
       }
-      
+
       posts {
         id
         title
@@ -249,17 +211,15 @@ export const ME_QUERY = gql`
   }
 `;
 
-export const FOLLOWING_HOTSPOTS = gql`
-  query FollowingHotspots($skip: Int, $take: Int) {
-    followerHotspots(skip: $skip, take: $take) {
+export const FOLLOWING_BUSINESSES = gql`
+  query FollowingBusinesses($skip: Int, $take: Int) {
+    followerBusinesses(skip: $skip, take: $take) {
       id
       name
       avatar
       description
       createdAt
-      isEvent
       type
-      time
       visits
       ratings
       location {
@@ -287,7 +247,7 @@ export const FOLLOWING_HOTSPOTS = gql`
           name
           pfp
         }
-        hotspot {
+        business {
           id
           name
           type
@@ -306,30 +266,30 @@ export const FOLLOWING_HOTSPOTS = gql`
   }
 `;
 
-export const FOLLOWING_CHECKINS =  gql`
-query FollowerRecentCheckins($skip: Int, $take: Int) {
-  followerRecentCheckins(skip: $skip, take: $take) {
-    id
-    createdAt
-    user {
+export const FOLLOWING_CHECKINS = gql`
+  query FollowerRecentCheckins($skip: Int, $take: Int) {
+    followerRecentCheckins(skip: $skip, take: $take) {
       id
-      name
-      pfp
-    }
-    hotspot {
-      id
-      name
-      avatar
-      description
-      location {
-        latitude
-        longitude
-        address
+      createdAt
+      user {
+        id
+        name
+        pfp
+      }
+      business {
+        id
+        name
+        avatar
+        description
+        location {
+          latitude
+          longitude
+          address
+        }
       }
     }
   }
-}
-`
+`;
 export const FOLLOWING_FEED = gql`
   query FollowingFeed($skip: Int, $take: Int) {
     followerFeed(skip: $skip, take: $take) {
@@ -341,13 +301,43 @@ export const FOLLOWING_FEED = gql`
       createdAt
       likesCount
       isLikedByMe
-      hotspot {
+      business {
         id
         name
         type
         avatar
-        time
         description
+        location {
+          id
+          latitude
+          longitude
+          address
+        }
+      }
+      author {
+        id
+        name
+        pfp
+      }
+    }
+  }
+`;
+
+export const CAUSE_FEED = gql`
+  query CauseFeed($skip: Int, $take: Int) {
+    causeFeed(skip: $skip, take: $take) {
+      id
+      title
+      content
+      media
+      type
+      createdAt
+      likesCount
+      isLikedByMe
+      business {
+        id
+        name
+        avatar
         location {
           id
           latitude
@@ -389,7 +379,7 @@ export const SEARCH_QUERY = gql`
       isFollowingUser
       reviews {
         id
-        hotspot {
+        business {
           id
           name
           avatar
@@ -406,15 +396,13 @@ export const SEARCH_QUERY = gql`
   }
 `;
 
-export const LEADERBOARD_HOTSPOTS = gql`
-  query LeaderboardHotspots {
-    leaderboardHotspots {
+export const LEADERBOARD_BUSINESSES = gql`
+  query LeaderboardBusinesses {
+    leaderboardBusinesses {
       id
       name
       avatar
       type
-      isEvent
-      isPopup
       points
       visits
       followersCount
@@ -447,17 +435,15 @@ export const LEADERBOARD_HOTSPOTS = gql`
   }
 `;
 
-export const LEADERBOARD_HOTSPOTS_BY_POINTS = gql`
-  query LeaderboardHotspotsByPoints($period: String, $take: Int) {
-    leaderboardHotspotsByPoints(period: $period, take: $take) {
+export const LEADERBOARD_BUSINESSES_BY_POINTS = gql`
+  query LeaderboardBusinessesByPoints($period: String, $take: Int) {
+    leaderboardBusinessesByPoints(period: $period, take: $take) {
       periodPoints
-      hotspot {
+      business {
         id
         name
         avatar
         type
-        isEvent
-        isPopup
         points
         visits
         location {
@@ -490,7 +476,7 @@ export const LEADERBOARD_USERS_BY_POINTS = gql`
         points
         visits
         followersCount
-        hotspots { id }
+        businesses { id }
         reviews { id }
         posts { id }
         location {
@@ -508,22 +494,30 @@ export const DAILY_CHECKIN = gql`
     dailyCheckin {
       id
       points
+      lastDailyCheckin
     }
   }
 `;
 
-export const ALL_HOTSPOTS = gql`
-  query AllHotspots {
-    allHotspots {
+export const ALL_BUSINESSES = gql`
+  query AllBusinesses {
+    allBusinesses {
       id
       name
       avatar
       createdAt
-      time
       description
       type
-      isEvent
-      isPopup
+      tags {
+        id
+        status
+        causeTagId
+        tag {
+          id
+          name
+          icon
+        }
+      }
       location {
         id
         latitude
@@ -566,40 +560,6 @@ export const ALL_HOTSPOTS = gql`
   }
 `;
 
-export const USER_CHECKINS = gql`
-  query UserCheckins($userId: Int!) {
-    userCheckIns(userId: $userId) {
-      id
-      createdAt
-      hotspot {
-        id
-        name
-        avatar
-        description
-        type
-        isEvent
-        location {
-          latitude
-          longitude
-          address
-        }
-      }
-    }
-  }
-`;
-
-export const USER_POSTS = gql`
-  query UserPosts($userId: Int!, $skip: Int, $take: Int) {
-    userPosts(userId: $userId, skip: $skip, take: $take) {
-      id
-      title
-      media
-      type
-      createdAt
-    }
-  }
-`;
-
 export const SEARCH_POSTS = gql`
   query SearchPosts($searchString: String!, $skip: Int, $take: Int) {
     searchPosts(searchString: $searchString, skip: $skip, take: $take) {
@@ -616,7 +576,7 @@ export const SEARCH_POSTS = gql`
         name
         pfp
       }
-      hotspot {
+      business {
         id
         name
         type
@@ -632,39 +592,6 @@ export const SEARCH_POSTS = gql`
     }
   }
 `;
-
-  export const SEARCH_EVENTS = gql`
-    query SearchEvents($searchString: String!, $skip: Int, $take: Int) {
-      searchEvents(searchString: $searchString, skip: $skip, take: $take) {
-        id
-        name
-        avatar
-        time
-        description
-        site
-        time
-        type
-        location {
-          id
-          latitude
-          longitude
-          address
-        }
-        posts {
-          id
-          title
-          media
-          type
-          createdAt
-          author {
-            id
-            name
-            pfp
-          }
-        }
-      }
-    }
-  `;
 
 export const TOP_SEARCH_POSTS = gql`
   query TopSearchPosts($searchString: String!, $skip: Int, $take: Int) {
@@ -682,11 +609,10 @@ export const TOP_SEARCH_POSTS = gql`
         name
         pfp
       }
-      hotspot {
+      business {
         id
         name
         type
-        time
         avatar
         description
         location {
@@ -716,7 +642,7 @@ export const GENERAL_SEARCH_POSTS = gql`
         name
         pfp
       }
-      hotspot {
+      business {
         id
         name
         type
@@ -727,46 +653,6 @@ export const GENERAL_SEARCH_POSTS = gql`
           latitude
           longitude
           address
-        }
-      }
-    }
-  }
-`;
-
-export const GET_EVENTS = gql`
-  query AllEventHotspots {
-    allEventHotspots {
-      id
-      name
-      avatar
-      description
-      time
-      site
-      type
-      time
-      location {
-        id
-        latitude
-        longitude
-        address
-      }
-      ratings
-      visits
-      followersCount
-      displayPosts {
-        id
-        media
-      }
-      posts {
-        id
-        title
-        media
-        type
-        createdAt
-        author {
-          id
-          name
-          pfp
         }
       }
     }
@@ -804,14 +690,14 @@ export const MY_NOTIFICATIONS = gql`
       type
       message
       actorId
-      hotspotId
+      businessId
       postId
       actor {
         id
         name
         pfp
       }
-      hotspot {
+      business {
         id
         name
         avatar
@@ -821,71 +707,16 @@ export const MY_NOTIFICATIONS = gql`
   }
 `;
 
-export const LEADERBOARD_PLUGGED_IN_USERS = gql`
-  query LeaderboardPluggedInUsers($period: String, $take: Int) {
-    leaderboardPluggedInUsers(period: $period, take: $take) {
-      periodPoints
-      user {
-        id
-        name
-        pfp
-        points
-        location {
-          latitude
-          longitude
-          address
-        }
-      }
-    }
-  }
-`;
-
-export const ALL_POPUPS = gql`
-  query AllPopups {
-    allPopups {
+export const CAUSE_TAGS = gql`
+  query CauseTags {
+    causeTags {
       id
       name
-      avatar
       description
-      isPopup
-      popupStart
-      popupEnd
-      type
-      location {
-        id
-        latitude
-        longitude
-        address
-      }
-      ratings
-      visits
+      icon
+      group
       followersCount
-      followers {
-        id
-        name
-        pfp
-      }
-      author {
-        id
-        name
-        pfp
-      }
-      displayPosts {
-        id
-        media
-      }
-      posts {
-        id
-        title
-        media
-        type
-        createdAt
-        author {
-          id
-          name
-          pfp
-        }
-      }
+      isFollowingCause
     }
   }
 `;

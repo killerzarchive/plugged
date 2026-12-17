@@ -1,7 +1,8 @@
 import { useColors } from "@/contexts/theme";
 import { layout } from "@/constants/layout";
+import { getAvatarColor } from "@/lib/avatarColor";
 import React from "react";
-import { Image, StyleSheet, Text, View, ViewStyle } from "react-native";
+import { Image, Text, View, ViewStyle } from "react-native";
 
 interface AvatarProps {
   uri?: string | null;
@@ -30,10 +31,7 @@ export function Avatar({ uri, name, size = layout.avatarSm, style, active = fals
       <View style={[{ width: size, height: size }, style]}>
         <Image
           source={{ uri }}
-          style={{
-            width: size, height: size, borderRadius: radius,
-            borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
-          }}
+          style={{ width: size, height: size, borderRadius: radius }}
         />
         {activeRing}
       </View>
@@ -41,14 +39,13 @@ export function Avatar({ uri, name, size = layout.avatarSm, style, active = fals
   }
 
   return (
-    <View style={[{ width: size, height: size }, style]}>
+    <View style={[{ width: size, height: size }, C.elevation1, style]}>
       <View style={{
         width: size, height: size, borderRadius: radius,
-        backgroundColor: C.bg3,
-        borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
+        backgroundColor: getAvatarColor(name),
         alignItems: "center", justifyContent: "center",
       }}>
-        <Text style={{ color: C.txt, fontFamily: "Roobert-Bold", fontSize }}>
+        <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize }}>
           {name ? name.charAt(0).toUpperCase() : "?"}
         </Text>
       </View>

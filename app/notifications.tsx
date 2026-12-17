@@ -4,11 +4,14 @@ import { useColors } from "@/contexts/theme";
 import { useMutation, useQuery } from "@apollo/client/react";
 import {
   Bell,
+  CheckCircle2,
   FileText,
   Flame,
   MapPin,
   Megaphone,
+  ShieldCheck,
   UserPlus,
+  XCircle,
 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
@@ -27,7 +30,15 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-type NotifType = "NEW_FOLLOWER" | "CHECKIN" | "PSA" | "NEW_POST" | "TRENDING";
+type NotifType =
+  | "NEW_FOLLOWER"
+  | "CHECKIN"
+  | "PSA"
+  | "NEW_POST"
+  | "TRENDING"
+  | "TAG_CONFIRMED"
+  | "CLAIM_APPROVED"
+  | "CLAIM_REJECTED";
 
 interface Notification {
   id: string;
@@ -36,10 +47,10 @@ interface Notification {
   type: NotifType;
   message: string;
   actorId?: string;
-  hotspotId?: string;
+  businessId?: string;
   postId?: string;
   actor?: { id: string; name: string; pfp?: string };
-  hotspot?: { id: string; name: string; avatar?: string };
+  business?: { id: string; name: string; avatar?: string };
 }
 
 interface NotifData {
@@ -53,7 +64,7 @@ const FILTERS: { key: FilterKey; types?: NotifType[] }[] = [
   { key: "All" },
   { key: "Check-ins", types: ["CHECKIN"] },
   { key: "Followers", types: ["NEW_FOLLOWER"] },
-  { key: "Alerts", types: ["PSA", "TRENDING"] },
+  { key: "Alerts", types: ["PSA", "TRENDING", "TAG_CONFIRMED", "CLAIM_APPROVED", "CLAIM_REJECTED"] },
   { key: "Posts", types: ["NEW_POST"] },
 ];
 
@@ -90,6 +101,12 @@ function notifIcon(type: NotifType) {
       return FileText;
     case "TRENDING":
       return Flame;
+    case "TAG_CONFIRMED":
+      return ShieldCheck;
+    case "CLAIM_APPROVED":
+      return CheckCircle2;
+    case "CLAIM_REJECTED":
+      return XCircle;
     default:
       return Bell;
   }
@@ -105,7 +122,7 @@ function NotifRow({
 }) {
   const C = useColors();
   const Icon = notifIcon(notif.type);
-  const avatar = notif.actor?.pfp ?? notif.hotspot?.avatar;
+  const avatar = notif.actor?.pfp ?? notif.business?.avatar;
 
   return (
     <TouchableOpacity
@@ -157,7 +174,7 @@ function NotifRow({
         <Text style={[styles.message, { color: C.txt }]} numberOfLines={2}>
           {notif.message}
         </Text>
-        {notif.hotspot && (
+        {notif.business && (
           <View
             style={{
               flexDirection: "row",
@@ -168,10 +185,10 @@ function NotifRow({
           >
             <MapPin size={10} color={C.txt3} />
             <Text
-              style={[styles.hotspotName, { color: C.txt3 }]}
+              style={[styles.businessName, { color: C.txt3 }]}
               numberOfLines={1}
             >
-              {notif.hotspot.name}
+              {notif.business.name}
             </Text>
           </View>
         )}
@@ -215,8 +232,10 @@ export default function NotificationsScreen() {
   function handlePress(notif: Notification) {
     if (notif.type === "NEW_FOLLOWER" && notif.actorId) {
       router.push(`/profile-view?type=user&id=${notif.actorId}` as any);
-    } else if (notif.hotspotId) {
-      router.push(`/profile-view?type=hotspot&id=${notif.hotspotId}` as any);
+    } else if ((notif.type === "CLAIM_APPROVED" || notif.type === "CLAIM_REJECTED") && notif.businessId) {
+      router.push(`/claim-business?businessId=${notif.businessId}` as any);
+    } else if (notif.businessId) {
+      router.push(`/profile-view?type=business&id=${notif.businessId}` as any);
     } else if (notif.postId) {
       router.push(`/post/${notif.postId}` as any);
     }
@@ -255,8 +274,8 @@ export default function NotificationsScreen() {
       {/* Title row */}
       <View style={styles.titleRow}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <View className="flex flex-row items-center gap-3">
-            <View className="w-2 h-2 rounded-full bg-white" />
+          <View style={styles.titleInner}>
+            <View style={[styles.titleDot, { backgroundColor: C.txt }]} />
             <Text style={[styles.title, { color: C.txt }]}>Activity</Text>
           </View>
          
@@ -334,7 +353,7 @@ export default function NotificationsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={["top"]}>
-      <StatusBar barStyle={C.statusBar} backgroundColor={C.bg} />
+      <StatusBar barStyle={C.statusBar} />
 
       {loading && notifications.length === 0 ? (
         <>
@@ -433,6 +452,8 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
+  titleInner: { flexDirection: "row", alignItems: "center", gap: 12 },
+  titleDot: { width: 8, height: 8, borderRadius: 4 },
   titleRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -517,7 +538,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
-  hotspotName: {
+  businessName: {
     fontFamily: "Roobert-Regular",
     fontSize: 12,
   },

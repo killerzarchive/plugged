@@ -1,20 +1,21 @@
 ﻿import {
   LEADERBOARD_USERS_BY_POINTS,
   ME_QUERY,
-  USER_CHECKINS,
 } from "@/app/apollo/queries/general";
-import { HotspotRow, PulseDot } from "@/components/ui/HotspotRow";
+import { BusinessRow, PulseDot } from "@/components/ui/BusinessRow";
 import { useAuth } from "@/contexts/auth";
-import { DARK_MAP_STYLE } from "@/constants/mapStyle";
+import { useColors } from "@/contexts/theme";
+import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "@/constants/mapStyle";
 import { computeMedalPointsForUser } from "@/constants/medals";
 import { useMedals } from "@/hooks/useMedals";
+import { getAvatarColor } from "@/lib/avatarColor";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import * as ExpoLocation from "expo-location";
 import { router } from "expo-router";
-import { ResizeMode, Video } from "expo-av";
-import { Maximize2, Minimize2, Play, X, Zap } from "lucide-react-native";
+import { VideoPlayer } from "@/components/ui/VideoPlayer";
+import { Bell, Maximize2, Minimize2, Play, Settings, X, Zap } from "lucide-react-native";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -32,7 +33,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 
 const { width: SW } = Dimensions.get("window");
-const BLUE = "#1877F2";
 const MAP_H = 200;
 const AVATAR_SIZE = 72;
 
@@ -66,13 +66,13 @@ function extractCity(address: string): string {
 }
 
 function getContributionScore(opts: {
-  hotspots: number;
+  businesses: number;
   posts: number;
   checkins: number;
   reviews: number;
 }): number {
   return (
-    opts.hotspots * 40 + opts.reviews * 15 + opts.posts * 10 + opts.checkins * 5
+    opts.businesses * 40 + opts.reviews * 15 + opts.posts * 10 + opts.checkins * 5
   );
 }
 
@@ -119,6 +119,7 @@ function AchievementCrown({
   tier: string;
   size?: number;
 }) {
+  const C = useColors();
   const color = TIER_CROWN_COLOR[tier] ?? "#FFD700";
   const num = TIER_NUM[tier] ?? "1";
   const h = size * 0.75;
@@ -146,7 +147,7 @@ function AchievementCrown({
         style={{
           position: "absolute",
           bottom: 4,
-          color: "#fff",
+          color: C.txt,
           fontFamily: "Roobert-Bold",
           fontSize: size * 0.28,
           letterSpacing: -0.3,
@@ -158,8 +159,10 @@ function AchievementCrown({
   );
 }
 
-// ─── User map pin (matches FeedPin / hotspot pin style) ──────────────────────
+// ─── User map pin (matches FeedPin / business pin style) ──────────────────────
 function UserMapPin({ uri, name }: { uri?: string; name: string }) {
+  const C = useColors();
+  const pinStyles = createPinStyles(C);
   const initial = name[0]?.toUpperCase() ?? "?";
   return (
     <View style={{ alignItems: "center" }}>
@@ -172,7 +175,7 @@ function UserMapPin({ uri, name }: { uri?: string; name: string }) {
           />
         ) : (
           <Text
-            style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 14 }}
+            style={{ color: C.txt, fontFamily: "Roobert-Bold", fontSize: 14 }}
           >
             {initial}
           </Text>
@@ -183,30 +186,32 @@ function UserMapPin({ uri, name }: { uri?: string; name: string }) {
   );
 }
 
-const pinStyles = StyleSheet.create({
-  circle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: "#1a1a1a",
-    borderWidth: 2,
-    borderColor: "#fff",
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  triangle: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 6,
-    borderRightWidth: 6,
-    borderTopWidth: 9,
-    borderLeftColor: "transparent",
-    borderRightColor: "transparent",
-    borderTopColor: "#fff",
-    marginTop: -1,
-  },
-});
+function createPinStyles(C: ReturnType<typeof useColors>) {
+  return StyleSheet.create({
+    circle: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      backgroundColor: C.card,
+      borderWidth: 2,
+      borderColor: C.txt,
+      overflow: "hidden",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    triangle: {
+      width: 0,
+      height: 0,
+      borderLeftWidth: 6,
+      borderRightWidth: 6,
+      borderTopWidth: 9,
+      borderLeftColor: "transparent",
+      borderRightColor: "transparent",
+      borderTopColor: C.txt,
+      marginTop: -1,
+    },
+  });
+}
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface MeData {
@@ -222,15 +227,26 @@ interface MeData {
     location?: { latitude?: number; longitude?: number; address?: string };
     following?: { id: string }[];
     reviews?: { id: string }[];
-    hotspots?: {
+    businesses?: {
       id: string;
       name: string;
       type?: string;
       avatar?: string;
       visits?: number;
-      isEvent?: boolean;
       location?: { latitude?: number; longitude?: number; address?: string };
       posts?: { id: string; media?: string; createdAt?: string }[];
+    }[];
+    followingBusinesses?: {
+      id: string;
+      name: string;
+      avatar?: string;
+      type?: string;
+    }[];
+    followingCauses?: {
+      id: string;
+      name: string;
+      icon?: string;
+      followersCount?: number;
     }[];
     posts?: {
       id: string;
@@ -239,13 +255,14 @@ interface MeData {
       type?: string;
       createdAt?: string;
     }[];
+    checkins?: CheckIn[];
   };
 }
 
 interface CheckIn {
   id: string;
   createdAt?: string;
-  hotspot?: {
+  business?: {
     id: string;
     name: string;
     avatar?: string;
@@ -256,10 +273,14 @@ interface CheckIn {
 
 // ─── Screen ──────────────────────────────────────────────────────────────────
 export default function ProfileScreen() {
+  const C = useColors();
+  const BLUE = C.accent;
+  const pinStyles = createPinStyles(C);
+  const styles = createStyles(C);
   const insets = useSafeAreaInsets();
   const { signOut } = useAuth();
   const [showCta, setShowCta] = useState(true);
-  const [showAllHotspots, setShowAllHotspots] = useState(false);
+  const [showAllBusinesses, setShowAllBusinesses] = useState(false);
   const [showAllMedals, setShowAllMedals] = useState(false);
   const [mapExpanded, setMapExpanded] = useState(false);
 
@@ -272,14 +293,6 @@ export default function ProfileScreen() {
   const { data: meData, loading } = useQuery<MeData>(ME_QUERY);
   const me = meData?.me;
 
-  const { data: checkinsData } = useQuery<{ userCheckIns: CheckIn[] }>(
-    USER_CHECKINS,
-    {
-      variables: { userId: me?.id ? parseInt(me.id) : 0 },
-      skip: !me?.id,
-    },
-  );
-
   const { data: lbData } = useQuery<{
     leaderboardUsersByPoints: {
       periodPoints: number;
@@ -288,7 +301,7 @@ export default function ProfileScreen() {
         points: number;
         visits?: number;
         followersCount?: number;
-        hotspots?: { id: string }[];
+        businesses?: { id: string }[];
         reviews?: { id: string }[];
         posts?: { id: string }[];
       };
@@ -312,14 +325,16 @@ export default function ProfileScreen() {
 
   const [geocodeTick, setGeocodeTick] = useState(0);
 
-  const checkins = checkinsData?.userCheckIns ?? [];
+  const checkins = me?.checkins ?? [];
   const latestCheckin = [...checkins].sort((a, b) =>
     (b.createdAt ?? "") > (a.createdAt ?? "") ? 1 : -1
   )[0] ?? null;
-  const lcLat = latestCheckin?.hotspot?.location?.latitude;
-  const lcLng = latestCheckin?.hotspot?.location?.longitude;
+  const lcLat = latestCheckin?.business?.location?.latitude;
+  const lcLng = latestCheckin?.business?.location?.longitude;
   const hasCheckinCoords = !!(lcLat && lcLng && !(lcLat === 0 && lcLng === 0));
-  const hotspots = me?.hotspots ?? [];
+  const businesses = me?.businesses ?? [];
+  const followingBusinesses = me?.followingBusinesses ?? [];
+  const followingCauses = me?.followingCauses ?? [];
   const posts = me?.posts ?? [];
   const reviews = me?.reviews ?? [];
   const followers = me?.followersCount ?? 0;
@@ -329,7 +344,7 @@ export default function ProfileScreen() {
 
   const city = me?.location?.address ? extractCity(me.location.address) : null;
   const contributionScore = getContributionScore({
-    hotspots: hotspots.length,
+    businesses: businesses.length,
     posts: posts.length,
     checkins: visits,
     reviews: reviews.length,
@@ -350,7 +365,7 @@ export default function ProfileScreen() {
   );
 
   useEffect(() => {
-    const toGeocode = hotspots.filter(
+    const toGeocode = businesses.filter(
       (h) => h.location?.address && !geocodeCache.has(h.id),
     );
     if (!toGeocode.length) return;
@@ -374,10 +389,10 @@ export default function ProfileScreen() {
       );
       if (didUpdate) setGeocodeTick((t) => t + 1);
     })();
-  }, [hotspots]);
+  }, [businesses]);
 
-  const resolvedHotspots = useMemo(() => {
-    return hotspots.flatMap((h) => {
+  const resolvedBusinesses = useMemo(() => {
+    return businesses.flatMap((h) => {
       const geo = geocodeCache.get(h.id);
       let lat: number | undefined, lng: number | undefined;
       if (h.location?.address) {
@@ -394,22 +409,20 @@ export default function ProfileScreen() {
       if (lat == null || lng == null) return [];
       return [{ ...h, resolvedLat: lat, resolvedLng: lng }];
     });
-  }, [hotspots, geocodeTick]);
+  }, [businesses, geocodeTick]);
 
   if (loading && !me) {
     return (
       <View
         style={{
           flex: 1,
-          backgroundColor: "#000",
+          backgroundColor: C.bg,
           alignItems: "center",
           justifyContent: "center",
         }}
       >
         <StatusBar
-          barStyle="light-content"
-          backgroundColor="transparent"
-          translucent
+          barStyle={C.statusBar}
         />
         <ActivityIndicator color={BLUE} />
       </View>
@@ -419,11 +432,9 @@ export default function ProfileScreen() {
   const cellSize = (SW - 3) / 3;
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#000" }}>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
       <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent
+        barStyle={C.statusBar}
       />
 
       <ScrollView
@@ -444,10 +455,10 @@ export default function ProfileScreen() {
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <PulseDot color="#fff" size={6} />
+            <PulseDot color={C.txt} size={6} />
             <Text
               style={{
-                color: "#fff",
+                color: C.txt,
                 fontFamily: "Roobert-Bold",
                 fontSize: 22,
               }}
@@ -455,14 +466,41 @@ export default function ProfileScreen() {
               Profile
             </Text>
           </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <TouchableOpacity
+              onPress={() => { Haptics.selectionAsync(); router.push("/notifications" as any); }}
+              activeOpacity={0.82}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={{
+                width: 36, height: 36, borderRadius: 18,
+                backgroundColor: C.card,
+                borderWidth: StyleSheet.hairlineWidth, borderColor: C.border2,
+                alignItems: "center", justifyContent: "center",
+              }}
+            >
+              <Bell size={16} color={C.txt} strokeWidth={2} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => { Haptics.selectionAsync(); router.push("/settings" as any); }}
+              activeOpacity={0.82}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={{
+                width: 36, height: 36, borderRadius: 18,
+                backgroundColor: C.card,
+                borderWidth: StyleSheet.hairlineWidth, borderColor: C.border2,
+                alignItems: "center", justifyContent: "center",
+              }}
+            >
+              <Settings size={16} color={C.txt} strokeWidth={2} />
+            </TouchableOpacity>
           <View
             style={{
               width: 36,
               height: 36,
               borderRadius: 18,
-              backgroundColor: "#1a1a1a",
+              backgroundColor: me?.pfp ? C.card : getAvatarColor(me?.name),
               borderWidth: 2,
-              borderColor: "#fff",
+              borderColor: C.txt,
               overflow: "hidden",
               alignItems: "center",
               justifyContent: "center",
@@ -477,7 +515,7 @@ export default function ProfileScreen() {
             ) : (
               <Text
                 style={{
-                  color: "#fff",
+                  color: "#000000",
                   fontFamily: "Roobert-Bold",
                   fontSize: 13,
                 }}
@@ -485,6 +523,7 @@ export default function ProfileScreen() {
                 {initial}
               </Text>
             )}
+          </View>
           </View>
         </View>
         {/* ── Map zone ──────────────────────────────────────────────────── */}
@@ -499,9 +538,9 @@ export default function ProfileScreen() {
           >
             {hasLocation ? (
               <MapView
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
                 provider={PROVIDER_GOOGLE}
-                customMapStyle={DARK_MAP_STYLE}
+                customMapStyle={C.dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
                 initialRegion={{
                   latitude: userLat!,
                   longitude: userLng!,
@@ -528,7 +567,7 @@ export default function ProfileScreen() {
                 >
                   <UserMapPin uri={me?.pfp} name={me?.name ?? "?"} />
                 </Marker>
-                {resolvedHotspots.map((h) => (
+                {resolvedBusinesses.map((h) => (
                   <Marker
                     key={h.id}
                     coordinate={{
@@ -539,7 +578,7 @@ export default function ProfileScreen() {
                     tracksViewChanges={false}
                     onPress={() => {
                       Haptics.selectionAsync();
-                      router.push(`/profile-view?type=hotspot&id=${h.id}` as any);
+                      router.push(`/profile-view?type=business&id=${h.id}` as any);
                     }}
                   >
                     <View style={{ alignItems: "center" }}>
@@ -557,7 +596,7 @@ export default function ProfileScreen() {
                         ) : (
                           <Text
                             style={{
-                              color: "#fff",
+                              color: C.txt,
                               fontFamily: "Roobert-Bold",
                               fontSize: 14,
                             }}
@@ -573,10 +612,10 @@ export default function ProfileScreen() {
               </MapView>
             ) : (
               <LinearGradient
-                colors={["rgba(24,119,242,0.35)", "rgba(0,0,0,0.9)", "#000"]}
+                colors={[C.txt3, C.bg, C.bg]}
                 start={{ x: 0.4, y: 0 }}
                 end={{ x: 0.6, y: 1 }}
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
               />
             )}
           </View>
@@ -609,9 +648,9 @@ export default function ProfileScreen() {
               style={styles.mapExpandBtn}
             >
               {mapExpanded ? (
-                <Minimize2 size={14} color="#fff" strokeWidth={2} />
+                <Minimize2 size={14} color={C.txt} strokeWidth={2} />
               ) : (
-                <Maximize2 size={14} color="#fff" strokeWidth={2} />
+                <Maximize2 size={14} color={C.txt} strokeWidth={2} />
               )}
             </TouchableOpacity>
           </View>
@@ -621,15 +660,15 @@ export default function ProfileScreen() {
         <View style={{ position: "relative" }}>
           {/* Avatar — straddles map/panel boundary */}
           <View style={styles.avatarFloater}>
-            <View style={[styles.avatar, { backgroundColor: "#000" }]}>
+            <View style={[styles.avatar, { backgroundColor: me?.pfp ? C.bg : getAvatarColor(me?.name) }]}>
               {me?.pfp ? (
                 <Image
                   source={{ uri: me.pfp }}
-                  style={StyleSheet.absoluteFillObject}
+                  style={StyleSheet.absoluteFill}
                   resizeMode="cover"
                 />
               ) : (
-                <Text style={styles.avatarInitial}>{initial}</Text>
+                <Text style={[styles.avatarInitial, { color: "#000000" }]}>{initial}</Text>
               )}
             </View>
           </View>
@@ -700,8 +739,8 @@ export default function ProfileScreen() {
               </View>
               <View style={styles.statDivider} />
               <View style={styles.statItem}>
-                <Text style={styles.statNum}>{String(hotspots.length)}</Text>
-                <Text style={styles.statLabel}>Hotspots</Text>
+                <Text style={styles.statNum}>{String(businesses.length)}</Text>
+                <Text style={styles.statLabel}>Businesses</Text>
               </View>
             </View>
 
@@ -723,7 +762,7 @@ export default function ProfileScreen() {
                         width: 6,
                         height: 6,
                         borderRadius: 3,
-                        backgroundColor: "#1877F2",
+                        backgroundColor: BLUE,
                       }}
                     />
                     <Text style={styles.achieveTitle}>
@@ -751,7 +790,7 @@ export default function ProfileScreen() {
                   {earnedMedals.slice(0, 20).map((m) => (
                     <View key={m.id} style={styles.storyItem}>
                       <LinearGradient
-                        colors={["#1877F2", "#1877F2"]}
+                        colors={[C.accent, C.accent]}
                         start={{ x: 0, y: 1 }}
                         end={{ x: 1, y: 0 }}
                         style={styles.storyRing}
@@ -789,12 +828,12 @@ export default function ProfileScreen() {
                     { textAlign: "center", paddingHorizontal: 16 },
                   ]}
                 >
-                  Check in, create hotspots and rate places to earn achievements
+                  Check in, create businesses and rate places to earn achievements
                 </Text>
               )}
             </View>
 
-            {/* ── Hotspots ────────────────────────────────────────────────── */}
+            {/* ── Businesses ────────────────────────────────────────────────── */}
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <View
@@ -808,18 +847,17 @@ export default function ProfileScreen() {
                       backgroundColor: BLUE,
                     }}
                   />
-                  <Text style={styles.sectionTitle}>Hotspots</Text>
+                  <Text style={styles.sectionTitle}>Businesses</Text>
                 </View>
               </View>
               <View
-                className="rounded-3xl px-3 py-2"
-                style={{ borderColor: "rgba(255,255,255,0.07)" }}
+                style={{ borderColor: C.border, borderRadius: 24, paddingHorizontal: 12, paddingVertical: 8 }}
               >
-                {hotspots.length === 0 ? (
-                  <Text style={styles.emptyText}>No hotspots yet</Text>
+                {businesses.length === 0 ? (
+                  <Text style={styles.emptyText}>No businesses yet</Text>
                 ) : (
                   (() => {
-                    const sorted = [...hotspots].sort((a, b) => {
+                    const sorted = [...businesses].sort((a, b) => {
                       const aLast = (a.posts ?? []).reduce<string | undefined>(
                         (acc, p) =>
                           p.createdAt && (!acc || p.createdAt > acc)
@@ -839,7 +877,7 @@ export default function ProfileScreen() {
                       if (bLast) return 1;
                       return (b.visits ?? 0) - (a.visits ?? 0);
                     });
-                    const visible = showAllHotspots
+                    const visible = showAllBusinesses
                       ? sorted
                       : sorted.slice(0, 3);
                     return visible.map((h, i) => {
@@ -853,9 +891,9 @@ export default function ProfileScreen() {
                         undefined,
                       );
                       return (
-                        <HotspotRow
+                        <BusinessRow
                           key={h.id}
-                          hotspot={{
+                          business={{
                             id: h.id,
                             name: h.name,
                             avatar: h.avatar,
@@ -876,6 +914,50 @@ export default function ProfileScreen() {
                 )}
               </View>
             </View>
+
+            {/* ── Following ──────────────────────────────────────────────── */}
+            {(followingBusinesses.length > 0 || followingCauses.length > 0) && (
+              <View style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+                    <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: BLUE }} />
+                    <Text style={styles.sectionTitle}>Following</Text>
+                  </View>
+                </View>
+
+                {followingCauses.length > 0 && (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: followingBusinesses.length > 0 ? 14 : 0 }}>
+                    {followingCauses.map((cause) => (
+                      <TouchableOpacity
+                        key={cause.id}
+                        activeOpacity={0.82}
+                        style={{
+                          flexDirection: "row", alignItems: "center", gap: 6,
+                          backgroundColor: C.card, borderRadius: 20,
+                          paddingHorizontal: 14, paddingVertical: 8,
+                        }}
+                      >
+                        <Text style={{ color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 13 }}>
+                          {cause.icon ? `${cause.icon} ` : ""}{cause.name}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+
+                {followingBusinesses.length > 0 && (
+                  <View>
+                    {followingBusinesses.slice(0, 5).map((b, i) => (
+                      <BusinessRow
+                        key={b.id}
+                        business={{ id: b.id, name: b.name, avatar: b.avatar, type: b.type }}
+                        isLast={i === Math.min(followingBusinesses.length, 5) - 1}
+                      />
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
           </View>
 
           {/* ── Leaderboard rank ────────────────────────────────────────── */}
@@ -901,7 +983,7 @@ export default function ProfileScreen() {
                   styles.rankRankNum,
                   {
                     color:
-                      leaderboardRank === 1 ? BLUE : "rgba(255,255,255,0.35)",
+                      leaderboardRank === 1 ? BLUE : C.txt3,
                   },
                 ]}
               >
@@ -914,17 +996,17 @@ export default function ProfileScreen() {
                 </Text>
               </View>
               <Text style={styles.rankPts}>{points.toLocaleString()} pts</Text>
-              <View style={styles.rankAvatar}>
+              <View style={[styles.rankAvatar, { backgroundColor: me?.pfp ? C.bg : getAvatarColor(me?.name) }]}>
                 {me?.pfp ? (
                   <Image
                     source={{ uri: me.pfp }}
-                    style={StyleSheet.absoluteFillObject}
+                    style={StyleSheet.absoluteFill}
                     resizeMode="cover"
                   />
                 ) : (
                   <Text
                     style={{
-                      color: "#fff",
+                      color: "#000000",
                       fontFamily: "Roobert-Bold",
                       fontSize: 10,
                     }}
@@ -990,8 +1072,8 @@ export default function ProfileScreen() {
               {/* Stats grid */}
               <View style={styles.contribGrid}>
                 <View style={styles.contribStat}>
-                  <Text style={styles.contribStatNum}>{hotspots.length}</Text>
-                  <Text style={styles.contribStatLabel}>HOTSPOTS</Text>
+                  <Text style={styles.contribStatNum}>{businesses.length}</Text>
+                  <Text style={styles.contribStatLabel}>BUSINESSES</Text>
                 </View>
                 <View style={[styles.contribStat, styles.contribStatBorder]}>
                   <Text style={styles.contribStatNum}>{posts.length}</Text>
@@ -1035,10 +1117,10 @@ export default function ProfileScreen() {
                           <View style={styles.postScrollGap}>
                             <View style={styles.postScrollInner}>
                               {isVideo ? (
-                                <Video
+                                <VideoPlayer
                                   source={{ uri: p.media! }}
                                   style={styles.postGridImg}
-                                  resizeMode={ResizeMode.COVER}
+                                  contentFit="cover"
                                   shouldPlay={false}
                                   isMuted
                                   isLooping={false}
@@ -1052,7 +1134,7 @@ export default function ProfileScreen() {
                               )}
                               {isVideo && (
                                 <View style={styles.postScrollPlayOverlay}>
-                                  <Play size={14} color="#fff" fill="#fff" strokeWidth={0} />
+                                  <Play size={14} color={C.txt} fill={C.txt} strokeWidth={0} />
                                 </View>
                               )}
                             </View>
@@ -1080,9 +1162,9 @@ export default function ProfileScreen() {
             <View style={styles.checkinMapCard}>
               {latestCheckin && hasCheckinCoords ? (
                 <MapView
-                  style={StyleSheet.absoluteFillObject}
+                  style={StyleSheet.absoluteFill}
                   provider={PROVIDER_GOOGLE}
-                  customMapStyle={DARK_MAP_STYLE}
+                  customMapStyle={C.dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
                   initialRegion={{
                     latitude: lcLat!,
                     longitude: lcLng!,
@@ -1107,15 +1189,15 @@ export default function ProfileScreen() {
                   >
                     <View style={{ alignItems: "center" }}>
                       <View style={pinStyles.circle}>
-                        {latestCheckin.hotspot?.avatar ? (
+                        {latestCheckin.business?.avatar ? (
                           <Image
-                            source={{ uri: latestCheckin.hotspot.avatar }}
+                            source={{ uri: latestCheckin.business.avatar }}
                             style={{ width: "100%", height: "100%", borderRadius: 999 }}
                             resizeMode="cover"
                           />
                         ) : (
-                          <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 14 }}>
-                            {latestCheckin.hotspot?.name?.[0]?.toUpperCase() ?? "?"}
+                          <Text style={{ color: C.txt, fontFamily: "Roobert-Bold", fontSize: 14 }}>
+                            {latestCheckin.business?.name?.[0]?.toUpperCase() ?? "?"}
                           </Text>
                         )}
                       </View>
@@ -1125,9 +1207,9 @@ export default function ProfileScreen() {
                 </MapView>
               ) : hasLocation ? (
                 <MapView
-                  style={StyleSheet.absoluteFillObject}
+                  style={StyleSheet.absoluteFill}
                   provider={PROVIDER_GOOGLE}
-                  customMapStyle={DARK_MAP_STYLE}
+                  customMapStyle={C.dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
                   initialRegion={{
                     latitude: userLat!,
                     longitude: userLng!,
@@ -1155,18 +1237,18 @@ export default function ProfileScreen() {
                 </MapView>
               ) : (
                 <LinearGradient
-                  colors={["rgba(24,119,242,0.12)", "#000"]}
-                  style={StyleSheet.absoluteFillObject}
+                  colors={[C.txt4, C.bg]}
+                  style={StyleSheet.absoluteFill}
                 />
               )}
               {latestCheckin && (
                 <View style={styles.checkinMapOverlay}>
                   <Text style={styles.checkinMapName} numberOfLines={1}>
-                    {latestCheckin.hotspot?.name ?? "Unknown"}
+                    {latestCheckin.business?.name ?? "Unknown"}
                   </Text>
-                  {latestCheckin.hotspot?.location?.address && (
+                  {latestCheckin.business?.location?.address && (
                     <Text style={styles.checkinMapAddr} numberOfLines={1}>
-                      {latestCheckin.hotspot.location.address}
+                      {latestCheckin.business.location.address}
                     </Text>
                   )}
                 </View>
@@ -1193,7 +1275,7 @@ export default function ProfileScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.ctaTitle}>UNLOCK PLUGGED+</Text>
             <Text style={styles.ctaSub}>
-              early alerts · incognito · crew board 🔒
+              early alerts · incognito · crew board
             </Text>
           </View>
           <TouchableOpacity
@@ -1213,7 +1295,7 @@ export default function ProfileScreen() {
             activeOpacity={0.82}
             style={{ paddingLeft: 10 }}
           >
-            <X size={14} color="rgba(255,255,255,0.7)" strokeWidth={2} />
+            <X size={14} color={C.accentInv} strokeWidth={2} />
           </TouchableOpacity>
         </View>
       )}
@@ -1221,7 +1303,9 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(C: ReturnType<typeof useColors>) {
+  const BLUE = C.accent;
+  return StyleSheet.create({
   // ── Map ─────────────────────────────────────────────────────────────────────
   mapFade: {
     position: "absolute",
@@ -1266,17 +1350,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 5,
-    borderColor: "#000",
+    borderColor: C.bg,
   },
   avatarInitial: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 32,
   },
   panel: {
     marginTop: -42,
     borderRadius: 40,
-    backgroundColor: "#000",
+    backgroundColor: C.bg,
     paddingTop: AVATAR_SIZE / 2 + 12,
     paddingBottom: 22,
     overflow: "hidden",
@@ -1296,16 +1380,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 3,
-    borderColor: "#000",
+    borderColor: C.bg,
   },
   ptsBadgeNum: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 13,
     letterSpacing: -0.3,
   },
   ptsBadgeLabel: {
-    color: "rgba(255,255,255,0.65)",
+    color: C.txt2,
     fontFamily: "Roobert-Regular",
     fontSize: 9,
   },
@@ -1321,15 +1405,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderWidth: 2,
-    borderColor: "#0d0d0d",
+    borderColor: C.bg,
   },
   streakNum: {
-    color: "#000",
+    color: "#000000", // fixed — sits on the streak badge's fixed yellow, not theme-reactive
     fontFamily: "Roobert-Bold",
     fontSize: 10,
   },
   name: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 22,
     letterSpacing: -0.5,
@@ -1343,12 +1427,12 @@ const styles = StyleSheet.create({
     marginTop: 5,
   },
   cityText: {
-    color: "rgba(255,255,255,0.45)",
+    color: C.txt2,
     fontFamily: "Roobert-Medium",
     fontSize: 13,
   },
   bio: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Medium",
     fontSize: 12.5,
     lineHeight: 19,
@@ -1366,10 +1450,10 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#222",
+    borderColor: C.border,
   },
   expTitle: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-SemiBold",
     fontSize: 10,
     letterSpacing: -0.1,
@@ -1382,7 +1466,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   privacyText: {
-    color: "rgba(255,255,255,0.25)",
+    color: C.txt3,
     fontFamily: "Roobert-Regular",
     fontSize: 11,
   },
@@ -1399,13 +1483,13 @@ const styles = StyleSheet.create({
     gap: 1.5,
   },
   statNum: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 15,
     letterSpacing: -0.5,
   },
   statLabel: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-SemiBold",
     fontSize: 11,
     letterSpacing: 0.1,
@@ -1419,13 +1503,13 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
   },
   sectionTitle: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 16,
     letterSpacing: -0.4,
   },
   emptyText: {
-    color: "rgba(255,255,255,0.25)",
+    color: C.txt3,
     fontFamily: "Roobert-Regular",
     fontSize: 13,
     paddingVertical: 16,
@@ -1439,7 +1523,7 @@ const styles = StyleSheet.create({
   },
   listRowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(255,255,255,0.07)",
+    borderBottomColor: C.border,
   },
   listAvatar: {
     width: 46,
@@ -1450,12 +1534,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   listAvatarInitial: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 16,
   },
   listName: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-SemiBold",
     fontSize: 14,
     letterSpacing: -0.2,
@@ -1465,17 +1549,17 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   listRight: {
-    color: "rgba(255,255,255,0.28)",
+    color: C.txt3,
     fontFamily: "Roobert-Regular",
     fontSize: 12,
   },
   eventBadge: {
-    backgroundColor: "rgba(24,119,242,0.14)",
+    backgroundColor: C.pill,
     borderRadius: 4,
     paddingHorizontal: 5,
     paddingVertical: 2,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(24,119,242,0.3)",
+    borderColor: C.pillBorder,
   },
   eventBadgeText: {
     color: BLUE,
@@ -1495,7 +1579,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   gridCellText: {
-    color: "rgba(255,255,255,0.35)",
+    color: C.txt3,
     fontFamily: "Roobert-Regular",
     fontSize: 10,
     textAlign: "center",
@@ -1511,11 +1595,11 @@ const styles = StyleSheet.create({
   postGridCell: {
     width: "33.33%",
     aspectRatio: 1,
-    backgroundColor: "#fff",
+    backgroundColor: C.card,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#e8e8e8",
+    borderColor: C.border,
   },
   postGridRing: {
     width: "68%",
@@ -1543,7 +1627,7 @@ const styles = StyleSheet.create({
     width: 58,
     height: 58,
     borderRadius: 999,
-    backgroundColor: "#000",
+    backgroundColor: C.bg,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1554,13 +1638,13 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   postScrollPlayOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(0,0,0,0.35)",
   },
   postScrollLabel: {
-    color: "rgba(255,255,255,0.6)",
+    color: C.txt2,
     fontFamily: "Roobert-SemiBold",
     fontSize: 10,
     letterSpacing: -0.1,
@@ -1574,7 +1658,7 @@ const styles = StyleSheet.create({
   postGridEmpty: {
     width: "100%",
     height: "100%",
-    backgroundColor: "#f0f4ff",
+    backgroundColor: C.card2,
     alignItems: "center",
     justifyContent: "center",
     padding: 4,
@@ -1591,7 +1675,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 16,
     right: 16,
-    backgroundColor: "#1877F2",
+    backgroundColor: C.accent,
     borderRadius: 36,
     flexDirection: "row",
     alignItems: "center",
@@ -1600,19 +1684,20 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   ctaTitle: {
-    color: "#fff",
+    color: C.accentInv,
     fontFamily: "Roobert-Bold",
     fontSize: 12,
     letterSpacing: 0.3,
   },
   ctaSub: {
-    color: "rgba(255,255,255,0.7)",
+    color: C.accentInv,
+    opacity: 0.7,
     fontFamily: "Roobert-SemiBold",
     fontSize: 10,
     marginTop: 1,
   },
   ctaAction: {
-    color: "#fff",
+    color: C.accentInv,
     fontFamily: "Roobert-Bold",
     fontSize: 12,
   },
@@ -1623,7 +1708,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   seeAll: {
-    color: "rgba(255,255,255,0.35)",
+    color: C.txt3,
     fontFamily: "Roobert-Medium",
     fontSize: 12,
   },
@@ -1634,7 +1719,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   medalCountText: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 10,
   },
@@ -1643,7 +1728,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   lockedLabel: {
-    color: "rgba(255,255,255,0.2)",
+    color: C.txt4,
     fontFamily: "Roobert-Bold",
     fontSize: 9,
     letterSpacing: 0.8,
@@ -1662,26 +1747,26 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   achieveEyebrow: {
-    color: "rgba(255,255,255,0.28)",
+    color: C.txt3,
     fontFamily: "Roobert-SemiBold",
     fontSize: 9,
     letterSpacing: 0.8,
     marginBottom: 4,
   },
   achieveTitle: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 18,
     letterSpacing: -0.5,
   },
   achieveCount: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 20,
     letterSpacing: -0.6,
   },
   achieveTotal: {
-    color: "rgba(255,255,255,0.25)",
+    color: C.txt3,
     fontFamily: "Roobert-Regular",
     fontSize: 13,
   },
@@ -1701,7 +1786,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 27,
-    backgroundColor: "#000",
+    backgroundColor: C.bg,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1709,7 +1794,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#fff",
+    backgroundColor: C.card2,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1719,7 +1804,7 @@ const styles = StyleSheet.create({
   storyName: {
     fontFamily: "Roobert-SemiBold",
     fontSize: 10,
-    color: "#fff",
+    color: C.txt,
     textAlign: "center",
     letterSpacing: -0.1,
   },
@@ -1733,19 +1818,19 @@ const styles = StyleSheet.create({
     width: 5,
     height: 5,
     borderRadius: 3,
-    backgroundColor: "#1877F2",
+    backgroundColor: BLUE,
   },
   mapPtsPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#000",
+    backgroundColor: C.bg,
     borderRadius: 20,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
   mapPtsText: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-SemiBold",
     fontSize: 11,
     letterSpacing: -0.2,
@@ -1754,19 +1839,19 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: "#000",
+    backgroundColor: C.bg,
     alignItems: "center",
     justifyContent: "center",
     alignSelf: "flex-end",
   },
   // ── City Contribution ────────────────────────────────────────────────────────
   contribCard: {
-    backgroundColor: "#111",
+    backgroundColor: C.card,
     borderRadius: 34,
     padding: 14,
   },
   contribTierLabel: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 14,
     letterSpacing: -0.3,
@@ -1780,7 +1865,7 @@ const styles = StyleSheet.create({
   contribBarTrack: {
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#222",
+    backgroundColor: C.border,
     marginBottom: 6,
     overflow: "hidden",
   },
@@ -1790,7 +1875,7 @@ const styles = StyleSheet.create({
     backgroundColor: BLUE,
   },
   contribNextHint: {
-    color: "#999",
+    color: C.txt3,
     fontFamily: "Roobert-SemiBold",
     fontSize: 10,
     marginBottom: 14,
@@ -1799,7 +1884,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     marginTop: 14,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "#222",
+    borderTopColor: C.border,
     paddingTop: 14,
   },
   contribStat: {
@@ -1808,16 +1893,16 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   contribStatBorder: {
-    borderLeftColor: "#222",
+    borderLeftColor: C.border,
   },
   contribStatNum: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 18,
     letterSpacing: -0.5,
   },
   contribStatLabel: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-SemiBold",
     fontSize: 7,
     letterSpacing: 0.5,
@@ -1838,13 +1923,13 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.55)",
   },
   checkinMapName: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 14,
     letterSpacing: -0.3,
   },
   checkinMapAddr: {
-    color: "rgba(255,255,255,0.45)",
+    color: C.txt2,
     fontFamily: "Roobert-Regular",
     fontSize: 11,
     marginTop: 2,
@@ -1858,7 +1943,7 @@ const styles = StyleSheet.create({
   rankCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#111",
+    backgroundColor: C.card,
     borderRadius: 24,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -1873,19 +1958,19 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: "#000",
+    backgroundColor: C.bg,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },
   rankName: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 15,
     letterSpacing: -0.4,
   },
   rankPts: {
-    color: "rgba(255,255,255,0.5)",
+    color: C.txt2,
     fontFamily: "Roobert-SemiBold",
     fontSize: 10,
   },
@@ -1901,12 +1986,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 20,
-    backgroundColor: "#fff",
+    backgroundColor: C.accent,
     alignItems: "center",
     justifyContent: "center",
   },
   editBtnText: {
-    color: "#000",
+    color: C.accentInv,
     fontFamily: "Roobert-Bold",
     fontSize: 11,
     letterSpacing: -0.3,
@@ -1915,17 +2000,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 20,
-    backgroundColor: "#000",
+    backgroundColor: C.bg,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.18)",
+    borderColor: C.border2,
   },
   signOutText: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 11,
     letterSpacing: -0.3,
   },
-});
+  });
+}
 

@@ -1,5 +1,8 @@
 import { PFP_MUTATION, UPDATE_LOCATION } from "@/app/apollo/mutations/app";
 import { ME_QUERY } from "@/app/apollo/queries/general";
+import { useColors } from "@/contexts/theme";
+import { type Palette, useThemedStyles } from "@/hooks/useThemedStyles";
+import { getAvatarColor } from "@/lib/avatarColor";
 import { pickImage, uploadPfp } from "@/lib/uploadPfp";
 import { useMutation, useQuery } from "@apollo/client/react";
 import * as ExpoLocation from "expo-location";
@@ -22,7 +25,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const BLUE = "#1877F2";
+const BLUE = "#0A84FF";
 
 interface MeData {
   me: {
@@ -34,12 +37,17 @@ interface MeData {
   };
 }
 
+const BIO_MAX = 160;
+
 export default function EditProfileScreen() {
+  const C = useColors();
+  const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { data: meData } = useQuery<MeData>(ME_QUERY);
   const me = meData?.me;
 
   const [name, setName] = useState("");
+  const [bio, setBio] = useState("");
   const [address, setAddress] = useState("");
   const [pfpUri, setPfpUri] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -50,6 +58,7 @@ export default function EditProfileScreen() {
   useEffect(() => {
     if (me) {
       setName(me.name ?? "");
+      setBio(me.bio ?? "");
       setAddress(me.location?.address ?? "");
     }
   }, [me]);
@@ -106,6 +115,9 @@ export default function EditProfileScreen() {
       if (name.trim() && name.trim() !== me?.name) {
         profileUpdates.name = name.trim();
       }
+      if (bio.trim() !== (me?.bio ?? "")) {
+        profileUpdates.bio = bio.trim();
+      }
 
       if (pfpUri && me?.id) {
         const { publicUrl } = await uploadPfp(me.id, pfpUri);
@@ -119,15 +131,18 @@ export default function EditProfileScreen() {
       if (address.trim() && address.trim() !== me?.location?.address) {
         const results = await ExpoLocation.geocodeAsync(address.trim());
         const loc = results?.[0];
-        if (loc) {
-          await updateLocation({
-            variables: {
-              latitude: loc.latitude,
-              longitude: loc.longitude,
-              address: address.trim(),
-            },
-          });
+        if (!loc) {
+          setError("Couldn't find that location — try a city name");
+          setSaving(false);
+          return;
         }
+        await updateLocation({
+          variables: {
+            latitude: loc.latitude,
+            longitude: loc.longitude,
+            address: address.trim(),
+          },
+        });
       }
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -143,10 +158,10 @@ export default function EditProfileScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: "#000" }}
+      style={[styles.root, { backgroundColor: C.bg }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+      <StatusBar barStyle={C.statusBar} />
 
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
@@ -155,7 +170,7 @@ export default function EditProfileScreen() {
           activeOpacity={0.82}
           style={styles.backBtn}
         >
-          <ArrowLeft size={18} color="#fff" strokeWidth={2} />
+          <ArrowLeft size={18} color={C.txt} strokeWidth={2} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Edit Profile</Text>
         <TouchableOpacity
@@ -165,7 +180,7 @@ export default function EditProfileScreen() {
           style={[styles.saveBtn, saving && { opacity: 0.5 }]}
         >
           {saving ? (
-            <ActivityIndicator color="#000" size="small" />
+            <ActivityIndicator color={C.accentInv} size="small" />
           ) : (
             <Text style={styles.saveBtnText}>Save</Text>
           )}
@@ -175,7 +190,7 @@ export default function EditProfileScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 40, paddingHorizontal: 20 }}
+        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]}
       >
         {error ? (
           <View style={styles.errorBanner}>
@@ -189,16 +204,16 @@ export default function EditProfileScreen() {
             onPress={handlePickImage}
             activeOpacity={0.82}
             disabled={uploading}
-            style={styles.avatarWrap}
+            style={[styles.avatarWrap, !currentPfp && { backgroundColor: getAvatarColor(me?.name) }]}
           >
             {currentPfp ? (
               <Image
                 source={{ uri: currentPfp }}
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
                 resizeMode="cover"
               />
             ) : (
-              <Text style={styles.avatarInitial}>{initial}</Text>
+              <Text style={[styles.avatarInitial, { color: "#000000" }]}>{initial}</Text>
             )}
             <View style={styles.cameraOverlay}>
               {uploading ? (
@@ -218,11 +233,29 @@ export default function EditProfileScreen() {
             value={name}
             onChangeText={setName}
             placeholder="Your name"
-            placeholderTextColor="rgba(255,255,255,0.25)"
+            placeholderTextColor={C.txt3}
             style={styles.input}
             autoCapitalize="words"
             returnKeyType="done"
             maxLength={50}
+          />
+        </View>
+
+        {/* Bio */}
+        <View style={styles.fieldGroup}>
+          <View style={styles.labelRow}>
+            <Text style={styles.fieldLabel}>BIO</Text>
+            <Text style={styles.counter}>{bio.length}/{BIO_MAX}</Text>
+          </View>
+          <TextInput
+            value={bio}
+            onChangeText={setBio}
+            placeholder="A few words about you"
+            placeholderTextColor={C.txt3}
+            style={[styles.input, styles.inputMultiline]}
+            multiline
+            maxLength={BIO_MAX}
+            textAlignVertical="top"
           />
         </View>
 
@@ -233,7 +266,7 @@ export default function EditProfileScreen() {
             value={address}
             onChangeText={setAddress}
             placeholder="Your city or address"
-            placeholderTextColor="rgba(255,255,255,0.25)"
+            placeholderTextColor={C.txt3}
             style={styles.input}
             returnKeyType="done"
             multiline={false}
@@ -259,7 +292,24 @@ export default function EditProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (C: Palette) => StyleSheet.create({
+  root: { flex: 1 },
+  scroll: { paddingHorizontal: 20 },
+  labelRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+  },
+  counter: {
+    color: C.txt4,
+    fontFamily: "Roobert-Regular",
+    fontSize: 10,
+  },
+  inputMultiline: {
+    height: 96,
+    paddingTop: 12,
+    paddingBottom: 12,
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -267,20 +317,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#1a1a1a",
+    borderBottomColor: C.border,
   },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#111",
+    backgroundColor: C.card,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#222",
+    borderColor: C.border,
   },
   headerTitle: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 16,
     letterSpacing: -0.4,
@@ -289,13 +339,13 @@ const styles = StyleSheet.create({
     height: 36,
     paddingHorizontal: 18,
     borderRadius: 10,
-    backgroundColor: "#fff",
+    backgroundColor: C.accent,
     alignItems: "center",
     justifyContent: "center",
     minWidth: 64,
   },
   saveBtnText: {
-    color: "#000",
+    color: C.accentInv,
     fontFamily: "Roobert-Bold",
     fontSize: 13,
     letterSpacing: -0.2,
@@ -310,7 +360,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,59,48,0.3)",
   },
   errorText: {
-    color: "#FF3B30",
+    color: C.danger,
     fontFamily: "Roobert-Medium",
     fontSize: 13,
   },
@@ -322,15 +372,13 @@ const styles = StyleSheet.create({
     width: 88,
     height: 88,
     borderRadius: 44,
-    backgroundColor: "#111",
-    borderWidth: 2,
-    borderColor: "#333",
+    backgroundColor: C.card,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },
   avatarInitial: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 34,
   },
@@ -345,7 +393,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   avatarHint: {
-    color: "rgba(255,255,255,0.3)",
+    color: C.txt3,
     fontFamily: "Roobert-Regular",
     fontSize: 12,
     marginTop: 10,
@@ -354,7 +402,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   fieldLabel: {
-    color: "rgba(255,255,255,0.35)",
+    color: C.txt3,
     fontFamily: "Roobert-SemiBold",
     fontSize: 10,
     letterSpacing: 0.7,
@@ -363,11 +411,11 @@ const styles = StyleSheet.create({
   input: {
     height: 46,
     borderRadius: 12,
-    backgroundColor: "#111",
+    backgroundColor: C.input,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#222",
+    borderColor: C.inputBorder,
     paddingHorizontal: 14,
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Regular",
     fontSize: 14,
   },

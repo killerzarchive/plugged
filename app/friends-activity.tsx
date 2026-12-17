@@ -24,7 +24,7 @@ interface CheckInItem {
   id: string;
   createdAt: string;
   user: { id: string; name: string; pfp?: string };
-  hotspot: {
+  business: {
     id: string; name: string; avatar?: string; type?: string;
     location?: { latitude?: number; longitude?: number; address?: string };
   };
@@ -50,15 +50,15 @@ export default function FriendsActivityScreen() {
 
   const checkins = data?.followerRecentCheckins ?? [];
   const mapped = checkins.filter(
-    c => c.hotspot.location?.latitude != null && c.hotspot.location?.longitude != null
+    c => c.business.location?.latitude != null && c.business.location?.longitude != null
   );
 
   // Fit map to all pins once loaded
   useEffect(() => {
     if (!mapped.length || !mapRef.current) return;
     const coords = mapped.map(c => ({
-      latitude: c.hotspot.location!.latitude!,
-      longitude: c.hotspot.location!.longitude!,
+      latitude: c.business.location!.latitude!,
+      longitude: c.business.location!.longitude!,
     }));
     setTimeout(() => {
       mapRef.current?.fitToCoordinates(coords, {
@@ -84,13 +84,13 @@ export default function FriendsActivityScreen() {
         {mapped.map(c => (
           <Marker
             key={c.id}
-            coordinate={{ latitude: c.hotspot.location!.latitude!, longitude: c.hotspot.location!.longitude! }}
+            coordinate={{ latitude: c.business.location!.latitude!, longitude: c.business.location!.longitude! }}
             onPress={() => { Haptics.selectionAsync(); setSelected(c); }}
             tracksViewChanges={false}
           >
-            {/* Stacked: user pfp on top of hotspot avatar */}
+            {/* Stacked: user pfp on top of business avatar */}
             <View style={{ alignItems: "center" }}>
-              {/* Hotspot avatar (base) */}
+              {/* Business avatar (base) */}
               <View style={{
                 width: 48, height: 48, borderRadius: 14,
                 overflow: "hidden", borderWidth: 2.5, borderColor: "#fff",
@@ -98,11 +98,11 @@ export default function FriendsActivityScreen() {
                 shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 },
                 elevation: 6,
               }}>
-                {c.hotspot.avatar
-                  ? <Image source={{ uri: c.hotspot.avatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+                {c.business.avatar
+                  ? <Image source={{ uri: c.business.avatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
                   : <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#2C2C2E" }}>
                       <Text style={{ color: "rgba(255,255,255,0.4)", fontFamily: "Roobert-Bold", fontSize: 18 }}>
-                        {c.hotspot.name[0]}
+                        {c.business.name[0]}
                       </Text>
                     </View>
                 }
@@ -178,23 +178,23 @@ export default function FriendsActivityScreen() {
           <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: C.tertiary, alignSelf: "center", marginBottom: 16 }} />
 
           <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-            {/* Hotspot avatar */}
+            {/* Business avatar */}
             <View style={{ width: 60, height: 60, borderRadius: 16, overflow: "hidden", backgroundColor: "#F0F0F0" }}>
-              {selected.hotspot.avatar
-                ? <Image source={{ uri: selected.hotspot.avatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+              {selected.business.avatar
+                ? <Image source={{ uri: selected.business.avatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
                 : <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-                    <Text style={{ color: C.secondary, fontFamily: "Roobert-Bold", fontSize: 22 }}>{selected.hotspot.name[0]}</Text>
+                    <Text style={{ color: C.secondary, fontFamily: "Roobert-Bold", fontSize: 22 }}>{selected.business.name[0]}</Text>
                   </View>
               }
             </View>
 
             <View style={{ flex: 1 }}>
               <Text style={{ color: C.primary, fontFamily: "Roobert-Bold", fontSize: 17 }} numberOfLines={1}>
-                {selected.hotspot.name}
+                {selected.business.name}
               </Text>
-              {selected.hotspot.type && (
+              {selected.business.type && (
                 <Text style={{ color: C.secondary, fontFamily: "Roobert-Regular", fontSize: 13, marginTop: 2 }}>
-                  {selected.hotspot.type}
+                  {selected.business.type}
                 </Text>
               )}
 
@@ -217,10 +217,10 @@ export default function FriendsActivityScreen() {
           {/* Actions */}
           <View style={{ flexDirection: "row", gap: 10, marginTop: 18 }}>
             <TouchableOpacity
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); router.push(`/profile-view?type=hotspot&id=${selected.hotspot.id}` as any); }}
+              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); router.push(`/profile-view?type=business&id=${selected.business.id}` as any); }}
               style={{ flex: 1, backgroundColor: C.accent, paddingVertical: 13, borderRadius: 14, alignItems: "center" }}
             >
-              <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 15 }}>View Hotspot</Text>
+              <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 15 }}>View Business</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => setSelected(null)}
@@ -245,8 +245,8 @@ export default function FriendsActivityScreen() {
                   Haptics.selectionAsync();
                   setSelected(c);
                   mapRef.current?.animateToRegion({
-                    latitude: c.hotspot.location!.latitude!,
-                    longitude: c.hotspot.location!.longitude!,
+                    latitude: c.business.location!.latitude!,
+                    longitude: c.business.location!.longitude!,
                     latitudeDelta: 0.02,
                     longitudeDelta: 0.02,
                   }, 400);
@@ -260,12 +260,12 @@ export default function FriendsActivityScreen() {
                   elevation: 5, minWidth: 180,
                 }}
               >
-                {/* Hotspot avatar */}
+                {/* Business avatar */}
                 <View style={{ width: 42, height: 42, borderRadius: 12, overflow: "hidden", backgroundColor: "#F0F0F0" }}>
-                  {c.hotspot.avatar
-                    ? <Image source={{ uri: c.hotspot.avatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+                  {c.business.avatar
+                    ? <Image source={{ uri: c.business.avatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
                     : <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-                        <Text style={{ color: C.secondary, fontFamily: "Roobert-Bold", fontSize: 16 }}>{c.hotspot.name[0]}</Text>
+                        <Text style={{ color: C.secondary, fontFamily: "Roobert-Bold", fontSize: 16 }}>{c.business.name[0]}</Text>
                       </View>
                   }
                   {/* User pfp badge */}
@@ -280,7 +280,7 @@ export default function FriendsActivityScreen() {
                 </View>
 
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: C.primary, fontFamily: "Roobert-SemiBold", fontSize: 13 }} numberOfLines={1}>{c.hotspot.name}</Text>
+                  <Text style={{ color: C.primary, fontFamily: "Roobert-SemiBold", fontSize: 13 }} numberOfLines={1}>{c.business.name}</Text>
                   <Text style={{ color: C.secondary, fontFamily: "Roobert-Regular", fontSize: 11, marginTop: 1 }} numberOfLines={1}>
                     {c.user.name} · {timeAgo(c.createdAt)}
                   </Text>

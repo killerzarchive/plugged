@@ -1,22 +1,24 @@
-﻿import { DARK_MAP_STYLE } from "@/constants/mapStyle";
+﻿import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "@/constants/mapStyle";
+import { useColors } from "@/contexts/theme";
+import { type Palette, useThemedStyles } from "@/hooks/useThemedStyles";
+import { getAvatarColor } from "@/lib/avatarColor";
 import {
   computeEarnedMedals,
   computeMedalPointsForUser,
   computeStreak,
   MEDALS,
 } from "@/constants/medals";
-import { HotspotRow, PulseDot } from "@/components/ui/HotspotRow";
+import { BusinessRow, PulseDot } from "@/components/ui/BusinessRow";
 import {
   LEADERBOARD_USERS_BY_POINTS,
-  LEADERBOARD_HOTSPOTS_BY_POINTS,
-  USER_CHECKINS,
+  LEADERBOARD_BUSINESSES_BY_POINTS,
 } from "@/app/apollo/queries/general";
 import { gql } from "@apollo/client";
 import { useMutation, useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import { LinearGradient } from "expo-linear-gradient";
-import { ResizeMode, Video } from "expo-av";
+import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { router, useLocalSearchParams } from "expo-router";
 import { BadgeCheck, Play, Star, Zap } from "lucide-react-native";
 import React, { useEffect, useMemo, useState } from "react";
@@ -38,7 +40,7 @@ const { height: SH } = Dimensions.get("window");
 const SHEET_H = SH * 0.82;
 const MAP_H = 200;
 const AVATAR_SIZE = 72;
-const BLUE = "#1877F2";
+const BLUE = "#0A84FF";
 const TWENTY_FOUR_H = 24 * 60 * 60 * 1000;
 
 // ── Queries ───────────────────────────────────────────────────────────────────
@@ -50,7 +52,17 @@ const USER_QUERY = gql`
       followersCount followingCount isFollowingUser
       location { latitude longitude address }
       reviews { id }
-      hotspots {
+      checkins {
+        id
+        createdAt
+        business {
+          id
+          name
+          avatar
+          location { latitude longitude address }
+        }
+      }
+      businesses {
         id name avatar type visits
         location { latitude longitude address }
         posts { id media createdAt }
@@ -60,13 +72,13 @@ const USER_QUERY = gql`
   }
 `;
 
-const HOTSPOT_QUERY = gql`
-  query PVHotspot($hotspotId: Int!) {
-    hotspot(hotspotId: $hotspotId) {
-      id name avatar description type isEvent isPopup points
+const BUSINESS_QUERY = gql`
+  query PVBusiness($businessId: Int!) {
+    business(businessId: $businessId) {
+      id name avatar description type points
       author { id name pfp bio followersCount points }
       location { id latitude longitude address }
-      ratings visits followersCount isFollowingHotspot
+      ratings visits followersCount isFollowingBusiness
       checkins { id createdAt user { id name pfp } }
       posts { id title media type createdAt author { id name pfp } }
       reviews { id rating comment createdAt user { id name pfp } }
@@ -88,26 +100,26 @@ const UNFOLLOW_USER = gql`
     unfollowUser(userId: $userId) { id isFollowingUser followersCount }
   }
 `;
-const FOLLOW_HOTSPOT = gql`
-  mutation PVFollowHotspot($hotspotId: Int!) {
-    followHotspot(hotspotId: $hotspotId) { id followersCount isFollowingHotspot }
+const FOLLOW_BUSINESS = gql`
+  mutation PVFollowBusiness($businessId: Int!) {
+    followBusiness(businessId: $businessId) { id followersCount isFollowingBusiness }
   }
 `;
-const UNFOLLOW_HOTSPOT = gql`
-  mutation PVUnfollowHotspot($hotspotId: Int!) {
-    unfollowHotspot(hotspotId: $hotspotId) { id followersCount isFollowingHotspot }
+const UNFOLLOW_BUSINESS = gql`
+  mutation PVUnfollowBusiness($businessId: Int!) {
+    unfollowBusiness(businessId: $businessId) { id followersCount isFollowingBusiness }
   }
 `;
 
-// ── Hotspot badge system ──────────────────────────────────────────────────────
+// ── Business badge system ──────────────────────────────────────────────────────
 
-interface HotspotBadge {
+interface BusinessBadge {
   id: string;
   name: string;
   tier: "bronze" | "silver" | "gold" | "platinum" | "diamond";
 }
 
-const HOTSPOT_BADGE_DEFS: HotspotBadge[] = [
+const BUSINESS_BADGE_DEFS: BusinessBadge[] = [
   // Check-in milestones
   { id: "ci_5",    name: "First Crowd",      tier: "bronze"   },
   { id: "ci_10",   name: "Getting Busy",     tier: "bronze"   },
@@ -120,7 +132,7 @@ const HOTSPOT_BADGE_DEFS: HotspotBadge[] = [
   { id: "p_1",  name: "On The Map",    tier: "bronze" },
   { id: "p_5",  name: "Content Hub",   tier: "bronze" },
   { id: "p_10", name: "Active Scene",  tier: "silver" },
-  { id: "p_25", name: "Media Hotspot", tier: "gold"   },
+  { id: "p_25", name: "Media Business", tier: "gold"   },
   // Followers
   { id: "f_5",   name: "Getting Known",  tier: "bronze"   },
   { id: "f_10",  name: "Rising Venue",   tier: "bronze"   },
@@ -140,16 +152,13 @@ const HOTSPOT_BADGE_DEFS: HotspotBadge[] = [
   { id: "lb_10", name: "Top 10",      tier: "gold"     },
   { id: "lb_3",  name: "Podium",      tier: "platinum" },
   { id: "lb_1",  name: "City's Best", tier: "diamond"  },
-  // Special
-  { id: "event", name: "Event Venue", tier: "gold"   },
-  { id: "popup", name: "Pop-Up Spot", tier: "silver" },
 ];
 
-function computeHotspotBadges(d: {
+function computeBusinessBadges(d: {
   visits: number; posts: number; followers: number;
   rating: number; reviews: number;
-  isEvent: boolean; isPopup: boolean; rank: number;
-}): HotspotBadge[] {
+  rank: number;
+}): BusinessBadge[] {
   const ids: string[] = [];
   if (d.visits >= 5)   ids.push("ci_5");
   if (d.visits >= 10)  ids.push("ci_10");
@@ -177,17 +186,15 @@ function computeHotspotBadges(d: {
   if (d.rank > 0 && d.rank <= 10) ids.push("lb_10");
   if (d.rank > 0 && d.rank <= 3)  ids.push("lb_3");
   if (d.rank === 1)                ids.push("lb_1");
-  if (d.isEvent) ids.push("event");
-  if (d.isPopup) ids.push("popup");
-  return ids.map((id) => HOTSPOT_BADGE_DEFS.find((b) => b.id === id)!).filter(Boolean);
+  return ids.map((id) => BUSINESS_BADGE_DEFS.find((b) => b.id === id)!).filter(Boolean);
 }
 
-function getHotspotStatusTitle(badgeCount: number): string {
+function getBusinessStatusTitle(badgeCount: number): string {
   if (badgeCount === 0)  return "New to the Scene";
   if (badgeCount <= 2)   return "Gaining Traction";
   if (badgeCount <= 5)   return "Local Favorite";
   if (badgeCount <= 9)   return "Scene Staple";
-  if (badgeCount <= 14)  return "City Hotspot";
+  if (badgeCount <= 14)  return "City Business";
   if (badgeCount <= 20)  return "Legendary Spot";
   return "Icon Venue";
 }
@@ -251,8 +258,8 @@ function extractCity(address: string): string {
   return parts[0];
 }
 
-function getContributionScore(opts: { hotspots: number; posts: number; checkins: number; reviews: number }): number {
-  return opts.hotspots * 40 + opts.reviews * 15 + opts.posts * 10 + opts.checkins * 5;
+function getContributionScore(opts: { businesses: number; posts: number; checkins: number; reviews: number }): number {
+  return opts.businesses * 40 + opts.reviews * 15 + opts.posts * 10 + opts.checkins * 5;
 }
 function getContributionTier(score: number): { label: string; next: number } {
   if (score < 50)   return { label: "Just Arrived", next: 50 };
@@ -274,7 +281,7 @@ function getExperienceTitle(count: number): string {
   return "Plugged Icon";
 }
 
-function getHotspotTierColor(badgeCount: number): string {
+function getBusinessTierColor(badgeCount: number): string {
   if (badgeCount === 0)  return "#555555";
   if (badgeCount <= 2)   return "#A0A0A0";
   if (badgeCount <= 5)   return "#CD7F32";
@@ -342,12 +349,14 @@ function AchievementCrown({ tier, size = 32 }: { tier: string; size?: number }) 
 // ── Map pin ───────────────────────────────────────────────────────────────────
 
 function ProfileMapPin({ uri, name }: { uri?: string; name: string }) {
+  const C = useColors();
+  const pinSt = useThemedStyles(makePinSt);
   return (
     <View style={{ alignItems: "center" }}>
       <View style={pinSt.circle}>
         {uri
           ? <Image source={{ uri }} style={{ width: "100%", height: "100%", borderRadius: 999 }} resizeMode="cover" />
-          : <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 14 }}>{name[0]?.toUpperCase() ?? "?"}</Text>
+          : <Text style={{ color: C.txt, fontFamily: "Roobert-Bold", fontSize: 14 }}>{name[0]?.toUpperCase() ?? "?"}</Text>
         }
       </View>
       <View style={pinSt.triangle} />
@@ -355,29 +364,30 @@ function ProfileMapPin({ uri, name }: { uri?: string; name: string }) {
   );
 }
 
-const pinSt = StyleSheet.create({
+const makePinSt = (C: Palette) => StyleSheet.create({
   circle: {
     width: 42, height: 42, borderRadius: 21,
-    backgroundColor: "#1a1a1a", borderWidth: 2, borderColor: "#fff",
+    backgroundColor: C.card, borderWidth: 2, borderColor: C.accent,
     overflow: "hidden", alignItems: "center", justifyContent: "center",
   },
   triangle: {
     width: 0, height: 0,
     borderLeftWidth: 6, borderRightWidth: 6, borderTopWidth: 9,
     borderLeftColor: "transparent", borderRightColor: "transparent",
-    borderTopColor: "#fff", marginTop: -1,
+    borderTopColor: C.accent, marginTop: -1,
   },
 });
 
 // ── Star rating ───────────────────────────────────────────────────────────────
 
 function StarRow({ rating }: { rating: number }) {
+  const C = useColors();
   return (
     <View style={{ flexDirection: "row", gap: 3, alignItems: "center" }}>
       {Array.from({ length: Math.round(rating) }, (_, i) => (
         <Star key={i} size={13} color="#FFD700" fill="#FFD700" strokeWidth={1.5} />
       ))}
-      <Text style={{ color: "rgba(255,255,255,0.45)", fontFamily: "Roobert-Medium", fontSize: 12, marginLeft: 4 }}>
+      <Text style={{ color: C.txt3, fontFamily: "Roobert-Medium", fontSize: 12, marginLeft: 4 }}>
         {rating.toFixed(1)}
       </Text>
     </View>
@@ -387,11 +397,14 @@ function StarRow({ rating }: { rating: number }) {
 // ── Screen ────────────────────────────────────────────────────────────────────
 
 export default function ProfileViewScreen() {
+  const C = useColors();
+  const st = useThemedStyles(makeSt);
+  const pinSt = useThemedStyles(makePinSt);
   const insets = useSafeAreaInsets();
   const { type, id } = useLocalSearchParams<{ type: string; id: string }>();
   const numId    = id ? parseInt(id, 10) : 0;
   const isUser    = type === "user";
-  const isHotspot = type === "hotspot";
+  const isBusiness = type === "business";
 
   const { data: meData } = useQuery<{ me: { id: string } }>(ME_QUERY);
 
@@ -402,66 +415,60 @@ export default function ProfileViewScreen() {
       followersCount: number; followingCount: number; isFollowingUser: boolean;
       location?: { latitude?: number; longitude?: number; address?: string };
       reviews?: { id: string }[];
-      hotspots?: { id: string; name: string; avatar?: string; type?: any; visits?: number; location?: any; posts?: any[] }[];
+      checkins?: { id: string; createdAt?: string; business?: { id: string; name: string; avatar?: string; location?: { latitude?: number; longitude?: number; address?: string } } }[];
+      businesses?: { id: string; name: string; avatar?: string; type?: any; visits?: number; location?: any; posts?: any[] }[];
       posts?: { id: string; title?: string; media?: string; type?: string; createdAt?: string }[];
     };
   }>(USER_QUERY, { variables: { userId: numId }, skip: !isUser || !numId });
 
-  const { data: hotspotData, loading: hotspotLoading, refetch: hotspotRefetch } = useQuery<{
-    hotspot: {
+  const { data: businessData, loading: businessLoading, refetch: businessRefetch } = useQuery<{
+    business: {
       id: string; name: string; avatar?: string; description?: string; points?: number;
-      type?: string; isEvent?: boolean; isPopup?: boolean;
+      type?: string;
       author?: { id: string; name: string; pfp?: string; bio?: string; followersCount?: number; points?: number };
       location?: { latitude?: number; longitude?: number; address?: string };
-      ratings: number; visits: number; followersCount?: number; isFollowingHotspot?: boolean;
+      ratings: number; visits: number; followersCount?: number; isFollowingBusiness?: boolean;
       checkins?: { id: string; createdAt?: string; user?: { id: string; name: string; pfp?: string } }[];
       posts?: { id: string; title?: string; media?: string; type?: string; createdAt?: string; author?: { id: string; name: string; pfp?: string } }[];
       reviews?: { id: string; rating: number; comment?: string; createdAt: string; user: { id: string; name: string; pfp?: string } }[];
     };
-  }>(HOTSPOT_QUERY, { variables: { hotspotId: numId }, skip: !isHotspot || !numId });
-
-  // User-only queries
-  const { data: userCheckinsData } = useQuery<{
-    userCheckIns: { id: string; createdAt?: string; hotspot?: { id: string; name: string; avatar?: string; type?: string; isEvent?: boolean; location?: { latitude?: number; longitude?: number; address?: string } } }[]
-  }>(USER_CHECKINS, { variables: { userId: numId }, skip: !isUser || !numId });
+  }>(BUSINESS_QUERY, { variables: { businessId: numId }, skip: !isBusiness || !numId });
 
   const { data: userLbData } = useQuery<{
-    leaderboardUsersByPoints: { periodPoints: number; user: { id: string; points: number; visits?: number; followersCount?: number; hotspots?: { id: string }[]; reviews?: { id: string }[]; posts?: { id: string }[] } }[];
+    leaderboardUsersByPoints: { periodPoints: number; user: { id: string; points: number; visits?: number; followersCount?: number; businesses?: { id: string }[]; reviews?: { id: string }[]; posts?: { id: string }[] } }[];
   }>(LEADERBOARD_USERS_BY_POINTS, { variables: { period: "weekly", take: 500 }, skip: !isUser });
 
-  // Hotspot-only leaderboard
-  const { data: hotspotLbData } = useQuery<{
-    leaderboardHotspotsByPoints: { periodPoints: number; hotspot: { id: string } }[];
-  }>(LEADERBOARD_HOTSPOTS_BY_POINTS, { variables: { period: "weekly", take: 500 }, skip: !isHotspot });
+  // Business-only leaderboard
+  const { data: businessLbData } = useQuery<{
+    leaderboardBusinessesByPoints: { periodPoints: number; business: { id: string } }[];
+  }>(LEADERBOARD_BUSINESSES_BY_POINTS, { variables: { period: "weekly", take: 500 }, skip: !isBusiness });
 
   const [followUser]      = useMutation(FOLLOW_USER);
   const [unfollowUser]    = useMutation(UNFOLLOW_USER);
-  const [followHotspot]   = useMutation(FOLLOW_HOTSPOT);
-  const [unfollowHotspot] = useMutation(UNFOLLOW_HOTSPOT);
+  const [followBusiness]   = useMutation(FOLLOW_BUSINESS);
+  const [unfollowBusiness] = useMutation(UNFOLLOW_BUSINESS);
 
   const user    = userData?.user;
-  const hotspot = hotspotData?.hotspot;
-  const loading = userLoading || hotspotLoading;
+  const business = businessData?.business;
+  const loading = userLoading || businessLoading;
   const isOwnProfile = isUser && meData?.me?.id === id;
 
   // ── User medals + points ────────────────────────────────────────────────────
-  const userCheckins = userCheckinsData?.userCheckIns ?? [];
+  const userCheckins = user?.checkins ?? [];
 
   const earnedMedals = useMemo(() => {
     if (!isUser || !user) return [];
     const checkinDates   = userCheckins.map((c) => c.createdAt ?? "").filter(Boolean);
-    const uniqueVenues   = new Set(userCheckins.map((c) => c.hotspot?.id).filter(Boolean)).size;
-    const eventsAttended = userCheckins.filter((c) => c.hotspot?.isEvent).length;
+    const uniqueVenues   = new Set(userCheckins.map((c) => c.business?.id).filter(Boolean)).size;
     const earned = computeEarnedMedals({
       totalCheckins:   user.visits ?? 0,
       longestStreak:   computeStreak(checkinDates),
-      hotspotsCreated: (user.hotspots ?? []).length,
+      businessesCreated: (user.businesses ?? []).length,
       uniqueVenues,
       followers:       user.followersCount ?? 0,
       reviewsWritten:  (user.reviews ?? []).length,
       postsCreated:    (user.posts ?? []).length,
       totalPoints:     user.points ?? 0,
-      eventsAttended,
     });
     return MEDALS.filter((m) => earned.has(m.id));
   }, [isUser, user, userCheckins]);
@@ -483,40 +490,38 @@ export default function ProfileViewScreen() {
     if (!userCheckins.length) return null;
     return [...userCheckins].sort((a, b) => ((b.createdAt ?? "") > (a.createdAt ?? "") ? 1 : -1))[0];
   }, [userCheckins]);
-  const lcLat = latestCheckin?.hotspot?.location?.latitude;
-  const lcLng = latestCheckin?.hotspot?.location?.longitude;
+  const lcLat = latestCheckin?.business?.location?.latitude;
+  const lcLng = latestCheckin?.business?.location?.longitude;
   const hasCheckinCoords = !!(lcLat && lcLng && !(lcLat === 0 && lcLng === 0));
 
-  // ── Hotspot badges + rank ───────────────────────────────────────────────────
-  const hotspotLbRank = useMemo(() => {
-    if (!hotspotLbData?.leaderboardHotspotsByPoints?.length) return 0;
-    const idx = hotspotLbData.leaderboardHotspotsByPoints.findIndex(
-      (e) => String(e.hotspot.id) === String(numId)
+  // ── Business badges + rank ───────────────────────────────────────────────────
+  const businessLbRank = useMemo(() => {
+    if (!businessLbData?.leaderboardBusinessesByPoints?.length) return 0;
+    const idx = businessLbData.leaderboardBusinessesByPoints.findIndex(
+      (e) => String(e.business.id) === String(numId)
     );
     return idx >= 0 ? idx + 1 : 0;
-  }, [hotspotLbData, numId]);
+  }, [businessLbData, numId]);
 
-  const hotspotBadges = useMemo(() => {
-    if (!isHotspot || !hotspot) return [];
-    return computeHotspotBadges({
-      visits:    hotspot.visits ?? 0,
-      posts:     (hotspot.posts ?? []).length,
-      followers: hotspot.followersCount ?? 0,
-      rating:    hotspot.ratings ?? 0,
-      reviews:   (hotspot.reviews ?? []).length,
-      isEvent:   hotspot.isEvent ?? false,
-      isPopup:   hotspot.isPopup ?? false,
-      rank:      hotspotLbRank,
+  const businessBadges = useMemo(() => {
+    if (!isBusiness || !business) return [];
+    return computeBusinessBadges({
+      visits:    business.visits ?? 0,
+      posts:     (business.posts ?? []).length,
+      followers: business.followersCount ?? 0,
+      rating:    business.ratings ?? 0,
+      reviews:   (business.reviews ?? []).length,
+      rank:      businessLbRank,
     });
-  }, [isHotspot, hotspot, hotspotLbRank]);
+  }, [isBusiness, business, businessLbRank]);
 
-  // ── Recent check-in visitors (hotspot) ─────────────────────────────────────
+  // ── Recent check-in visitors (business) ─────────────────────────────────────
   const recentVisitors = useMemo(() => {
-    if (!hotspot?.checkins) return [];
+    if (!business?.checkins) return [];
     const cutoff = Date.now() - TWENTY_FOUR_H;
     const seen = new Set<string>();
     const result: { id: string; name: string; pfp?: string; createdAt?: string }[] = [];
-    for (const c of [...(hotspot.checkins)].sort((a, b) => ((b.createdAt ?? "") > (a.createdAt ?? "") ? 1 : -1))) {
+    for (const c of [...(business.checkins)].sort((a, b) => ((b.createdAt ?? "") > (a.createdAt ?? "") ? 1 : -1))) {
       if (!c.user) continue;
       if (seen.has(c.user.id)) continue;
       seen.add(c.user.id);
@@ -524,7 +529,7 @@ export default function ProfileViewScreen() {
       if (result.length >= 8) break;
     }
     return result;
-  }, [hotspot]);
+  }, [business]);
 
   const handleFollowToggle = async () => {
     Haptics.selectionAsync();
@@ -534,20 +539,20 @@ export default function ProfileViewScreen() {
           ? await unfollowUser({ variables: { userId: numId } })
           : await followUser({ variables: { userId: numId } });
         userRefetch();
-      } else if (isHotspot && hotspot) {
-        hotspot.isFollowingHotspot
-          ? await unfollowHotspot({ variables: { hotspotId: numId } })
-          : await followHotspot({ variables: { hotspotId: numId } });
-        hotspotRefetch();
+      } else if (isBusiness && business) {
+        business.isFollowingBusiness
+          ? await unfollowBusiness({ variables: { businessId: numId } })
+          : await followBusiness({ variables: { businessId: numId } });
+        businessRefetch();
       }
     } catch {}
   };
 
-  const name      = isUser ? (user?.name ?? "—") : (hotspot?.name ?? "—");
-  const avatarUri = isUser ? user?.pfp : hotspot?.avatar;
+  const name      = isUser ? (user?.name ?? "—") : (business?.name ?? "—");
+  const avatarUri = isUser ? user?.pfp : business?.avatar;
   const initial   = name[0]?.toUpperCase() ?? "?";
 
-  const location  = isUser ? user?.location : hotspot?.location;
+  const location  = isUser ? user?.location : business?.location;
   const cityLabel = location?.address ? extractCity(location.address) : null;
   const rawLat    = location?.latitude;
   const rawLng    = location?.longitude;
@@ -569,29 +574,29 @@ export default function ProfileViewScreen() {
   const lat = hasRawLoc ? rawLat : (geocodedCoords?.lat ?? cityFallback?.lat ?? null);
   const lng = hasRawLoc ? rawLng : (geocodedCoords?.lng ?? cityFallback?.lng ?? null);
   const hasLoc = !!(lat && lng);
-  const isFollowing = isUser ? user?.isFollowingUser : hotspot?.isFollowingHotspot;
+  const isFollowing = isUser ? user?.isFollowingUser : business?.isFollowingBusiness;
 
-  const posts = useMemo(() => isUser ? (user?.posts ?? []) : (hotspot?.posts ?? []), [isUser, user, hotspot]);
+  const posts = useMemo(() => isUser ? (user?.posts ?? []) : (business?.posts ?? []), [isUser, user, business]);
 
   // User contribution values
-  const hotspots   = user?.hotspots ?? [];
+  const businesses   = user?.businesses ?? [];
   const userPosts  = user?.posts ?? [];
   const userVisits = user?.visits ?? 0;
   const userPoints = (user?.points ?? 0) + medalPoints;
   const followers  = user?.followersCount ?? 0;
 
   const contributionScore = isUser ? getContributionScore({
-    hotspots: hotspots.length, posts: userPosts.length,
+    businesses: businesses.length, posts: userPosts.length,
     checkins: userVisits, reviews: (user?.reviews ?? []).length,
   }) : 0;
   const { label: contribTier, next: contribNext } = getContributionTier(contributionScore);
   const contribProgress = contribNext > contributionScore ? Math.min(contributionScore / contribNext, 1) : 1;
 
-  // Hotspot avg rating
-  const hsReviews  = hotspot?.reviews ?? [];
+  // Business avg rating
+  const hsReviews  = business?.reviews ?? [];
   const avgRating  = hsReviews.length
     ? hsReviews.reduce((s, r) => s + r.rating, 0) / hsReviews.length
-    : (hotspot?.ratings ?? 0);
+    : (business?.ratings ?? 0);
 
   return (
     <View style={{ flex: 1, justifyContent: "flex-end" }}>
@@ -605,7 +610,7 @@ export default function ProfileViewScreen() {
       {/* Sheet */}
       <View style={st.sheet}>
 
-        {loading && !(isUser ? user : hotspot) ? (
+        {loading && !(isUser ? user : business) ? (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
             <ActivityIndicator color={BLUE} />
           </View>
@@ -617,9 +622,9 @@ export default function ProfileViewScreen() {
               <View style={{ height: MAP_H, overflow: "hidden" }}>
                 {hasLoc ? (
                   <MapView
-                    style={StyleSheet.absoluteFillObject}
+                    style={StyleSheet.absoluteFill}
                     provider={PROVIDER_GOOGLE}
-                    customMapStyle={DARK_MAP_STYLE}
+                    customMapStyle={C.dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
                     initialRegion={{ latitude: lat!, longitude: lng!, latitudeDelta: hasRawLoc ? 0.018 : 0.08, longitudeDelta: hasRawLoc ? 0.018 : 0.08 }}
                     showsUserLocation={false} showsMyLocationButton={false}
                     showsCompass={false} showsScale={false} showsBuildings={false}
@@ -635,9 +640,9 @@ export default function ProfileViewScreen() {
                   </MapView>
                 ) : (
                   <LinearGradient
-                    colors={["rgba(24,119,242,0.35)", "rgba(0,0,0,0.9)", "#000"]}
+                    colors={[C.txt4, C.bg]}
                     start={{ x: 0.4, y: 0 }} end={{ x: 0.6, y: 1 }}
-                    style={StyleSheet.absoluteFillObject}
+                    style={StyleSheet.absoluteFill}
                   />
                 )}
               </View>
@@ -646,29 +651,29 @@ export default function ProfileViewScreen() {
               <View style={st.mapPtsPill}>
                 <Zap size={11} color="#FFD700" strokeWidth={2.5} fill="#FFD700" />
                 <Text style={st.mapPtsText}>
-                  {isUser ? userPoints.toLocaleString() : (hotspot?.points ?? 0).toLocaleString()} pts
+                  {isUser ? userPoints.toLocaleString() : (business?.points ?? 0).toLocaleString()} pts
                 </Text>
               </View>
 
-              {/* Author pill — top-right (hotspot only) */}
-              {isHotspot && hotspot?.author && (
+              {/* Author pill — top-right (business only) */}
+              {isBusiness && business?.author && (
                 <TouchableOpacity
-                  onPress={() => { Haptics.selectionAsync(); router.replace(`/profile-view?type=user&id=${hotspot!.author!.id}` as any); }}
+                  onPress={() => { Haptics.selectionAsync(); router.replace(`/profile-view?type=user&id=${business!.author!.id}` as any); }}
                   activeOpacity={0.82}
                   style={st.mapAuthorPill}
                 >
-                  <View style={st.mapAuthorAvatar}>
-                    {hotspot.author.pfp
-                      ? <Image source={{ uri: hotspot.author.pfp }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
-                      : <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 7 }}>{hotspot.author.name[0]?.toUpperCase()}</Text>
+                  <View style={[st.mapAuthorAvatar, !business.author.pfp && { backgroundColor: getAvatarColor(business.author.name) }]}>
+                    {business.author.pfp
+                      ? <Image source={{ uri: business.author.pfp }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+                      : <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 7 }}>{business.author.name[0]?.toUpperCase()}</Text>
                     }
                   </View>
                   <BadgeCheck
                     size={12}
-                    color={getExperienceTierColorFromPoints(hotspot.author.points ?? 0)}
+                    color={getExperienceTierColorFromPoints(business.author.points ?? 0)}
                     strokeWidth={2.5}
                   />
-                  <Text style={st.mapAuthorText}>{hotspot.author.name}</Text>
+                  <Text style={st.mapAuthorText}>{business.author.name}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -676,10 +681,10 @@ export default function ProfileViewScreen() {
             {/* ── Profile panel ────────────────────────────────────────────── */}
             <View style={{ position: "relative" }}>
               <View style={st.avatarFloater}>
-                <View style={[st.avatar, { backgroundColor: "#000" }]}>
+                <View style={[st.avatar, { backgroundColor: avatarUri ? C.card : getAvatarColor(name) }]}>
                   {avatarUri
-                    ? <Image source={{ uri: avatarUri }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-                    : <Text style={st.avatarInitial}>{initial}</Text>
+                    ? <Image source={{ uri: avatarUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    : <Text style={[st.avatarInitial, { color: "#000000" }]}>{initial}</Text>
                   }
                 </View>
               </View>
@@ -691,8 +696,8 @@ export default function ProfileViewScreen() {
                 </View>
 
                 {/* Bio / description */}
-                {(isUser ? user?.bio : hotspot?.description) ? (
-                  <Text style={st.bio}>{isUser ? user?.bio : hotspot?.description}</Text>
+                {(isUser ? user?.bio : business?.description) ? (
+                  <Text style={st.bio}>{isUser ? user?.bio : business?.description}</Text>
                 ) : null}
 
                 {/* Experience / type pill */}
@@ -702,15 +707,15 @@ export default function ProfileViewScreen() {
                     <Text style={st.expTitle}>{getExperienceTitle(earnedMedals.length)}</Text>
                   </View>
                 )}
-                {isHotspot && (
+                {isBusiness && (
                   <View style={st.expTitlePill}>
-                    <BadgeCheck size={13} color={getHotspotTierColor(hotspotBadges.length)} strokeWidth={2.5} />
-                    <Text style={st.expTitle}>{getHotspotStatusTitle(hotspotBadges.length)}</Text>
+                    <BadgeCheck size={13} color={getBusinessTierColor(businessBadges.length)} strokeWidth={2.5} />
+                    <Text style={st.expTitle}>{getBusinessStatusTitle(businessBadges.length)}</Text>
                   </View>
                 )}
       
 
-                {isHotspot && avgRating > 0 && (
+                {isBusiness && avgRating > 0 && (
                   <View style={{ alignSelf: "center", marginTop: 6 }}>
                     <StarRow rating={avgRating} />
                   </View>
@@ -742,17 +747,17 @@ export default function ProfileViewScreen() {
                       <View style={st.statDivider} />
                       <View style={st.statItem}><Text style={st.statNum}>{fmtNum(followers)}</Text><Text style={st.statLabel}>Followers</Text></View>
                       <View style={st.statDivider} />
-                      <View style={st.statItem}><Text style={st.statNum}>{String(hotspots.length)}</Text><Text style={st.statLabel}>Hotspots</Text></View>
+                      <View style={st.statItem}><Text style={st.statNum}>{String(businesses.length)}</Text><Text style={st.statLabel}>Businesses</Text></View>
                     </>
-                  ) : hotspot ? (
+                  ) : business ? (
                     <>
-                      <View style={st.statItem}><Text style={st.statNum}>{fmtNum(hotspot.visits)}</Text><Text style={st.statLabel}>Check ins</Text></View>
+                      <View style={st.statItem}><Text style={st.statNum}>{fmtNum(business.visits)}</Text><Text style={st.statLabel}>Check ins</Text></View>
                       <View style={st.statDivider} />
                       <View style={st.statItem}><Text style={st.statNum}>{avgRating > 0 ? avgRating.toFixed(1) : "—"}</Text><Text style={st.statLabel}>Rating</Text></View>
                       <View style={st.statDivider} />
-                      <View style={st.statItem}><Text style={st.statNum}>{fmtNum(hotspot.followersCount ?? 0)}</Text><Text style={st.statLabel}>Followers</Text></View>
+                      <View style={st.statItem}><Text style={st.statNum}>{fmtNum(business.followersCount ?? 0)}</Text><Text style={st.statLabel}>Followers</Text></View>
                       <View style={st.statDivider} />
-                      <View style={st.statItem}><Text style={st.statNum}>{fmtNum((hotspot.posts ?? []).length)}</Text><Text style={st.statLabel}>Posts</Text></View>
+                      <View style={st.statItem}><Text style={st.statNum}>{fmtNum((business.posts ?? []).length)}</Text><Text style={st.statLabel}>Posts</Text></View>
                     </>
                   ) : null}
                 </View>
@@ -797,18 +802,18 @@ export default function ProfileViewScreen() {
                       )}
                     </View>
 
-                    {/* ── Hotspots list ─────────────────────────────────────── */}
-                    {hotspots.length > 0 && (
+                    {/* ── Businesses list ─────────────────────────────────────── */}
+                    {businesses.length > 0 && (
                       <View style={st.section}>
                         <View style={st.sectionHeader}>
                           <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
                             <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: BLUE }} />
-                            <Text style={st.sectionTitle}>Hotspots</Text>
+                            <Text style={st.sectionTitle}>Businesses</Text>
                           </View>
                         </View>
                         <View>
                           {(() => {
-                            const sorted = [...hotspots].sort((a, b) => {
+                            const sorted = [...businesses].sort((a, b) => {
                               const aL = (a.posts ?? []).reduce<string | undefined>((acc, p) => p.createdAt && (!acc || p.createdAt > acc) ? p.createdAt : acc, undefined);
                               const bL = (b.posts ?? []).reduce<string | undefined>((acc, p) => p.createdAt && (!acc || p.createdAt > acc) ? p.createdAt : acc, undefined);
                               if (aL && bL) return bL.localeCompare(aL);
@@ -821,9 +826,9 @@ export default function ProfileViewScreen() {
                                 (acc, p: any) => p.createdAt && (!acc || p.createdAt > acc) ? p.createdAt : acc, undefined
                               );
                               return (
-                                <HotspotRow
+                                <BusinessRow
                                   key={h.id}
-                                  hotspot={{ id: h.id, name: h.name, avatar: h.avatar, type: h.type, location: h.location, posts: (h.posts ?? []).map((p: any) => ({ id: p.id, media: p.media })), checkinCount: h.visits, lastPostAt }}
+                                  business={{ id: h.id, name: h.name, avatar: h.avatar, type: h.type, location: h.location, posts: (h.posts ?? []).map((p: any) => ({ id: p.id, media: p.media })), checkinCount: h.visits, lastPostAt }}
                                   isLast={i === Math.min(sorted.length, 5) - 1}
                                 />
                               );
@@ -843,16 +848,16 @@ export default function ProfileViewScreen() {
                           </View>
                         </View>
                         <View style={st.rankCard}>
-                          <Text style={[st.rankNum, { color: userLeaderboardRank === 1 ? BLUE : "rgba(255,255,255,0.35)" }]}>
+                          <Text style={[st.rankNum, { color: userLeaderboardRank === 1 ? BLUE : C.txt3 }]}>
                             {userLeaderboardRank > 0 ? `#${userLeaderboardRank}` : "—"}
                           </Text>
                           <PulseDot color={BLUE} size={5} />
                           <View style={{ flex: 1 }}><Text style={st.rankName} numberOfLines={1}>{name}</Text></View>
                           <Text style={st.rankPts}>{userPoints.toLocaleString()} pts</Text>
-                          <View style={st.rankAvatar}>
+                          <View style={[st.rankAvatar, !avatarUri && { backgroundColor: getAvatarColor(name) }]}>
                             {avatarUri
-                              ? <Image source={{ uri: avatarUri }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-                              : <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 10 }}>{initial}</Text>
+                              ? <Image source={{ uri: avatarUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                              : <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 10 }}>{initial}</Text>
                             }
                           </View>
                         </View>
@@ -880,7 +885,7 @@ export default function ProfileViewScreen() {
                             <Text style={st.contribNextHint}>{(contribNext - contributionScore).toLocaleString()} pts to next tier</Text>
                           )}
                           <View style={st.contribGrid}>
-                            <View style={st.contribStat}><Text style={st.contribStatNum}>{hotspots.length}</Text><Text style={st.contribStatLabel}>HOTSPOTS</Text></View>
+                            <View style={st.contribStat}><Text style={st.contribStatNum}>{businesses.length}</Text><Text style={st.contribStatLabel}>BUSINESSES</Text></View>
                             <View style={[st.contribStat, st.contribStatBorder]}><Text style={st.contribStatNum}>{userPosts.length}</Text><Text style={st.contribStatLabel}>POSTS</Text></View>
                             <View style={[st.contribStat, st.contribStatBorder]}><Text style={st.contribStatNum}>{userVisits}</Text><Text style={st.contribStatLabel}>CHECK-INS</Text></View>
                             <View style={[st.contribStat, st.contribStatBorder]}><Text style={st.contribStatNum}>{(user.reviews ?? []).length}</Text><Text style={st.contribStatLabel}>REVIEWS</Text></View>
@@ -916,7 +921,7 @@ export default function ProfileViewScreen() {
                                 >
                                   <View style={st.postScrollCell}>
                                     <View style={st.postScrollRing}><View style={st.postScrollGap}><View style={st.postScrollInner}>
-                                      {isVid ? <Video source={{ uri: p.media! }} style={st.postGridImg} resizeMode={ResizeMode.COVER} shouldPlay={false} isMuted isLooping={false} /> : <Image source={{ uri: p.media! }} style={st.postGridImg} resizeMode="cover" />}
+                                      {isVid ? <VideoPlayer source={{ uri: p.media! }} style={st.postGridImg} contentFit="cover" shouldPlay={false} isMuted isLooping={false} /> : <Image source={{ uri: p.media! }} style={st.postGridImg} resizeMode="cover" />}
                                       {isVid && <View style={st.postScrollPlayOverlay}><Play size={14} color="#fff" fill="#fff" strokeWidth={0} /></View>}
                                     </View></View></View>
                                     <Text style={st.postScrollLabel} numberOfLines={1}>{p.title ?? (isVid ? "Video" : "Photo")}</Text>
@@ -942,8 +947,8 @@ export default function ProfileViewScreen() {
                         <View style={st.checkinMapCard}>
                           {latestCheckin && hasCheckinCoords ? (
                             <MapView
-                              style={StyleSheet.absoluteFillObject} provider={PROVIDER_GOOGLE}
-                              customMapStyle={DARK_MAP_STYLE}
+                              style={StyleSheet.absoluteFill} provider={PROVIDER_GOOGLE}
+                              customMapStyle={C.dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
                               initialRegion={{ latitude: lcLat!, longitude: lcLng!, latitudeDelta: 0.008, longitudeDelta: 0.008 }}
                               scrollEnabled={false} zoomEnabled={false} rotateEnabled={false} pitchEnabled={false}
                               showsUserLocation={false} showsMyLocationButton={false} showsCompass={false} showsBuildings={false} showsTraffic={false} moveOnMarkerPress={false}
@@ -951,7 +956,7 @@ export default function ProfileViewScreen() {
                               <Marker coordinate={{ latitude: lcLat!, longitude: lcLng! }} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false}>
                                 <View style={{ alignItems: "center" }}>
                                   <View style={pinSt.circle}>
-                                    {latestCheckin.hotspot?.avatar ? <Image source={{ uri: latestCheckin.hotspot.avatar }} style={{ width: "100%", height: "100%", borderRadius: 999 }} resizeMode="cover" /> : <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 14 }}>{latestCheckin.hotspot?.name?.[0]?.toUpperCase() ?? "?"}</Text>}
+                                    {latestCheckin.business?.avatar ? <Image source={{ uri: latestCheckin.business.avatar }} style={{ width: "100%", height: "100%", borderRadius: 999 }} resizeMode="cover" /> : <Text style={{ color: C.txt, fontFamily: "Roobert-Bold", fontSize: 14 }}>{latestCheckin.business?.name?.[0]?.toUpperCase() ?? "?"}</Text>}
                                   </View>
                                   <View style={pinSt.triangle} />
                                 </View>
@@ -959,8 +964,8 @@ export default function ProfileViewScreen() {
                             </MapView>
                           ) : hasLoc ? (
                             <MapView
-                              style={StyleSheet.absoluteFillObject} provider={PROVIDER_GOOGLE}
-                              customMapStyle={DARK_MAP_STYLE}
+                              style={StyleSheet.absoluteFill} provider={PROVIDER_GOOGLE}
+                              customMapStyle={C.dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
                               initialRegion={{ latitude: lat!, longitude: lng!, latitudeDelta: 0.06, longitudeDelta: 0.06 }}
                               scrollEnabled={false} zoomEnabled={false} rotateEnabled={false} pitchEnabled={false}
                               showsUserLocation={false} showsMyLocationButton={false} showsCompass={false} showsBuildings={false} showsTraffic={false} moveOnMarkerPress={false}
@@ -970,11 +975,11 @@ export default function ProfileViewScreen() {
                               </Marker>
                             </MapView>
                           ) : (
-                            <LinearGradient colors={["rgba(24,119,242,0.12)", "#000"]} style={StyleSheet.absoluteFillObject} />
+                            <LinearGradient colors={[C.txt4, C.bg]} style={StyleSheet.absoluteFill} />
                           )}
                           <View style={st.checkinMapOverlay}>
-                            <Text style={st.checkinMapName} numberOfLines={1}>{latestCheckin?.hotspot?.name ?? cityLabel ?? "Somewhere in the city"}</Text>
-                            {latestCheckin?.hotspot?.location?.address && <Text style={st.checkinMapAddr} numberOfLines={1}>{latestCheckin.hotspot.location.address}</Text>}
+                            <Text style={st.checkinMapName} numberOfLines={1}>{latestCheckin?.business?.name ?? cityLabel ?? "Somewhere in the city"}</Text>
+                            {latestCheckin?.business?.location?.address && <Text style={st.checkinMapAddr} numberOfLines={1}>{latestCheckin.business.location.address}</Text>}
                             {!latestCheckin && <Text style={st.checkinMapAddr}>No check-ins yet</Text>}
                           </View>
                         </View>
@@ -984,25 +989,25 @@ export default function ProfileViewScreen() {
                 )}
 
                 {/* ═══════════════════════════════════════════════════════════
-                    HOTSPOT SECTIONS
+                    BUSINESS SECTIONS
                 ═══════════════════════════════════════════════════════════ */}
-                {isHotspot && hotspot && (
+                {isBusiness && business && (
                   <>
                     {/* ── Badges ───────────────────────────────────────────── */}
                     <View style={st.achieveSection}>
                       <View style={st.achieveHeader}>
                         <View>
-                          <Text style={st.achieveEyebrow}>HOTSPOT BADGES</Text>
+                          <Text style={st.achieveEyebrow}>BUSINESS BADGES</Text>
                           <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
                             <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: BLUE }} />
-                            <Text style={st.achieveTitle}>{getHotspotStatusTitle(hotspotBadges.length)}</Text>
+                            <Text style={st.achieveTitle}>{getBusinessStatusTitle(businessBadges.length)}</Text>
                           </View>
                         </View>
-                        <Text style={st.achieveCount}>{hotspotBadges.length}</Text>
+                        <Text style={st.achieveCount}>{businessBadges.length}</Text>
                       </View>
-                      {hotspotBadges.length > 0 ? (
+                      {businessBadges.length > 0 ? (
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingVertical: 4 }}>
-                          {hotspotBadges.map((b) => (
+                          {businessBadges.map((b) => (
                             <View key={b.id} style={st.storyItem}>
                               <LinearGradient colors={[BLUE, BLUE]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={st.storyRing}>
                                 <View style={st.storyGap}>
@@ -1038,9 +1043,9 @@ export default function ProfileViewScreen() {
                             const storyPosts = JSON.stringify(filtered.map((p) => ({
                               id: p.id, media: p.media, type: p.type, title: (p as any).title, content: (p as any).title,
                               createdAt: p.createdAt,
-                              authorId: (p as any).author?.id ?? hotspot?.author?.id ?? "",
-                              authorName: (p as any).author?.name ?? hotspot?.author?.name ?? hotspot?.name ?? "",
-                              authorPfp: (p as any).author?.pfp ?? hotspot?.author?.pfp,
+                              authorId: (p as any).author?.id ?? business?.author?.id ?? "",
+                              authorName: (p as any).author?.name ?? business?.author?.name ?? business?.name ?? "",
+                              authorPfp: (p as any).author?.pfp ?? business?.author?.pfp,
                             })));
                             return filtered.map((p, idx) => {
                               const isVid = p.type === "video" || /\.(mp4|mov|webm)$/i.test(p.media ?? "");
@@ -1052,7 +1057,7 @@ export default function ProfileViewScreen() {
                                 >
                                   <View style={st.postScrollCell}>
                                     <View style={st.postScrollRing}><View style={st.postScrollGap}><View style={st.postScrollInner}>
-                                      {isVid ? <Video source={{ uri: p.media! }} style={st.postGridImg} resizeMode={ResizeMode.COVER} shouldPlay={false} isMuted isLooping={false} /> : <Image source={{ uri: p.media! }} style={st.postGridImg} resizeMode="cover" />}
+                                      {isVid ? <VideoPlayer source={{ uri: p.media! }} style={st.postGridImg} contentFit="cover" shouldPlay={false} isMuted isLooping={false} /> : <Image source={{ uri: p.media! }} style={st.postGridImg} resizeMode="cover" />}
                                       {isVid && <View style={st.postScrollPlayOverlay}><Play size={14} color="#fff" fill="#fff" strokeWidth={0} /></View>}
                                     </View></View></View>
                                     <Text style={st.postScrollLabel} numberOfLines={1}>{(p as any).title ?? (p.createdAt ? timeAgo(p.createdAt) : "Post")}</Text>
@@ -1065,14 +1070,14 @@ export default function ProfileViewScreen() {
                       </View>
                     )}
 
-                    {/* ── Recent Visitors (≈ hotspot list for users) ────────── */}
+                    {/* ── Recent Visitors (≈ business list for users) ────────── */}
                     <View style={st.section}>
                       <View style={st.sectionHeader}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
                           <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: BLUE }} />
                           <Text style={st.sectionTitle}>Recent Visitors</Text>
                         </View>
-                        {hotspot.visits > 0 && <Text style={st.seeAll}>{fmtNum(hotspot.visits)} total</Text>}
+                        {business.visits > 0 && <Text style={st.seeAll}>{fmtNum(business.visits)} total</Text>}
                       </View>
                       {recentVisitors.length > 0 ? (
                         <View>
@@ -1083,10 +1088,10 @@ export default function ProfileViewScreen() {
                               activeOpacity={0.82}
                               style={[st.visitorRow, i < recentVisitors.length - 1 && st.visitorRowBorder]}
                             >
-                              <View style={st.visitorAvatar}>
+                              <View style={[st.visitorAvatar, !v.pfp && { backgroundColor: getAvatarColor(v.name) }]}>
                                 {v.pfp
                                   ? <Image source={{ uri: v.pfp }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
-                                  : <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 14 }}>{v.name[0]?.toUpperCase()}</Text>
+                                  : <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 14 }}>{v.name[0]?.toUpperCase()}</Text>
                                 }
                               </View>
                               <Text style={st.visitorName} numberOfLines={1}>{v.name}</Text>
@@ -1108,16 +1113,16 @@ export default function ProfileViewScreen() {
                         </View>
                       </View>
                       <View style={st.rankCard}>
-                        <Text style={[st.rankNum, { color: hotspotLbRank === 1 ? BLUE : "rgba(255,255,255,0.35)" }]}>
-                          {hotspotLbRank > 0 ? `#${hotspotLbRank}` : "—"}
+                        <Text style={[st.rankNum, { color: businessLbRank === 1 ? BLUE : C.txt3 }]}>
+                          {businessLbRank > 0 ? `#${businessLbRank}` : "—"}
                         </Text>
                         <PulseDot color={BLUE} size={5} />
                         <View style={{ flex: 1 }}><Text style={st.rankName} numberOfLines={1}>{name}</Text></View>
-                        <Text style={st.rankPts}>{(hotspot.points ?? 0).toLocaleString()} pts</Text>
-                        <View style={st.rankAvatar}>
+                        <Text style={st.rankPts}>{(business.points ?? 0).toLocaleString()} pts</Text>
+                        <View style={[st.rankAvatar, !avatarUri && { backgroundColor: getAvatarColor(name) }]}>
                           {avatarUri
-                            ? <Image source={{ uri: avatarUri }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-                            : <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 10 }}>{initial}</Text>
+                            ? <Image source={{ uri: avatarUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                            : <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 10 }}>{initial}</Text>
                           }
                         </View>
                       </View>
@@ -1133,19 +1138,19 @@ export default function ProfileViewScreen() {
                       </View>
                       <View style={st.contribCard}>
                         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-                          <Text style={st.contribTierLabel}>{getHotspotStatusTitle(hotspotBadges.length)}</Text>
-                          <Text style={st.contribScore}>{hotspotBadges.length} badges</Text>
+                          <Text style={st.contribTierLabel}>{getBusinessStatusTitle(businessBadges.length)}</Text>
+                          <Text style={st.contribScore}>{businessBadges.length} badges</Text>
                         </View>
                         <View style={st.contribBarTrack}>
-                          <View style={[st.contribBarFill, { width: `${Math.min((hotspot.visits / 100) * 100, 100)}%` as any }]} />
+                          <View style={[st.contribBarFill, { width: `${Math.min((business.visits / 100) * 100, 100)}%` as any }]} />
                         </View>
                         <Text style={st.contribNextHint}>
-                          {hotspot.visits < 100 ? `${100 - hotspot.visits} more check-ins to Scene Staple` : "Scene Staple achieved"}
+                          {business.visits < 100 ? `${100 - business.visits} more check-ins to Scene Staple` : "Scene Staple achieved"}
                         </Text>
                         <View style={st.contribGrid}>
-                          <View style={st.contribStat}><Text style={st.contribStatNum}>{fmtNum(hotspot.visits)}</Text><Text style={st.contribStatLabel}>CHECK-INS</Text></View>
-                          <View style={[st.contribStat, st.contribStatBorder]}><Text style={st.contribStatNum}>{(hotspot.posts ?? []).length}</Text><Text style={st.contribStatLabel}>POSTS</Text></View>
-                          <View style={[st.contribStat, st.contribStatBorder]}><Text style={st.contribStatNum}>{fmtNum(hotspot.followersCount ?? 0)}</Text><Text style={st.contribStatLabel}>FOLLOWERS</Text></View>
+                          <View style={st.contribStat}><Text style={st.contribStatNum}>{fmtNum(business.visits)}</Text><Text style={st.contribStatLabel}>CHECK-INS</Text></View>
+                          <View style={[st.contribStat, st.contribStatBorder]}><Text style={st.contribStatNum}>{(business.posts ?? []).length}</Text><Text style={st.contribStatLabel}>POSTS</Text></View>
+                          <View style={[st.contribStat, st.contribStatBorder]}><Text style={st.contribStatNum}>{fmtNum(business.followersCount ?? 0)}</Text><Text style={st.contribStatLabel}>FOLLOWERS</Text></View>
                           <View style={[st.contribStat, st.contribStatBorder]}><Text style={st.contribStatNum}>{hsReviews.length}</Text><Text style={st.contribStatLabel}>REVIEWS</Text></View>
                         </View>
                       </View>
@@ -1167,10 +1172,10 @@ export default function ProfileViewScreen() {
                           {hsReviews.slice(0, 6).map((r) => (
                             <View key={r.id} style={st.reviewCard}>
                               <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                                <View style={st.reviewAvatar}>
+                                <View style={[st.reviewAvatar, !r.user.pfp && { backgroundColor: getAvatarColor(r.user.name) }]}>
                                   {r.user.pfp
                                     ? <Image source={{ uri: r.user.pfp }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
-                                    : <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 10 }}>{r.user.name[0]?.toUpperCase()}</Text>
+                                    : <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 10 }}>{r.user.name[0]?.toUpperCase()}</Text>
                                   }
                                 </View>
                                 <View style={{ flex: 1 }}>
@@ -1201,130 +1206,130 @@ export default function ProfileViewScreen() {
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
-const st = StyleSheet.create({
+const makeSt = (C: Palette) => StyleSheet.create({
   sheet: {
-    height: SHEET_H, backgroundColor: "#000",
+    height: SHEET_H, backgroundColor: C.bg,
     borderTopLeftRadius: 50, borderTopRightRadius: 50, overflow: "hidden",
   },
   handle: {
     width: 36, height: 4, borderRadius: 2,
-    backgroundColor: "rgba(255,255,255,0.2)", alignSelf: "center", marginTop: 10,
+    backgroundColor: C.txt4, alignSelf: "center", marginTop: 10,
   },
   mapPtsPill: {
     position: "absolute", top: 16, left: 16,
     flexDirection: "row", alignItems: "center", gap: 4,
-    backgroundColor: "#000", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6,
+    backgroundColor: C.bg, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6,
   },
-  mapPtsText: { color: "#fff", fontFamily: "Roobert-SemiBold", fontSize: 11, letterSpacing: -0.2 },
+  mapPtsText: { color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 11, letterSpacing: -0.2 },
   mapAuthorPill: {
     position: "absolute", top: 16, right: 16,
     flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: "#000", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6,
+    backgroundColor: C.bg, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6,
   },
   mapAuthorAvatar: {
-    width: 18, height: 18, borderRadius: 9, backgroundColor: "#222",
+    width: 18, height: 18, borderRadius: 9, backgroundColor: C.card2,
     overflow: "hidden", alignItems: "center", justifyContent: "center",
   },
-  mapAuthorText: { color: "#fff", fontFamily: "Roobert-SemiBold", fontSize: 11, letterSpacing: -0.2 },
+  mapAuthorText: { color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 11, letterSpacing: -0.2 },
   avatarFloater: {
     position: "absolute", top: -(AVATAR_SIZE / 1), left: 0, right: 0, alignItems: "center", zIndex: 10,
   },
   avatar: {
     width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2,
     overflow: "hidden", alignItems: "center", justifyContent: "center",
-    borderWidth: 5, borderColor: "#000",
+    borderWidth: 5, borderColor: C.bg,
   },
-  avatarInitial: { color: "#fff", fontFamily: "Roobert-Bold", fontSize: 32 },
+  avatarInitial: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 32 },
   panel: {
-    marginTop: -42, borderRadius: 40, backgroundColor: "#000",
+    marginTop: -42, borderRadius: 40, backgroundColor: C.bg,
     paddingTop: AVATAR_SIZE / 2 + 12, paddingBottom: 22, overflow: "hidden",
   },
-  name: { color: "#fff", fontFamily: "Roobert-Bold", fontSize: 22, letterSpacing: -0.5, textAlign: "center" },
-  bio: { color: "#fff", fontFamily: "Roobert-Medium", fontSize: 12.5, lineHeight: 19, textAlign: "center", paddingHorizontal: 24, marginTop: 8 },
+  name: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 22, letterSpacing: -0.5, textAlign: "center" },
+  bio: { color: C.txt, fontFamily: "Roobert-Medium", fontSize: 12.5, lineHeight: 19, textAlign: "center", paddingHorizontal: 24, marginTop: 8 },
   expTitlePill: {
     flexDirection: "row", alignItems: "center", alignSelf: "center", gap: 7,
     marginTop: 8, paddingHorizontal: 13, paddingVertical: 7,
-    borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: "#222",
+    borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
   },
-  expTitle: { color: "#fff", fontFamily: "Roobert-SemiBold", fontSize: 10, letterSpacing: -0.1 },
+  expTitle: { color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 10, letterSpacing: -0.1 },
   authorRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 8 },
   authorAvatar: {
-    width: 22, height: 22, borderRadius: 11, backgroundColor: "#1a1a1a",
+    width: 22, height: 22, borderRadius: 11, backgroundColor: C.card,
     overflow: "hidden", alignItems: "center", justifyContent: "center",
   },
-  authorName: { color: "rgba(255,255,255,0.45)", fontFamily: "Roobert-Medium", fontSize: 12 },
+  authorName: { color: C.txt3, fontFamily: "Roobert-Medium", fontSize: 12 },
   cityRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, marginTop: 5 },
-  cityText: { color: "rgba(255,255,255,0.45)", fontFamily: "Roobert-Medium", fontSize: 13 },
+  cityText: { color: C.txt3, fontFamily: "Roobert-Medium", fontSize: 13 },
   actionRow: { flexDirection: "row", justifyContent: "center", gap: 10, marginTop: 20, marginBottom: 4, paddingHorizontal: 24 },
-  followBtn: { paddingHorizontal: 28, paddingVertical: 10, borderRadius: 20, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
-  followBtnActive: { backgroundColor: "#000", borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(255,255,255,0.18)" },
-  followBtnText: { color: "#000", fontFamily: "Roobert-Bold", fontSize: 11, letterSpacing: -0.3 },
-  followBtnTextActive: { color: "#fff" },
+  followBtn: { paddingHorizontal: 28, paddingVertical: 10, borderRadius: 20, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  followBtnActive: { backgroundColor: C.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
+  followBtnText: { color: C.accentInv, fontFamily: "Roobert-Bold", fontSize: 11, letterSpacing: -0.3 },
+  followBtnTextActive: { color: C.txt },
   statsRow: { flexDirection: "row", marginHorizontal: 48, borderRadius: 14, overflow: "hidden" },
   statItem: { flex: 1, alignItems: "center", paddingVertical: 14, gap: 1.5 },
-  statNum: { color: "#fff", fontFamily: "Roobert-Bold", fontSize: 15, letterSpacing: -0.5 },
-  statLabel: { color: "#fff", fontFamily: "Roobert-SemiBold", fontSize: 11, letterSpacing: 0.1 },
+  statNum: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 15, letterSpacing: -0.5 },
+  statLabel: { color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 11, letterSpacing: 0.1 },
   statDivider: { marginVertical: 10 },
   // Achievements / badges
   achieveSection: { paddingTop: 4, paddingBottom: 5 },
   achieveHeader: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: 16, marginBottom: 14 },
-  achieveEyebrow: { color: "rgba(255,255,255,0.28)", fontFamily: "Roobert-SemiBold", fontSize: 9, letterSpacing: 0.8, marginBottom: 4 },
-  achieveTitle: { color: "#fff", fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.5 },
-  achieveCount: { color: "#fff", fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.6 },
+  achieveEyebrow: { color: C.txt3, fontFamily: "Roobert-SemiBold", fontSize: 9, letterSpacing: 0.8, marginBottom: 4 },
+  achieveTitle: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.5 },
+  achieveCount: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.6 },
   storyItem: { alignItems: "center", gap: 4, width: 58 },
   storyRing: { width: 56, height: 56, borderRadius: 34, alignItems: "center", justifyContent: "center" },
-  storyGap: { width: 52, height: 52, borderRadius: 27, backgroundColor: "#000", alignItems: "center", justifyContent: "center" },
-  storyInner: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
-  storyName: { fontFamily: "Roobert-SemiBold", fontSize: 10, color: "#fff", textAlign: "center", letterSpacing: -0.1 },
+  storyGap: { width: 52, height: 52, borderRadius: 27, backgroundColor: C.bg, alignItems: "center", justifyContent: "center" },
+  storyInner: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  storyName: { fontFamily: "Roobert-SemiBold", fontSize: 10, color: C.txt, textAlign: "center", letterSpacing: -0.1 },
   storyDots: { flexDirection: "row", gap: 3, alignItems: "center", justifyContent: "center" },
   storyDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: BLUE },
-  emptyText: { color: "rgba(255,255,255,0.25)", fontFamily: "Roobert-Regular", fontSize: 13, paddingVertical: 16 },
+  emptyText: { color: C.txt3, fontFamily: "Roobert-Regular", fontSize: 13, paddingVertical: 16 },
   // Sections
   section: { marginTop: 10, marginHorizontal: 12 },
   sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
-  sectionTitle: { color: "#fff", fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.4 },
-  seeAll: { color: "rgba(255,255,255,0.35)", fontFamily: "Roobert-Medium", fontSize: 12 },
+  sectionTitle: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.4 },
+  seeAll: { color: C.txt3, fontFamily: "Roobert-Medium", fontSize: 12 },
   // Posts story circles
   postScrollCell: { width: 69, alignItems: "center", gap: 5 },
   postScrollRing: { width: 64, height: 64, borderRadius: 999, borderWidth: 2, borderColor: BLUE, alignItems: "center", justifyContent: "center" },
-  postScrollGap: { width: 58, height: 58, borderRadius: 999, backgroundColor: "#000", alignItems: "center", justifyContent: "center" },
+  postScrollGap: { width: 58, height: 58, borderRadius: 999, backgroundColor: C.bg, alignItems: "center", justifyContent: "center" },
   postScrollInner: { width: 54, height: 54, borderRadius: 999, overflow: "hidden" },
-  postScrollPlayOverlay: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
-  postScrollLabel: { color: "rgba(255,255,255,0.6)", fontFamily: "Roobert-SemiBold", fontSize: 10, letterSpacing: -0.1, textAlign: "center", width: "100%" },
+  postScrollPlayOverlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
+  postScrollLabel: { color: C.txt2, fontFamily: "Roobert-SemiBold", fontSize: 10, letterSpacing: -0.1, textAlign: "center", width: "100%" },
   postGridImg: { width: "100%", height: "100%" },
   // Rank card
-  rankCard: { flexDirection: "row", alignItems: "center", backgroundColor: "#111", borderRadius: 24, paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
+  rankCard: { flexDirection: "row", alignItems: "center", backgroundColor: C.card, borderRadius: 24, paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
   rankNum: { fontFamily: "Roobert-Bold", fontSize: 13, width: 28 },
-  rankAvatar: { width: 22, height: 22, borderRadius: 11, backgroundColor: "#000", overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  rankName: { color: "#fff", fontFamily: "Roobert-Bold", fontSize: 15, letterSpacing: -0.4 },
-  rankPts: { color: "rgba(255,255,255,0.5)", fontFamily: "Roobert-SemiBold", fontSize: 10 },
+  rankAvatar: { width: 22, height: 22, borderRadius: 11, backgroundColor: C.bg, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  rankName: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 15, letterSpacing: -0.4 },
+  rankPts: { color: C.txt2, fontFamily: "Roobert-SemiBold", fontSize: 10 },
   // Contribution / venue stats
-  contribCard: { backgroundColor: "#111", borderRadius: 34, padding: 14 },
-  contribTierLabel: { color: "#fff", fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.3 },
+  contribCard: { backgroundColor: C.card, borderRadius: 34, padding: 14 },
+  contribTierLabel: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.3 },
   contribScore: { color: BLUE, fontFamily: "Roobert-Bold", fontSize: 13, letterSpacing: -0.3 },
-  contribBarTrack: { height: 4, borderRadius: 2, backgroundColor: "#222", marginBottom: 6, overflow: "hidden" },
+  contribBarTrack: { height: 4, borderRadius: 2, backgroundColor: C.card2, marginBottom: 6, overflow: "hidden" },
   contribBarFill: { height: "100%", borderRadius: 2, backgroundColor: BLUE },
-  contribNextHint: { color: "#999", fontFamily: "Roobert-SemiBold", fontSize: 10, marginBottom: 14 },
-  contribGrid: { flexDirection: "row", marginTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#222", paddingTop: 14 },
+  contribNextHint: { color: C.txt3, fontFamily: "Roobert-SemiBold", fontSize: 10, marginBottom: 14 },
+  contribGrid: { flexDirection: "row", marginTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border, paddingTop: 14 },
   contribStat: { flex: 1, alignItems: "center", gap: 3 },
-  contribStatBorder: { borderLeftColor: "#222" },
-  contribStatNum: { color: "#fff", fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.5 },
-  contribStatLabel: { color: "#fff", fontFamily: "Roobert-SemiBold", fontSize: 7, letterSpacing: 0.5 },
+  contribStatBorder: { borderLeftColor: C.border },
+  contribStatNum: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.5 },
+  contribStatLabel: { color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 7, letterSpacing: 0.5 },
   // Recent visitors
   visitorRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10 },
-  visitorRowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "rgba(255,255,255,0.07)" },
-  visitorAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#1a1a1a", overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  visitorName: { flex: 1, color: "#fff", fontFamily: "Roobert-Medium", fontSize: 13, letterSpacing: -0.2 },
-  visitorTime: { color: "rgba(255,255,255,0.3)", fontFamily: "Roobert-Regular", fontSize: 11 },
+  visitorRowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
+  visitorAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.card, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  visitorName: { flex: 1, color: C.txt, fontFamily: "Roobert-Medium", fontSize: 13, letterSpacing: -0.2 },
+  visitorTime: { color: C.txt3, fontFamily: "Roobert-Regular", fontSize: 11 },
   // Last check-in / reviews
   checkinMapCard: { height: 180, borderRadius: 30, overflow: "hidden" },
-  checkinMapOverlay: { position: "absolute", bottom: 0, left: 0, right: 0, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: "rgba(0,0,0,0.55)" },
-  checkinMapName: { color: "#fff", fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.3 },
-  checkinMapAddr: { color: "rgba(255,255,255,0.45)", fontFamily: "Roobert-Regular", fontSize: 11, marginTop: 2 },
-  reviewCard: { backgroundColor: "#111", borderRadius: 16, padding: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: "#1a1a1a" },
-  reviewAvatar: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#1a1a1a", overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  reviewName: { color: "#fff", fontFamily: "Roobert-SemiBold", fontSize: 12, letterSpacing: -0.2, marginBottom: 2 },
-  reviewTime: { color: "rgba(255,255,255,0.25)", fontFamily: "Roobert-Regular", fontSize: 11 },
-  reviewComment: { color: "rgba(255,255,255,0.6)", fontFamily: "Roobert-Regular", fontSize: 12, lineHeight: 18 },
+  checkinMapOverlay: { position: "absolute", bottom: 0, left: 0, right: 0, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: C.card },
+  checkinMapName: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.3 },
+  checkinMapAddr: { color: C.txt3, fontFamily: "Roobert-Regular", fontSize: 11, marginTop: 2 },
+  reviewCard: { backgroundColor: C.card, borderRadius: 16, padding: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
+  reviewAvatar: { width: 32, height: 32, borderRadius: 16, backgroundColor: C.card, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  reviewName: { color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 12, letterSpacing: -0.2, marginBottom: 2 },
+  reviewTime: { color: C.txt3, fontFamily: "Roobert-Regular", fontSize: 11 },
+  reviewComment: { color: C.txt2, fontFamily: "Roobert-Regular", fontSize: 12, lineHeight: 18 },
 });
 

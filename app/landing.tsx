@@ -32,11 +32,11 @@ export default function Landing() {
             Show friends{"\n"}where to be.
           </Text>
           <Text style={{ color: C.txt2, fontFamily: "Roobert-Regular", fontSize: 17, lineHeight: 26 }}>
-            Share where you're at, drop hotspots, and let your crew know what's worth checking out nearby.
+            Share where you're at, drop businesses, and let your crew know what's worth checking out nearby.
           </Text>
 
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 24 }}>
-            {["Drop hotspots", "See what's trending", "Follow friends"].map((label) => (
+            {["Drop businesses", "See what's trending", "Follow friends"].map((label) => (
               <View key={label} style={{
                 backgroundColor: C.pill, borderRadius: layout.pillRadius,
                 paddingHorizontal: 14, paddingVertical: 7,
@@ -53,10 +53,13 @@ export default function Landing() {
           <TouchableOpacity
             activeOpacity={0.82}
             onPress={() => router.push("/(auth)/signup")}
-            style={{
-              backgroundColor: C.accent, height: layout.btnHeight,
-              borderRadius: layout.btnRadius, alignItems: "center", justifyContent: "center",
-            }}
+            style={[
+              {
+                backgroundColor: C.accent, height: layout.btnHeight,
+                borderRadius: layout.btnRadius, alignItems: "center", justifyContent: "center",
+              },
+              C.elevation1,
+            ]}
           >
             <Text style={{ color: C.accentInv, fontFamily: "Roobert-Bold", fontSize: 15, letterSpacing: -0.3 }}>
               Get started

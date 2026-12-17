@@ -1,4 +1,4 @@
-import { ME_QUERY, USER_CHECKINS } from "@/app/apollo/queries/general";
+import { ME_QUERY } from "@/app/apollo/queries/general";
 import {
   computeEarnedMedals,
   computeStreak,
@@ -11,7 +11,7 @@ import { useMemo } from "react";
 interface CheckIn {
   id: string;
   createdAt?: string;
-  hotspot?: { id: string; isEvent?: boolean };
+  business?: { id: string };
 }
 
 interface MeData {
@@ -22,7 +22,8 @@ interface MeData {
     followersCount?: number;
     reviews?: { id: string }[];
     posts?: { id: string }[];
-    hotspots?: { id: string }[];
+    businesses?: { id: string }[];
+    checkins?: CheckIn[];
   };
 }
 
@@ -34,34 +35,27 @@ export function useMedals() {
   const { data: meData } = useQuery<MeData>(ME_QUERY);
   const me = meData?.me;
 
-  const { data: checkinsData } = useQuery<{ userCheckIns: CheckIn[] }>(USER_CHECKINS, {
-    variables: { userId: me?.id ? parseInt(me.id) : 0 },
-    skip: !me?.id,
-  });
-
   const medals = useMemo((): MedalWithStatus[] => {
-    const checkins = checkinsData?.userCheckIns ?? [];
+    const checkins = me?.checkins ?? [];
     const checkinDates = checkins.map((c) => c.createdAt ?? "").filter(Boolean);
-    const uniqueVenues = new Set(checkins.map((c) => c.hotspot?.id).filter(Boolean)).size;
-    const eventsAttended = checkins.filter((c) => c.hotspot?.isEvent).length;
+    const uniqueVenues = new Set(checkins.map((c) => c.business?.id).filter(Boolean)).size;
 
     const stats = {
       totalCheckins: me?.visits ?? 0,
       longestStreak: computeStreak(checkinDates),
-      hotspotsCreated: me?.hotspots?.length ?? 0,
+      businessesCreated: me?.businesses?.length ?? 0,
       uniqueVenues,
       followers: me?.followersCount ?? 0,
       reviewsWritten: me?.reviews?.length ?? 0,
       postsCreated: me?.posts?.length ?? 0,
       totalPoints: me?.points ?? 0,
-      eventsAttended,
       specialIds: [],
     };
 
     const earnedSet = computeEarnedMedals(stats);
 
     return MEDALS.map((m) => ({ ...m, earned: earnedSet.has(m.id) }));
-  }, [me, checkinsData]);
+  }, [me]);
 
   const earned = medals.filter((m) => m.earned);
   const locked = medals.filter((m) => !m.earned);

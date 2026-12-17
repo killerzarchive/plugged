@@ -1,9 +1,10 @@
 import { client as apolloClient } from "@/app/apollo/client";
-import { ALL_HOTSPOTS, GET_POST } from "@/app/apollo/queries/general";
+import { ALL_BUSINESSES, GET_POST } from "@/app/apollo/queries/general";
+import { getAvatarColor } from "@/lib/avatarColor";
 import tw from "@/lib/tw";
 import { gql } from "@apollo/client";
 import { useMutation, useQuery } from "@apollo/client/react";
-import { Video } from "expo-av";
+import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { LinearGradient } from "expo-linear-gradient";
 import { Link } from "expo-router";
 import React, { useEffect, useState } from "react";
@@ -29,7 +30,7 @@ export interface PostItem {
   content: string;
   createdAt: string;
   author: { id: string; name: string; pfp?: string };
-  hotspot?: {
+  business?: {
     id: string;
     name: string;
     type: string;
@@ -63,7 +64,7 @@ export default function PostModal({
   const [geocoding, setGeocoding] = useState(false);
   const [geocodeResults, setGeocodeResults] = useState<any[] | null>(null);
   const [selectedGeocode, setSelectedGeocode] = useState<any | null>(null);
-  const [hotspotCoords, setHotspotCoords] = useState<{
+  const [businessCoords, setBusinessCoords] = useState<{
     latitude: number;
     longitude: number;
   } | null>(null);
@@ -83,7 +84,7 @@ export default function PostModal({
       if (results && results.length > 0) setSelectedGeocode(results[0]);
       return results || [];
     } catch (e) {
-      console.warn("PostModal: failed to geocode hotspot address", e);
+      console.warn("PostModal: failed to geocode business address", e);
       return null;
     } finally {
       setGeocoding(false);
@@ -246,11 +247,11 @@ export default function PostModal({
     }
   };
 
-  // populate hotspotCoords from lat/lng or geocode
+  // populate businessCoords from lat/lng or geocode
   React.useEffect(() => {
     let mounted = true;
     (async () => {
-      const loc = post?.hotspot?.location;
+      const loc = post?.business?.location;
       if (!loc) return;
       // consider explicit coordinates only when they are present and not the invalid 0,0 pair
       const hasLat = typeof loc.latitude === "number";
@@ -259,7 +260,7 @@ export default function PostModal({
         hasLat && hasLon && loc.latitude === 0 && loc.longitude === 0;
       if (hasLat && hasLon && !coordsAreZero) {
         if (mounted) {
-          setHotspotCoords({
+          setBusinessCoords({
             latitude: loc.latitude as number,
             longitude: loc.longitude as number,
           });
@@ -271,13 +272,13 @@ export default function PostModal({
         try {
           const results = await runGeocode(loc);
           if (mounted && results && results.length > 0) {
-            setHotspotCoords({
+            setBusinessCoords({
               latitude: results[0].latitude,
               longitude: results[0].longitude,
             });
           }
         } catch (e) {
-          console.warn("Failed to geocode hotspot address", e);
+          console.warn("Failed to geocode business address", e);
         }
       }
     })();
@@ -286,19 +287,19 @@ export default function PostModal({
     };
   }, [post]);
 
-  // sync region from hotspotCoords
+  // sync region from businessCoords
   useEffect(() => {
-    if (hotspotCoords) {
+    if (businessCoords) {
       setRegion({
-        latitude: hotspotCoords.latitude,
-        longitude: hotspotCoords.longitude,
+        latitude: businessCoords.latitude,
+        longitude: businessCoords.longitude,
         latitudeDelta: 0.01,
         longitudeDelta: 0.01,
       });
     } else {
       setRegion(null);
     }
-  }, [hotspotCoords]);
+  }, [businessCoords]);
 
   const getCityState = (address?: string | null) => {
     if (!address) return null;
@@ -330,8 +331,8 @@ export default function PostModal({
   };
 
   // compute marker coord helper
-  const markerCoord = hotspotCoords
-    ? { latitude: hotspotCoords.latitude, longitude: hotspotCoords.longitude }
+  const markerCoord = businessCoords
+    ? { latitude: businessCoords.latitude, longitude: businessCoords.longitude }
     : selectedGeocode
     ? {
         latitude: selectedGeocode.latitude,
@@ -357,17 +358,17 @@ export default function PostModal({
     }
   };
 
-  // Fetch all hotspots (server doesn't expose hotspotById); we'll pick the relevant hotspot
-  const { data: hotspotsData } = useQuery(ALL_HOTSPOTS, {
-    skip: !post?.hotspot?.id,
+  // Fetch all businesses (server doesn't expose businessById); we'll pick the relevant business
+  const { data: businessesData } = useQuery(ALL_BUSINESSES, {
+    skip: !post?.business?.id,
   });
 
-  // derive unique authors who posted at this hotspot
-  const authorsAtHotspot = React.useMemo(() => {
+  // derive unique authors who posted at this business
+  const authorsAtBusiness = React.useMemo(() => {
     try {
-      const list = ((hotspotsData as any)?.allHotspots || []) as any[];
+      const list = ((businessesData as any)?.allBusinesses || []) as any[];
       const target = list.find(
-        (h: any) => String(h.id) === String(post?.hotspot?.id)
+        (h: any) => String(h.id) === String(post?.business?.id)
       );
       if (!target || !target.posts) return [];
       const map: Record<string, any> = {};
@@ -382,7 +383,7 @@ export default function PostModal({
     } catch (e) {
       return [];
     }
-  }, [hotspotsData, post?.hotspot?.id]);
+  }, [businessesData, post?.business?.id]);
 
   // (Authors are rendered below the map as a horizontal row.)
 
@@ -467,15 +468,15 @@ export default function PostModal({
                               />
                             </LinearGradient>
                             <Image
-                              source={{ uri: post?.hotspot?.avatar }}
+                              source={{ uri: post?.business?.avatar }}
                               style={tw`absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-black`}
                             />
                           </View>
                         ) : (
                           <View
-                            style={tw`w-9 h-9 rounded-full mr-3 bg-gray-700 items-center justify-center`}
+                            style={[tw`w-9 h-9 rounded-full mr-3 items-center justify-center`, { backgroundColor: getAvatarColor(post.author.name) }]}
                           >
-                            <Text style={tw`text-white text-lg`}>
+                            <Text style={{ color: "#000000", fontSize: 18 }}>
                               {post.author.name[0]?.toUpperCase()}
                             </Text>
                           </View>
@@ -495,11 +496,11 @@ export default function PostModal({
                               { fontFamily: "Roobert-Medium" },
                             ]}
                           >
-                            {post.hotspot
-                              ? `${post.hotspot.name}${
-                                  post.hotspot.location?.address
+                            {post.business
+                              ? `${post.business.name}${
+                                  post.business.location?.address
                                     ? ` · ${getCityState(
-                                        post.hotspot.location.address
+                                        post.business.location.address
                                       )}`
                                     : " •"
                                 }`
@@ -509,13 +510,14 @@ export default function PostModal({
                       </View>
                     </TouchableOpacity>
                   </Link>
-                 <Video
+                 <VideoPlayer
                   source={{ uri: media }}
                   style={{ width: "100%", height: 370 }}
-                  useNativeControls
+                  nativeControls
                   shouldPlay={true}
                   isLooping={true}
-                  resizeMode={"cover" as any}
+                  isMuted={false}
+                  contentFit="cover"
                 />
                 </View>
               ) : (
@@ -545,15 +547,15 @@ export default function PostModal({
                               />
                             </LinearGradient>
                             <Image
-                              source={{ uri: post?.hotspot?.avatar }}
+                              source={{ uri: post?.business?.avatar }}
                               style={tw`absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-black`}
                             />
                           </View>
                         ) : (
                           <View
-                            style={tw`w-9 h-9 rounded-full mr-3 bg-gray-700 items-center justify-center`}
+                            style={[tw`w-9 h-9 rounded-full mr-3 items-center justify-center`, { backgroundColor: getAvatarColor(post.author.name) }]}
                           >
-                            <Text style={tw`text-white text-lg`}>
+                            <Text style={{ color: "#000000", fontSize: 18 }}>
                               {post.author.name[0]?.toUpperCase()}
                             </Text>
                           </View>
@@ -573,11 +575,11 @@ export default function PostModal({
                               { fontFamily: "Roobert-Medium" },
                             ]}
                           >
-                            {post.hotspot
-                              ? `${post.hotspot.name}${
-                                  post.hotspot.location?.address
+                            {post.business
+                              ? `${post.business.name}${
+                                  post.business.location?.address
                                     ? ` · ${getCityState(
-                                        post.hotspot.location.address
+                                        post.business.location.address
                                       )}`
                                     : " •"
                                 }`
@@ -610,7 +612,7 @@ export default function PostModal({
                   >
                     <Image
                       style={tw`w-3 h-3 rounded-full`}
-                      source={{ uri: post.hotspot?.avatar }}
+                      source={{ uri: post.business?.avatar }}
                     />
                     <Text
                       numberOfLines={1}
@@ -619,7 +621,7 @@ export default function PostModal({
                         { fontFamily: "Roobert-SemiBold" },
                       ]}
                     >
-                     {post.hotspot?.name}
+                     {post.business?.name}
                     </Text>
                   </View>
                   <View style={tw`flex-row items-center gap-2`}>
@@ -644,7 +646,7 @@ export default function PostModal({
                     { fontFamily: "Roobert-SemiBold" },
                   ]}
                 >
-                  {post.hotspot?.type}
+                  {post.business?.type}
                 </Text>
               </View>
             </View>
@@ -675,22 +677,25 @@ export default function PostModal({
               </Text>
             </View>
             <View style={tw`px-5 flex-row items-center mb-3 gap-2`}>
-              {authorsAtHotspot && authorsAtHotspot.length > 0 && (
+              {authorsAtBusiness && authorsAtBusiness.length > 0 && (
                 <View style={tw`flex-row items-center ml-[-5px]`}>
-                  {authorsAtHotspot.map((a) => (
+                  {authorsAtBusiness.map((a) => (
                     <View
-                      style={tw`w-7 h-7 rounded-full overflow-hidden border-2 border-black items-center justify-center`}
+                      style={[
+                        tw`w-7 h-7 rounded-full overflow-hidden items-center justify-center`,
+                        !a.pfp && { backgroundColor: getAvatarColor(a.name) },
+                      ]}
                     >
                       {a.pfp ? (
                         <Image source={{ uri: a.pfp }} style={tw`w-5 h-5 rounded-full`} />
                       ) : (
-                        <Text style={tw`text-black`}>{a.name?.charAt(0)}</Text>
+                        <Text style={{ color: "#000000" }}>{a.name?.charAt(0)}</Text>
                       )}
                     </View>
                   ))}
                 </View>
               )}
-              <Text style={[tw`text-white text-[10px]`, { fontFamily: "Roobert-SemiBold" }]}>{authorsAtHotspot.length} posted at this hotspot</Text>
+              <Text style={[tw`text-white text-[10px]`, { fontFamily: "Roobert-SemiBold" }]}>{authorsAtBusiness.length} posted at this business</Text>
             </View>
             <View style={tw`px-3`}>
               {geocoding && (
@@ -699,17 +704,17 @@ export default function PostModal({
                 </View>
               )}
 
-              {(post.hotspot || geocodeResults) && (
+              {(post.business || geocodeResults) && (
                 <View
                   style={tw`rounded-xl h-60 overflow-hidden z-50 border border-[#222] mb-3`}
                 >
                   {(() => {
                     const initialRegion = region
                       ? region
-                      : hotspotCoords
+                      : businessCoords
                       ? {
-                          latitude: hotspotCoords.latitude,
-                          longitude: hotspotCoords.longitude,
+                          latitude: businessCoords.latitude,
+                          longitude: businessCoords.longitude,
                           latitudeDelta: 0.01,
                           longitudeDelta: 0.01,
                         }
@@ -746,7 +751,7 @@ export default function PostModal({
                           <>
                             <Marker
                               coordinate={markerCoord}
-                              title={post.hotspot?.name}
+                              title={post.business?.name}
                               description={
                                 (selectedGeocode
                                   ? (selectedGeocode.name ||
@@ -758,7 +763,7 @@ export default function PostModal({
                                     (selectedGeocode.region
                                       ? `, ${selectedGeocode.region}`
                                       : "")
-                                  : post.hotspot?.location?.address) ||
+                                  : post.business?.location?.address) ||
                                 undefined
                               }
                             >
@@ -766,9 +771,9 @@ export default function PostModal({
                                 <View
                                   style={tw`bg-black rounded-full w-8 h-8 items-center justify-center border-2 border-white`}
                                 >
-                                  {post.hotspot?.avatar ? (
+                                  {post.business?.avatar ? (
                                     <Image
-                                      source={{ uri: post.hotspot.avatar }}
+                                      source={{ uri: post.business.avatar }}
                                       style={tw`w-6 h-6 rounded-full`}
                                     />
                                   ) : (
@@ -778,7 +783,7 @@ export default function PostModal({
                                         { fontFamily: "Roobert-Bold" },
                                       ]}
                                     >
-                                      {post.hotspot?.name.charAt(0)}
+                                      {post.business?.name.charAt(0)}
                                     </Text>
                                   )}
                                 </View>
@@ -795,14 +800,14 @@ export default function PostModal({
                     );
                   })()}
                   <View style={tw`p-2`}>
-                    {post.hotspot?.location?.address && (
+                    {post.business?.location?.address && (
                       <Text
                         style={[
                           tw`text-white text-xs`,
                           { fontFamily: "Roobert-Medium" },
                         ]}
                       >
-                        {post.hotspot.location.address}
+                        {post.business.location.address}
                       </Text>
                     )}
                   </View>
@@ -828,7 +833,7 @@ export default function PostModal({
                       <View style={tw`flex-row gap-2 mt-1`}>
                         <TouchableOpacity
                           onPress={() => {
-                            setHotspotCoords({
+                            setBusinessCoords({
                               latitude: r.latitude,
                               longitude: r.longitude,
                             });
@@ -850,7 +855,7 @@ export default function PostModal({
                             openInMaps(
                               r.latitude,
                               r.longitude,
-                              r.name || post.hotspot?.name
+                              r.name || post.business?.name
                             )
                           }
                           style={tw`px-3 py-1 border border-[#222] rounded-md`}
@@ -863,14 +868,14 @@ export default function PostModal({
                 </View>
               )}
 
-              {!geocoding && !region && post.hotspot?.location?.address && (
+              {!geocoding && !region && post.business?.location?.address && (
                 <View style={tw`py-2`}>
                   <TouchableOpacity
                     onPress={async () => {
-                      const loc = post.hotspot?.location;
+                      const loc = post.business?.location;
                       if (!loc) return;
                       if (loc.latitude != null && loc.longitude != null) {
-                        setHotspotCoords({
+                        setBusinessCoords({
                           latitude: loc.latitude,
                           longitude: loc.longitude,
                         });
@@ -878,7 +883,7 @@ export default function PostModal({
                       }
                       const results = await runGeocode(loc);
                       if (results && results.length > 0) {
-                        setHotspotCoords({
+                        setBusinessCoords({
                           latitude: results[0].latitude,
                           longitude: results[0].longitude,
                         });

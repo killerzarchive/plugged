@@ -1,4 +1,4 @@
-import { LEADERBOARD_HOTSPOTS } from "@/app/apollo/queries/general";
+import { LEADERBOARD_BUSINESSES } from "@/app/apollo/queries/general";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import * as ExpoLocation from "expo-location";
@@ -18,7 +18,7 @@ import { ArrowLeft, Flame, Navigation } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useColors } from "@/contexts/theme";
 
-interface LeaderboardHotspot {
+interface LeaderboardBusiness {
   id: string; name: string; avatar?: string; type?: string;
   checkins?: { id: string; createdAt?: string }[];
   location?: { latitude?: number; longitude?: number; address?: string };
@@ -43,11 +43,11 @@ function getCityState(address?: string | null) {
 export default function LiveMapScreen() {
   const C = useColors();
   const mapRef = useRef<MapView>(null);
-  const [selected, setSelected] = useState<LeaderboardHotspot | null>(null);
+  const [selected, setSelected] = useState<LeaderboardBusiness | null>(null);
   const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
 
-  const { data, loading, startPolling, stopPolling } = useQuery<{ leaderboardHotspots: LeaderboardHotspot[] }>(
-    LEADERBOARD_HOTSPOTS,
+  const { data, loading, startPolling, stopPolling } = useQuery<{ leaderboardBusinesses: LeaderboardBusiness[] }>(
+    LEADERBOARD_BUSINESSES,
     { fetchPolicy: "network-only" }
   );
 
@@ -78,16 +78,16 @@ export default function LiveMapScreen() {
     }, 400);
   };
 
-  const hotspots = useMemo(() => {
-    return (data?.leaderboardHotspots ?? []).filter(
+  const businesses = useMemo(() => {
+    return (data?.leaderboardBusinesses ?? []).filter(
       h => h.location?.latitude != null && h.location?.longitude != null
     );
   }, [data]);
 
   // Fit all pins on load
   useEffect(() => {
-    if (!hotspots.length || !mapRef.current) return;
-    const coords = hotspots.map(h => ({
+    if (!businesses.length || !mapRef.current) return;
+    const coords = businesses.map(h => ({
       latitude: h.location!.latitude!,
       longitude: h.location!.longitude!,
     }));
@@ -97,18 +97,18 @@ export default function LiveMapScreen() {
         animated: true,
       });
     }, 500);
-  }, [hotspots.length]);
+  }, [businesses.length]);
 
-  // Sort hotspots by 24h count for bottom strip
+  // Sort businesses by 24h count for bottom strip
   const sorted = useMemo(() => {
-    return [...hotspots]
+    return [...businesses]
       .map(h => ({
-        hotspot: h,
+        business: h,
         count: (h.checkins ?? []).filter(c => c.createdAt && new Date(c.createdAt).getTime() >= cutoff24h()).length,
         live: (h.checkins ?? []).filter(c => c.createdAt && new Date(c.createdAt).getTime() >= cutoff1h()).length,
       }))
       .sort((a, b) => b.count - a.count);
-  }, [hotspots]);
+  }, [businesses]);
 
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
@@ -124,16 +124,16 @@ export default function LiveMapScreen() {
         mapType="mutedStandard"
         initialRegion={{ latitude: 37.78, longitude: -122.43, latitudeDelta: 0.15, longitudeDelta: 0.15 }}
       >
-        {sorted.map(({ hotspot, count, live }) => {
+        {sorted.map(({ business, count, live }) => {
           const vibe = getVibe(count);
-          const initial = hotspot.name[0]?.toUpperCase() ?? "?";
-          const isSelected = selected?.id === hotspot.id;
+          const initial = business.name[0]?.toUpperCase() ?? "?";
+          const isSelected = selected?.id === business.id;
 
           return (
             <Marker
-              key={hotspot.id}
-              coordinate={{ latitude: hotspot.location!.latitude!, longitude: hotspot.location!.longitude! }}
-              onPress={() => { Haptics.selectionAsync(); setSelected(hotspot); }}
+              key={business.id}
+              coordinate={{ latitude: business.location!.latitude!, longitude: business.location!.longitude! }}
+              onPress={() => { Haptics.selectionAsync(); setSelected(business); }}
               tracksViewChanges={false}
               zIndex={isSelected ? 999 : count}
             >
@@ -150,8 +150,8 @@ export default function LiveMapScreen() {
                   shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 },
                   elevation: 8,
                 }}>
-                  {hotspot.avatar
-                    ? <Image source={{ uri: hotspot.avatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+                  {business.avatar
+                    ? <Image source={{ uri: business.avatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
                     : <View style={{ flex: 1, backgroundColor: "#2C2C2E", alignItems: "center", justifyContent: "center" }}>
                         <Text style={{ color: "rgba(255,255,255,0.3)", fontFamily: "Roobert-Bold", fontSize: isSelected ? 20 : 16 }}>{initial}</Text>
                       </View>
@@ -201,7 +201,7 @@ export default function LiveMapScreen() {
 
           <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 8 }}>
             <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: C.accent }} />
-            <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 14 }}>Live hotspot map</Text>
+            <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 14 }}>Live business map</Text>
             {loading && <ActivityIndicator color="#fff" size="small" style={{ marginLeft: "auto" }} />}
           </View>
 
@@ -225,7 +225,7 @@ export default function LiveMapScreen() {
 
       {/* Selected callout */}
       {selected ? (() => {
-        const entry = sorted.find(s => s.hotspot.id === selected.id);
+        const entry = sorted.find(s => s.business.id === selected.id);
         const count = entry?.count ?? 0;
         const live  = entry?.live ?? 0;
         const vibe  = getVibe(count);
@@ -271,10 +271,10 @@ export default function LiveMapScreen() {
 
             <View style={{ flexDirection: "row", gap: 10, marginTop: 18 }}>
               <TouchableOpacity
-                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); router.push(`/profile-view?type=hotspot&id=${selected.id}` as any); }}
+                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); router.push(`/profile-view?type=business&id=${selected.id}` as any); }}
                 style={{ flex: 1, backgroundColor: C.accent, paddingVertical: 13, borderRadius: 14, alignItems: "center" }}
               >
-                <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 15 }}>View Hotspot</Text>
+                <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 15 }}>View Business</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => setSelected(null)}
@@ -292,17 +292,17 @@ export default function LiveMapScreen() {
             horizontal showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ paddingHorizontal: 16, gap: 10, paddingVertical: 12 }}
           >
-            {sorted.slice(0, 15).map(({ hotspot, count, live }) => {
+            {sorted.slice(0, 15).map(({ business, count, live }) => {
               const vibe = getVibe(count);
               return (
                 <TouchableOpacity
-                  key={hotspot.id}
+                  key={business.id}
                   onPress={() => {
                     Haptics.selectionAsync();
-                    setSelected(hotspot);
+                    setSelected(business);
                     mapRef.current?.animateToRegion({
-                      latitude: hotspot.location!.latitude!,
-                      longitude: hotspot.location!.longitude!,
+                      latitude: business.location!.latitude!,
+                      longitude: business.location!.longitude!,
                       latitudeDelta: 0.02, longitudeDelta: 0.02,
                     }, 400);
                   }}
@@ -316,10 +316,10 @@ export default function LiveMapScreen() {
                 >
                   {/* Avatar */}
                   <View style={{ width: "100%", height: 80, borderRadius: 12, overflow: "hidden", backgroundColor: C.bg3, marginBottom: 8 }}>
-                    {hotspot.avatar
-                      ? <Image source={{ uri: hotspot.avatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+                    {business.avatar
+                      ? <Image source={{ uri: business.avatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
                       : <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-                          <Text style={{ color: C.txt2, fontFamily: "Roobert-Bold", fontSize: 28 }}>{hotspot.name[0]}</Text>
+                          <Text style={{ color: C.txt2, fontFamily: "Roobert-Bold", fontSize: 28 }}>{business.name[0]}</Text>
                         </View>
                     }
                     {/* Live badge */}
@@ -331,7 +331,7 @@ export default function LiveMapScreen() {
                     )}
                   </View>
 
-                  <Text style={{ color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 13 }} numberOfLines={1}>{hotspot.name}</Text>
+                  <Text style={{ color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 13 }} numberOfLines={1}>{business.name}</Text>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
                     <View style={{ backgroundColor: C.pill, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 }}>
                       <Text style={{ color: C.txt2, fontFamily: "Roobert-Bold", fontSize: 10 }}>{vibe.label}</Text>

@@ -6,7 +6,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import React, { useEffect } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { AuthProvider, useAuth } from "../contexts/auth";
-import { ThemeProvider } from "../contexts/theme";
+import { ThemeProvider, useColors } from "../contexts/theme";
 import { client } from "./apollo/client";
 
 // Prevent splash screen from auto-hiding
@@ -14,6 +14,7 @@ SplashScreen.preventAutoHideAsync();
 
 function RootLayoutContent() {
   const { isLoading } = useAuth();
+  const C = useColors();
 
   const [fontsLoaded] = useFonts({
     'Roobert-Regular': require('../assets/fonts/RoobertTRIAL-Regular-BF67243fd53fdf2.otf'),
@@ -35,8 +36,8 @@ function RootLayoutContent() {
 
   if (!fontsLoaded || isLoading) {
     return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: '#000' }}>
-        <ActivityIndicator size="large" color="#fff" />
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: C.bg }}>
+        <ActivityIndicator size="large" color={C.txt} />
       </View>
     );
   }
@@ -45,13 +46,13 @@ function RootLayoutContent() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="user/[id]" options={{ headerShown: true, title: 'User Profile', presentation: 'card' }} />
-      <Stack.Screen name="hotspot/[id]" options={{ headerShown: false }} />
+      <Stack.Screen name="user/[id]" options={{ headerShown: false }} />
+      <Stack.Screen name="business/[id]" options={{ headerShown: false }} />
+      <Stack.Screen name="claim-business" options={{ headerShown: false }} />
       <Stack.Screen name="post/[id]" options={{ headerShown: false }} />
-      <Stack.Screen name="event/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="landing" options={{ headerShown: false }} />
       <Stack.Screen name="settings" options={{ headerShown: false }} />
-      <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="pluggedplus" options={{ headerShown: false, presentation: 'modal' }} />
       <Stack.Screen name="posts" options={{ headerShown: false, presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="profile-view" options={{ headerShown: false, presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="index" options={{ headerShown: false }} />

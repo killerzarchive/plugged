@@ -1,24 +1,29 @@
+import { UPDATE_PUSH_TOKEN } from "@/app/apollo/mutations/app";
 import { useAuth } from "@/contexts/auth";
-import { useColors } from "@/contexts/theme";
+import { useColors, useTheme } from "@/contexts/theme";
 import { layout } from "@/constants/layout";
 import { type } from "@/constants/typography";
-import { router } from "expo-router";
+import { registerForPushNotificationsAsync } from "@/lib/pushNotifications";
+import { useMutation } from "@apollo/client/react";
+import * as Haptics from "expo-haptics";
+import * as Location from "expo-location";
+import { type Href, router } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import {
   Bell,
   ChevronRight,
-  CreditCard,
+  FileText,
   HelpCircle,
-  Lock,
   LogOut,
-  Mail,
   MapPin,
+  Moon,
   Shield,
   User,
-  UserX,
 } from "lucide-react-native";
 import React from "react";
 import {
   Alert,
+  Linking,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -133,6 +138,10 @@ function PluggedPlusCard() {
       </View>
       <TouchableOpacity
         activeOpacity={0.82}
+        onPress={() => {
+          Haptics.selectionAsync();
+          router.push("/pluggedplus" as Href);
+        }}
         style={[styles.plusCta, { backgroundColor: C.accent }]}
       >
         <Text style={[styles.plusCtaText, { color: C.accentInv }]}>Upgrade to Plugged+</Text>
@@ -141,14 +150,59 @@ function PluggedPlusCard() {
   );
 }
 
+const NOTIF_PREF_KEY = "notif_pref";
+
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function SettingsScreen() {
   const C = useColors();
   const { signOut } = useAuth();
+  const { isDark, mode, setMode } = useTheme();
 
   const [notifications, setNotifications] = React.useState(true);
-  const [location, setLocation] = React.useState(true);
-  const [incognito, setIncognito] = React.useState(false);
+  const [notifBusy, setNotifBusy] = React.useState(false);
+  const [locationGranted, setLocationGranted] = React.useState<boolean | null>(null);
+  const [updatePushToken] = useMutation(UPDATE_PUSH_TOKEN);
+
+  React.useEffect(() => {
+    SecureStore.getItemAsync(NOTIF_PREF_KEY)
+      .then((v) => setNotifications(v !== "off"))
+      .catch(() => {});
+    Location.getForegroundPermissionsAsync()
+      .then((p: { granted: boolean }) => setLocationGranted(p.granted))
+      .catch(() => setLocationGranted(null));
+  }, []);
+
+  // Turning push off clears this device's token on the server so nothing
+  // is sent; turning it back on re-registers.
+  const handleNotificationsChange = async (next: boolean) => {
+    setNotifications(next);
+    setNotifBusy(true);
+    try {
+      const token = next ? await registerForPushNotificationsAsync() : null;
+      if (next && !token) {
+        setNotifications(false);
+        Alert.alert(
+          "Notifications are off",
+          "Allow notifications for Plugged in your device settings.",
+          [
+            { text: "Cancel", style: "cancel" },
+            { text: "Open settings", onPress: () => Linking.openSettings() },
+          ],
+        );
+        return;
+      }
+      await updatePushToken({ variables: { pushToken: token } });
+      await SecureStore.setItemAsync(NOTIF_PREF_KEY, next ? "on" : "off");
+    } catch {
+      setNotifications(!next);
+      Alert.alert("Couldn't update notifications", "Please try again.");
+    } finally {
+      setNotifBusy(false);
+    }
+  };
+
+  const comingSoon = (what: string) =>
+    Alert.alert(what, "This is coming soon.");
 
   const handleSignOut = () => {
     Alert.alert(
@@ -156,18 +210,18 @@ export default function SettingsScreen() {
       "Are you sure you want to sign out?",
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Sign out", style: "destructive", onPress: () => { signOut(); router.replace("/(auth)/login"); } },
+        {
+          text: "Sign out",
+          style: "destructive",
+          onPress: async () => {
+            await signOut();
+            router.replace("/landing");
+          },
+        },
       ]
     );
   };
 
-  const handleIncognitoPress = () => {
-    Alert.alert(
-      "Plugged+ required",
-      "Incognito mode is available to Plugged+ subscribers.",
-      [{ text: "OK" }]
-    );
-  };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.bg }]} edges={["top"]}>
@@ -196,32 +250,52 @@ export default function SettingsScreen() {
         <View style={styles.cardGroup}>
           <Row
             first
+            last
             icon={<User size={18} color={C.txt2} />}
             title="Edit profile"
             subtitle="Name, photo, bio"
-            onPress={() => {}}
+            onPress={() => router.push("/edit-profile")}
           />
-          <Divider />
+        </View>
+
+        {/* ── Appearance ── */}
+        <SectionLabel label="Appearance" />
+        <View style={styles.cardGroup}>
           <Row
-            icon={<Lock size={18} color={C.txt2} />}
-            title="Password & security"
-            subtitle="Change your password"
-            onPress={() => {}}
-          />
-          <Divider />
-          <Row
+            first
             last
-            icon={<Mail size={18} color={C.txt2} />}
-            title="Email"
-            subtitle="Manage your email address"
-            onPress={() => {}}
+            icon={<Moon size={18} color={C.txt2} />}
+            title="Appearance"
+            subtitle={mode === "auto" ? `Following system · ${isDark ? "dark" : "light"}` : isDark ? "Dark" : "Light"}
+            showChevron={false}
           />
+        </View>
+        <View style={[styles.segment, { backgroundColor: C.card, borderColor: C.border }]}>
+          {(["auto", "light", "dark"] as const).map((m) => {
+            const active = mode === m;
+            return (
+              <TouchableOpacity
+                key={m}
+                activeOpacity={0.82}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setMode(m);
+                }}
+                style={[styles.segmentItem, active && { backgroundColor: C.accent }]}
+              >
+                <Text style={[styles.segmentText, { color: active ? C.accentInv : C.txt3 }]}>
+                  {m === "auto" ? "System" : m === "light" ? "Light" : "Dark"}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {/* ── Preferences ── */}
         <SectionLabel label="Preferences" />
         <View style={styles.cardGroup}>
           <Row
+            first
             icon={<Bell size={18} color={C.txt2} />}
             title="Notifications"
             subtitle="Push alerts for activity"
@@ -229,7 +303,8 @@ export default function SettingsScreen() {
             right={
               <Switch
                 value={notifications}
-                onValueChange={setNotifications}
+                disabled={notifBusy}
+                onValueChange={handleNotificationsChange}
                 trackColor={{ false: C.border2, true: C.txt2 }}
                 thumbColor={C.accentInv}
               />
@@ -238,17 +313,15 @@ export default function SettingsScreen() {
           <Divider />
           <Row
             icon={<MapPin size={18} color={C.txt2} />}
-            title="Location"
-            subtitle="Required for nearby hotspots"
-            showChevron={false}
-            right={
-              <Switch
-                value={location}
-                onValueChange={setLocation}
-                trackColor={{ false: C.border2, true: C.txt2 }}
-                thumbColor={C.accentInv}
-              />
+            title="Location access"
+            subtitle={
+              locationGranted == null
+                ? "Used to find nearby businesses"
+                : locationGranted
+                  ? "Allowed — manage in device settings"
+                  : "Off — tap to allow in device settings"
             }
+            onPress={() => Linking.openSettings()}
           />
           <Divider />
           <Row
@@ -256,17 +329,7 @@ export default function SettingsScreen() {
             icon={<Shield size={18} color={C.txt2} />}
             title="Incognito mode"
             subtitle="Hide your activity — Plugged+ only"
-            showChevron={false}
-            onPress={incognito ? undefined : handleIncognitoPress}
-            right={
-              <Switch
-                value={incognito}
-                onValueChange={(v) => { if (!v) { setIncognito(false); } else { handleIncognitoPress(); } }}
-                trackColor={{ false: C.border2, true: C.txt2 }}
-                thumbColor={C.accentInv}
-                disabled
-              />
-            }
+            onPress={() => router.push("/pluggedplus" as Href)}
           />
         </View>
 
@@ -282,14 +345,14 @@ export default function SettingsScreen() {
             icon={<HelpCircle size={18} color={C.txt2} />}
             title="Help & support"
             subtitle="FAQs, contact us"
-            onPress={() => {}}
+            onPress={() => comingSoon("Help & support")}
           />
           <Divider />
           <Row
             last
-            icon={<CreditCard size={18} color={C.txt2} />}
+            icon={<FileText size={18} color={C.txt2} />}
             title="Privacy policy"
-            onPress={() => {}}
+            onPress={() => comingSoon("Privacy policy")}
           />
         </View>
 
@@ -298,9 +361,9 @@ export default function SettingsScreen() {
           <Row
             first
             last
-            icon={<LogOut size={18} color="#FF3B30" />}
+            icon={<LogOut size={18} color={C.danger} />}
             title="Sign out"
-            titleColor="#FF3B30"
+            titleColor={C.danger}
             showChevron={false}
             onPress={handleSignOut}
           />
@@ -345,6 +408,20 @@ const styles = StyleSheet.create({
   rowTitle: { ...type.body, fontFamily: "Roobert-Medium" },
   rowSubtitle: { ...type.caption, marginTop: 1 },
   divider: { height: StyleSheet.hairlineWidth },
+  segment: {
+    flexDirection: "row",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 10,
+    padding: 3,
+    marginTop: 8,
+  },
+  segmentItem: {
+    flex: 1,
+    borderRadius: 7,
+    paddingVertical: 7,
+    alignItems: "center",
+  },
+  segmentText: { fontFamily: "Roobert-SemiBold", fontSize: 12 },
   plusCard: {
     borderRadius: layout.cardRadius,
     borderWidth: StyleSheet.hairlineWidth,

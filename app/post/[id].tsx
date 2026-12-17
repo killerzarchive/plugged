@@ -1,8 +1,9 @@
+import { getAvatarColor } from "@/lib/avatarColor";
 import { gql } from "@apollo/client";
 import { useMutation, useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import { ResizeMode, Video } from "expo-av";
+import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { router, useLocalSearchParams } from "expo-router";
 import { Heart, X, Send } from "lucide-react-native";
 import React, { useCallback, useMemo, useRef, useState } from "react";
@@ -18,12 +19,12 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-  ViewToken,
+  type ListViewToken,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const { width: SW, height: SH } = Dimensions.get("window");
-const BLUE = "#1877F2";
+const BLUE = "#0A84FF";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -106,14 +107,15 @@ function StoryItem({ post, index, currentIndex, onPrev, onNext, totalCount }: St
   const isLikedByMe = data?.postById?.isLikedByMe ?? liked;
   const displayLikes = data?.postById?.likesCount ?? likesCount;
 
-  const [likePost] = useMutation(LIKE_POST, {
+  type LikeResult = { likesCount: number; isLikedByMe: boolean };
+  const [likePost] = useMutation<{ likePost: LikeResult }>(LIKE_POST, {
     variables: { postId: parseInt(post.id, 10) },
     onCompleted: (d) => {
       setLikesCount(d.likePost.likesCount);
       setLiked(d.likePost.isLikedByMe);
     },
   });
-  const [unlikePost] = useMutation(UNLIKE_POST, {
+  const [unlikePost] = useMutation<{ unlikePost: LikeResult }>(UNLIKE_POST, {
     variables: { postId: parseInt(post.id, 10) },
     onCompleted: (d) => {
       setLikesCount(d.unlikePost.likesCount);
@@ -135,13 +137,13 @@ function StoryItem({ post, index, currentIndex, onPrev, onNext, totalCount }: St
   return (
     <View style={{ width: SW, height: SH }}>
       {/* Media */}
-      <View style={StyleSheet.absoluteFillObject}>
+      <View style={StyleSheet.absoluteFill}>
         {post.media ? (
           vid ? (
-            <Video
+            <VideoPlayer
               source={{ uri: post.media }}
-              style={StyleSheet.absoluteFillObject}
-              resizeMode={ResizeMode.COVER}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
               shouldPlay={index === currentIndex}
               isMuted={false}
               isLooping
@@ -149,25 +151,25 @@ function StoryItem({ post, index, currentIndex, onPrev, onNext, totalCount }: St
           ) : (
             <Image
               source={{ uri: post.media }}
-              style={StyleSheet.absoluteFillObject}
+              style={StyleSheet.absoluteFill}
               resizeMode="cover"
             />
           )
         ) : (
-          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: "#111" }]} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: "#1C1C1E" }]} />
         )}
       </View>
 
       {/* Bottom gradient */}
       <LinearGradient
         colors={["transparent", "rgba(0,0,0,0.5)", "rgba(0,0,0,0.92)"]}
-        style={[StyleSheet.absoluteFillObject, { top: SH * 0.45 }]}
+        style={[StyleSheet.absoluteFill, { top: SH * 0.45 }]}
       />
 
       {/* Top gradient (for legibility of header) */}
       <LinearGradient
         colors={["rgba(0,0,0,0.55)", "transparent"]}
-        style={[StyleSheet.absoluteFillObject, { bottom: SH * 0.72 }]}
+        style={[StyleSheet.absoluteFill, { bottom: SH * 0.72 }]}
       />
 
       {/* Tap zones — prev/next */}
@@ -205,10 +207,10 @@ function StoryItem({ post, index, currentIndex, onPrev, onNext, totalCount }: St
           onPress={() => router.push(`/profile-view?type=user&id=${post.authorId}` as any)}
           style={st.authorRow}
         >
-          <View style={st.authorAvatar}>
+          <View style={[st.authorAvatar, !post.authorPfp && { backgroundColor: getAvatarColor(post.authorName) }]}>
             {post.authorPfp
               ? <Image source={{ uri: post.authorPfp }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
-              : <Text style={st.authorInitial}>{post.authorName[0]?.toUpperCase()}</Text>
+              : <Text style={[st.authorInitial, { color: "#000000" }]}>{post.authorName[0]?.toUpperCase()}</Text>
             }
           </View>
           <View>
@@ -346,7 +348,7 @@ export default function PostViewer() {
   const listRef = useRef<FlatList>(null);
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
 
-  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     if (viewableItems.length > 0 && viewableItems[0].index != null) {
       setCurrentIndex(viewableItems[0].index);
     }
@@ -407,7 +409,7 @@ export default function PostViewer() {
 
 const st = StyleSheet.create({
   tapZones: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     flexDirection: "row",
     zIndex: 1,
   },

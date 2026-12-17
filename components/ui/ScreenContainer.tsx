@@ -1,3 +1,4 @@
+import { useColors } from '@/contexts/theme';
 import React from 'react';
 import { Platform, View, ViewStyle } from 'react-native';
 
@@ -21,9 +22,10 @@ export const ScreenContainer: React.FC<ScreenContainerProps> = ({
   maxWidth,
   paddingHorizontal = 16,
 }) => {
+  const C = useColors();
   const resolvedMaxWidth = maxWidth ?? (Platform.OS === 'web' ? 960 : undefined);
   return (
-    <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center' }}>
+    <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center' }}>
       <View
         style={[
           {

@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Modal,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -85,7 +86,7 @@ function WheelColumn({
   width?: number;
 }) {
   const C = useColors();
-  const ref = useRef<ScrollView>(null);
+  const ref = useRef<ScrollViewInstance>(null);
   const [localIdx, setLocalIdx] = useState(selectedIndex);
 
   useEffect(() => {

@@ -1,14 +1,19 @@
 ﻿import {
-  LEADERBOARD_HOTSPOTS,
-  LEADERBOARD_HOTSPOTS_BY_POINTS,
+  LEADERBOARD_BUSINESSES,
+  LEADERBOARD_BUSINESSES_BY_POINTS,
+  LEADERBOARD_USERS_BY_POINTS,
   ME_QUERY,
 } from "@/app/apollo/queries/general";
-import { getActivityStatus } from "@/components/ui/HotspotRow";
-import { DARK_MAP_STYLE } from "@/constants/mapStyle";
+import { getActivityStatus } from "@/components/ui/BusinessRow";
+import { MedalCard } from "@/components/ui/MedalCard";
+import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "@/constants/mapStyle";
 import { useColors } from "@/contexts/theme";
+import { type Palette, useThemedStyles } from "@/hooks/useThemedStyles";
+import { getAvatarColor } from "@/lib/avatarColor";
+import { useMedals } from "@/hooks/useMedals";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
-import { Video, ResizeMode } from "expo-av";
+import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { LinearGradient } from "expo-linear-gradient";
 import * as ExpoLocation from "expo-location";
 import { router } from "expo-router";
@@ -100,13 +105,11 @@ interface PostEntry {
   id: string;
   createdAt?: string;
 }
-interface HotspotEntry {
+interface BusinessEntry {
   id: string;
   name: string;
   avatar?: string;
   type?: string;
-  isEvent?: boolean;
-  isPopup?: boolean;
   points?: number;
   checkins?: CheckIn[];
   posts?: PostEntry[];
@@ -115,14 +118,29 @@ interface HotspotEntry {
 }
 interface LeaderboardEntry {
   periodPoints: number;
-  hotspot: HotspotEntry;
+  business: BusinessEntry;
+}
+interface ContributorUser {
+  id: string;
+  name: string;
+  pfp?: string;
+  points?: number;
+  visits?: number;
+  followersCount?: number;
+  businesses?: { id: string }[];
+  reviews?: { id: string }[];
+  posts?: { id: string }[];
+}
+interface ContributorEntry {
+  periodPoints: number;
+  user: ContributorUser;
 }
 type Period = "24h" | "7d" | "30d";
 
 const PERIODS: { key: Period; label: string; dot: string }[] = [
-  { key: "24h", label: "Daily", dot: "#3B82F6" },
-  { key: "7d", label: "Weekly", dot: "#3B82F6" },
-  { key: "30d", label: "Monthly", dot: "#3B82F6" },
+  { key: "24h", label: "Daily", dot: "#0A84FF" },
+  { key: "7d", label: "Weekly", dot: "#0A84FF" },
+  { key: "30d", label: "Monthly", dot: "#0A84FF" },
 ];
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -144,7 +162,7 @@ function cutoff(p: Period): number {
   return now - 2_592_000_000;
 }
 
-function checkinCount(h: HotspotEntry, p: Period): number {
+function checkinCount(h: BusinessEntry, p: Period): number {
   if (!h.checkins?.length) return 0;
   const since = cutoff(p);
   return h.checkins.filter(
@@ -152,7 +170,7 @@ function checkinCount(h: HotspotEntry, p: Period): number {
   ).length;
 }
 
-function postCount(h: HotspotEntry, p: Period): number {
+function postCount(h: BusinessEntry, p: Period): number {
   if (!h.posts?.length) return 0;
   const since = cutoff(p);
   return h.posts.filter(
@@ -161,29 +179,31 @@ function postCount(h: HotspotEntry, p: Period): number {
 }
 
 // ─── Explore-style map pin ────────────────────────────────────────────────────
-function HotspotPin({
-  hotspot,
+function BusinessPin({
+  business,
   live,
   isTop,
   onReady,
 }: {
-  hotspot: HotspotEntry;
+  business: BusinessEntry;
   live: boolean;
   isTop?: boolean;
   onReady?: () => void;
 }) {
+  const C = useColors();
+  const styles = useThemedStyles(makeStyles);
   const circle = (
     <View style={[styles.pinCircle, live && { borderColor: "transparent" }]}>
-      {hotspot.avatar ? (
+      {business.avatar ? (
         <Image
-          source={{ uri: hotspot.avatar }}
+          source={{ uri: business.avatar }}
           style={{ width: "100%", height: "100%", borderRadius: 999 }}
           resizeMode="cover"
           onLoad={onReady}
           onError={onReady}
         />
       ) : (
-        <MapPin size={16} color="#fff" />
+        <MapPin size={16} color={C.txt} />
       )}
     </View>
   );
@@ -193,7 +213,7 @@ function HotspotPin({
       {isTop && <CrownIcon size={18} color="#f9bf00" />}
       {live ? (
         <LinearGradient
-          colors={["#833AB4", "#1877F2", "#833AB4"]}
+          colors={["#833AB4", "#0A84FF", "#833AB4"]}
           start={{ x: 0, y: 1 }}
           end={{ x: 1, y: 0 }}
           style={{
@@ -216,18 +236,18 @@ function HotspotPin({
 }
 
 function LeaderboardMarker({
-  hotspot,
+  business,
   lat,
   lng,
   isTop,
 }: {
-  hotspot: HotspotEntry;
+  business: BusinessEntry;
   lat: number;
   lng: number;
   isTop?: boolean;
 }) {
-  const [ready, setReady] = useState(!hotspot.avatar);
-  const live = checkinCount(hotspot, "24h") > 0;
+  const [ready, setReady] = useState(!business.avatar);
+  const live = checkinCount(business, "24h") > 0;
   return (
     <Marker
       coordinate={{ latitude: lat, longitude: lng }}
@@ -235,11 +255,11 @@ function LeaderboardMarker({
       tracksViewChanges={!ready}
       onPress={() => {
         Haptics.selectionAsync();
-        router.push(`/profile-view?type=hotspot&id=${hotspot.id}` as any);
+        router.push(`/profile-view?type=business&id=${business.id}` as any);
       }}
     >
-      <HotspotPin
-        hotspot={hotspot}
+      <BusinessPin
+        business={business}
         live={live}
         isTop={isTop}
         onReady={() => setReady(true)}
@@ -271,10 +291,10 @@ function CoverImage({
         flex: 1,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: C.bg3,
+        backgroundColor: getAvatarColor(initial),
       }}
     >
-      <Text style={{ color: C.txt3, fontFamily: "Roobert-Bold", fontSize }}>
+      <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize }}>
         {initial}
       </Text>
     </View>
@@ -285,7 +305,7 @@ function CoverImage({
 function TopThreeStrip({
   items,
 }: {
-  items: ({ hotspot: HotspotEntry; periodPoints: number } | undefined)[];
+  items: ({ business: BusinessEntry; periodPoints: number } | undefined)[];
 }) {
   const C = useColors();
   const [p1, p2, p3] = items;
@@ -306,20 +326,20 @@ function TopThreeStrip({
       {slots.map(({ item, rank, size }) => {
         const r = size / 2;
         if (!item) return <View key={rank} style={{ flex: 1 }} />;
-        const initial = item.hotspot.name?.[0]?.toUpperCase() ?? "?";
+        const initial = item.business.name?.[0]?.toUpperCase() ?? "?";
         return (
           <TouchableOpacity
-            key={item.hotspot.id}
+            key={item.business.id}
             style={{ flex: 1, alignItems: "center", gap: 8 }}
             onPress={() => {
               Haptics.selectionAsync();
-              router.push(`/profile-view?type=hotspot&id=${item.hotspot.id}` as any);
+              router.push(`/profile-view?type=business&id=${item.business.id}` as any);
             }}
             activeOpacity={0.82}
           >
             <View style={{ position: "relative" }}>
               <LinearGradient
-                colors={["#1877F2", "#1877F2", "#1877F2"]}
+                colors={["#0A84FF", "#0A84FF", "#0A84FF"]}
                 start={{ x: 0, y: 1 }}
                 end={{ x: 1, y: 0 }}
                 style={{
@@ -337,15 +357,13 @@ function TopThreeStrip({
                     height: "100%",
                     borderRadius: r - 2,
                     overflow: "hidden",
-                    borderWidth: 1.5,
-                    borderColor: "#000",
                     backgroundColor: C.bg3,
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
                   <CoverImage
-                    uri={item.hotspot.avatar}
+                    uri={item.business.avatar}
                     initial={initial}
                     fontSize={size * 0.28}
                   />
@@ -367,7 +385,7 @@ function TopThreeStrip({
             <View style={{ alignItems: "center", gap: 2 }}>
               <Text
                 style={{
-                  color: "#fff",
+                  color: C.txt,
                   fontFamily: "Roobert-SemiBold",
                   fontSize: 10,
                   letterSpacing: -0.2,
@@ -376,7 +394,7 @@ function TopThreeStrip({
                 }}
                 numberOfLines={1}
               >
-                {item.hotspot.name}
+                {item.business.name}
               </Text>
             </View>
           </TouchableOpacity>
@@ -389,26 +407,26 @@ function TopThreeStrip({
 // ─── Carousel card (rank 4+) ──────────────────────────────────────────────────
 function LeaderboardCard({
   rank,
-  hotspot,
+  business,
   periodPoints,
 }: {
   rank: number;
-  hotspot: HotspotEntry;
+  business: BusinessEntry;
   periodPoints: number;
   period: Period;
 }) {
   const C = useColors();
-  const score = checkinCount(hotspot, "24h");
+  const score = checkinCount(business, "24h");
   const { color, label } = getActivityStatus(score);
-  const live = score > 0 || postCount(hotspot, "24h") > 0;
-  const cover = hotspot.avatar ?? hotspot.displayPosts?.[0]?.media;
-  const mediaPosts = (hotspot.displayPosts ?? []).filter((p) => p.media);
+  const live = score > 0 || postCount(business, "24h") > 0;
+  const cover = business.avatar ?? business.displayPosts?.[0]?.media;
+  const mediaPosts = (business.displayPosts ?? []).filter((p) => p.media);
   const visiblePosts = mediaPosts.slice(0, 3);
   const overflow = mediaPosts.length - 3;
 
   return (
     <View style={{ width: SW, paddingHorizontal: 15 }}>
-      <View style={{ borderRadius: 40, borderColor: C.border, padding: 16, backgroundColor: "#000", position: "relative" }}>
+      <View style={{ borderRadius: 40, borderColor: C.border, padding: 16, backgroundColor: C.card, borderWidth: StyleSheet.hairlineWidth, position: "relative" }}>
 
         {/* Top row */}
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
@@ -417,7 +435,7 @@ function LeaderboardCard({
             {/* Avatar + rank badge */}
             <View>
               <LinearGradient
-                colors={live ? ["#833AB4", "#1877F2", "#833AB4"] : ["#1a1a1a", "#1a1a1a"]}
+                colors={live ? ["#833AB4", "#0A84FF", "#833AB4"] : [C.card2, C.card2]}
                 start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }}
                 style={{ width: 50, height: 50, borderRadius: 30, padding: 2.5, alignItems: "center", justifyContent: "center" }}
               >
@@ -429,24 +447,24 @@ function LeaderboardCard({
                 </View>
               </LinearGradient>
               {/* Rank badge */}
-              <View style={{ position: "absolute", bottom: -5, left: -5, backgroundColor: "#000", borderRadius: 8, paddingHorizontal: 5, paddingVertical: 2, borderWidth: StyleSheet.hairlineWidth, borderColor: "#333" }}>
-                <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 10, letterSpacing: -0.3 }}>#{rank}</Text>
+              <View style={{ position: "absolute", bottom: -5, left: -5, backgroundColor: C.bg, borderRadius: 8, paddingHorizontal: 5, paddingVertical: 2, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border }}>
+                <Text style={{ color: C.txt, fontFamily: "Roobert-Bold", fontSize: 10, letterSpacing: -0.3 }}>#{rank}</Text>
               </View>
             </View>
 
             {/* Name + status + points */}
             <View style={{ flex: 1 }}>
               <Text style={{ color: C.txt, fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.6, lineHeight: 24 }} numberOfLines={1}>
-                {hotspot.name}
+                {business.name}
               </Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "wrap" }}>
                 <PulseDot color={color} size={6} />
                 <Text style={{ color, fontFamily: "Roobert-Bold", fontSize: 11 }}>{label}</Text>
-                {hotspot.type && (
-                  <Text style={{ color: "#fff", fontFamily: "Roobert-SemiBold", fontSize: 11 }}>{hotspot.type}</Text>
+                {business.type && (
+                  <Text style={{ color: C.txt2, fontFamily: "Roobert-SemiBold", fontSize: 11 }}>{business.type}</Text>
                 )}
               </View>
-              <Text style={{ color: "#3B82F6", fontFamily: "Roobert-Bold", fontSize: 11, letterSpacing: -0.2, marginTop: 3 }}>
+              <Text style={{ color: "#0A84FF", fontFamily: "Roobert-Bold", fontSize: 11, letterSpacing: -0.2, marginTop: 3 }}>
                 {periodPoints.toLocaleString()} pts
               </Text>
             </View>
@@ -456,16 +474,16 @@ function LeaderboardCard({
           {visiblePosts.length > 0 && (
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               {visiblePosts.map((post, i) => (
-                <View key={post.id} style={{ width: 44, height: 44, borderRadius: 22, overflow: "hidden", backgroundColor: C.bg3, borderWidth: 4, borderColor: "#000", marginLeft: i === 0 ? 0 : -12, zIndex: 3 - i }}>
+                <View key={post.id} style={{ width: 44, height: 44, borderRadius: 22, overflow: "hidden", backgroundColor: C.bg3, borderWidth: 4, borderColor: C.card, marginLeft: i === 0 ? 0 : -12, zIndex: 3 - i }}>
                   {isVideo(post.media!) ? (
-                    <Video source={{ uri: post.media! }} style={{ width: "100%", height: "100%" }} resizeMode={ResizeMode.COVER} shouldPlay isLooping isMuted />
+                    <VideoPlayer source={{ uri: post.media! }} style={{ width: "100%", height: "100%" }} contentFit="cover" shouldPlay isLooping isMuted />
                   ) : (
                     <Image source={{ uri: post.media! }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
                   )}
                 </View>
               ))}
               {overflow > 0 && (
-                <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.bg3, borderWidth: 4, borderColor: "#000", marginLeft: -12, zIndex: 0, alignItems: "center", justifyContent: "center" }}>
+                <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.bg3, borderWidth: 4, borderColor: C.card, marginLeft: -12, zIndex: 0, alignItems: "center", justifyContent: "center" }}>
                   <Text style={{ color: C.txt2, fontFamily: "Roobert-Bold", fontSize: 11 }}>+{overflow}</Text>
                 </View>
               )}
@@ -474,15 +492,15 @@ function LeaderboardCard({
         </View>
 
         {/* Location row */}
-        {hotspot.location?.address ? (
+        {business.location?.address ? (
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, paddingVertical: 6 }}>
-            <View style={{ width: 34, height: 34, borderRadius: 9, backgroundColor: "#111", alignItems: "center", justifyContent: "center" }}>
+            <View style={{ width: 34, height: 34, borderRadius: 9, backgroundColor: C.card2, alignItems: "center", justifyContent: "center" }}>
               <Navigation size={15} color={C.txt} strokeWidth={1.5} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={{ color: C.txt, fontFamily: "Roobert-Bold", fontSize: 15 }}>Location</Text>
-              <Text numberOfLines={2} style={{ color: "white", fontFamily: "Roobert-Medium", fontSize: 11.5, lineHeight: 16, marginTop: 3, marginRight: 70 }}>
-                {hotspot.location.address}
+              <Text numberOfLines={2} style={{ color: C.txt2, fontFamily: "Roobert-Medium", fontSize: 11.5, lineHeight: 16, marginTop: 3, marginRight: 70 }}>
+                {business.location.address}
               </Text>
             </View>
           </View>
@@ -491,10 +509,10 @@ function LeaderboardCard({
         {/* Navigate button */}
         <TouchableOpacity
           activeOpacity={0.85}
-          onPress={() => router.push(`/profile-view?type=hotspot&id=${hotspot.id}` as any)}
-          style={{ position: "absolute", bottom: 20, right: 19, width: 48, height: 48, borderRadius: 24, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }}
+          onPress={() => router.push(`/profile-view?type=business&id=${business.id}` as any)}
+          style={{ position: "absolute", bottom: 20, right: 19, width: 48, height: 48, borderRadius: 24, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" }}
         >
-          <ArrowRight size={18} color="#000" strokeWidth={2.5} />
+          <ArrowRight size={18} color={C.accentInv} strokeWidth={2.5} />
         </TouchableOpacity>
       </View>
     </View>
@@ -504,12 +522,14 @@ function LeaderboardCard({
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function LeaderboardScreen() {
   const C = useColors();
+  const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const mapRef = useRef<MapView>(null);
   const [headerH, setHeaderH] = useState(0);
   const [mapExpanded, setMapExpanded] = useState(false);
   const [period, setPeriod] = useState<Period>("7d");
   const [scope, setScope] = useState<"city" | "world">("city");
+  const [mode, setMode] = useState<"businesses" | "contributors" | "rewards">("businesses");
   const [selectedCity, setSelectedCity] = useState<string | null>(null);
   const [userCoords, setUserCoords] = useState<{
     lat: number;
@@ -522,35 +542,44 @@ export default function LeaderboardScreen() {
   const mePfp = meData?.me?.pfp;
 
   const { data, loading, error } = useQuery<{
-    leaderboardHotspotsByPoints: LeaderboardEntry[];
-  }>(LEADERBOARD_HOTSPOTS_BY_POINTS, {
+    leaderboardBusinessesByPoints: LeaderboardEntry[];
+  }>(LEADERBOARD_BUSINESSES_BY_POINTS, {
     variables: { period, take: 50 },
     fetchPolicy: "cache-and-network",
   });
 
-  // Fallback: fetch all hotspots for when no point transactions exist yet
+  // Fallback: fetch all businesses for when no point transactions exist yet
   const { data: fallbackData } = useQuery<{
-    leaderboardHotspots: HotspotEntry[];
-  }>(LEADERBOARD_HOTSPOTS, { fetchPolicy: "cache-and-network" });
+    leaderboardBusinesses: BusinessEntry[];
+  }>(LEADERBOARD_BUSINESSES, { fetchPolicy: "cache-and-network" });
 
-  const pointEntries = (data?.leaderboardHotspotsByPoints ?? []).filter(
-    (e) => !e.hotspot.isEvent && !e.hotspot.isPopup,
-  );
+  // Contributors tab — top users by points this period
+  const { data: contributorsData } = useQuery<{
+    leaderboardUsersByPoints: ContributorEntry[];
+  }>(LEADERBOARD_USERS_BY_POINTS, {
+    variables: { period, take: 50 },
+    fetchPolicy: "cache-and-network",
+  });
+  const contributors = contributorsData?.leaderboardUsersByPoints ?? [];
+
+  // Rewards tab — the medal/badge system, earned vs. locked
+  const { medals, totalPoints: rewardPoints } = useMedals();
+
+  const pointEntries = data?.leaderboardBusinessesByPoints ?? [];
   const hasPointData = pointEntries.length > 0;
 
   // If no point data yet, build entries from the fallback query ranked by checkin count
   const allEntries: LeaderboardEntry[] = hasPointData
     ? pointEntries
-    : (fallbackData?.leaderboardHotspots ?? [])
-        .filter((h) => !h.isEvent && !h.isPopup)
+    : (fallbackData?.leaderboardBusinesses ?? [])
         .map((h) => ({
-          hotspot: h,
+          business: h,
           periodPoints: h.points ?? checkinCount(h, period) * 10,
         }))
         .sort((a, b) => b.periodPoints - a.periodPoints);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const allHotspots = useMemo(() => allEntries.map((e) => e.hotspot), [data, fallbackData, period]);
+  const allBusinesses = useMemo(() => allEntries.map((e) => e.business), [data, fallbackData, period]);
 
   useEffect(() => {
     (async () => {
@@ -572,9 +601,9 @@ export default function LeaderboardScreen() {
     })();
   }, []);
 
-  // Geocode every hotspot address — address is ground truth, DB coords are user GPS at check-in
+  // Geocode every business address — address is ground truth, DB coords are user GPS at check-in
   useEffect(() => {
-    const needsGeocode = allHotspots.filter(
+    const needsGeocode = allBusinesses.filter(
       (h) => !!h.location?.address && !geocodeCache.has(h.id),
     );
     if (!needsGeocode.length) return;
@@ -595,13 +624,13 @@ export default function LeaderboardScreen() {
       }
       if (didUpdate) setGeocodeTick((t) => t + 1);
     })();
-  }, [allHotspots]);
+  }, [allBusinesses]);
 
   const RADIUS_KM = 80.47; // 50 miles
 
-  // Resolve each hotspot to its real coords: geocoded address > raw DB fallback
+  // Resolve each business to its real coords: geocoded address > raw DB fallback
   const withCoords = useMemo(() => {
-    return allHotspots
+    return allBusinesses
       .map((h) => {
         const geo = geocodeCache.get(h.id);
         const rawLat = h.location?.latitude;
@@ -610,12 +639,12 @@ export default function LeaderboardScreen() {
           rawLat != null && rawLng != null && !(rawLat === 0 && rawLng === 0);
         const lat = geo?.lat ?? (hasRaw ? rawLat! : undefined);
         const lng = geo?.lng ?? (hasRaw ? rawLng! : undefined);
-        return lat != null && lng != null ? { hotspot: h, lat, lng } : null;
+        return lat != null && lng != null ? { business: h, lat, lng } : null;
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [allHotspots, geocodeTick]);
+  }, [allBusinesses, geocodeTick]);
 
-  // All hotspots within 50 miles using real coords
+  // All businesses within 50 miles using real coords
   const nearbyAll = useMemo(() => {
     return withCoords.filter(({ lat, lng }) => {
       if (!userCoords) return true;
@@ -624,7 +653,7 @@ export default function LeaderboardScreen() {
   }, [withCoords, userCoords]);
 
   const pointsMap = useMemo(
-    () => new Map(allEntries.map((e) => [e.hotspot.id, e.periodPoints])),
+    () => new Map(allEntries.map((e) => [e.business.id, e.periodPoints])),
     [allEntries],
   );
 
@@ -633,8 +662,8 @@ export default function LeaderboardScreen() {
   // Extract unique cities from scoped list for the city pills
   const nearbyCities = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const { hotspot } of scopedList) {
-      const addr = hotspot.location?.address;
+    for (const { business } of scopedList) {
+      const addr = business.location?.address;
       if (!addr) continue;
       const parts = addr.split(",").map((s) => s.trim()).filter(Boolean);
       const city = parts.length >= 4 ? parts[1] : parts[0];
@@ -650,17 +679,17 @@ export default function LeaderboardScreen() {
   // Filter by selected city
   const cityFiltered = useMemo(() => {
     if (!selectedCity) return scopedList;
-    return scopedList.filter(({ hotspot }) =>
-      (hotspot.location?.address ?? "").includes(selectedCity),
+    return scopedList.filter(({ business }) =>
+      (business.location?.address ?? "").includes(selectedCity),
     );
   }, [scopedList, selectedCity]);
 
   // Ranked list: cityFiltered sorted by server-computed period points
   const ranked = useMemo(() => {
     return cityFiltered
-      .map(({ hotspot }) => ({
-        hotspot,
-        periodPoints: pointsMap.get(hotspot.id) ?? 0,
+      .map(({ business }) => ({
+        business,
+        periodPoints: pointsMap.get(business.id) ?? 0,
       }))
       .sort((a, b) => b.periodPoints - a.periodPoints)
       .slice(0, 50);
@@ -670,21 +699,21 @@ export default function LeaderboardScreen() {
   const rest = ranked.slice(3);
 
   const cityTotalPoints = useMemo(
-    () => cityFiltered.reduce((sum, { hotspot }) => sum + (pointsMap.get(hotspot.id) ?? 0), 0),
+    () => cityFiltered.reduce((sum, { business }) => sum + (pointsMap.get(business.id) ?? 0), 0),
     [cityFiltered, pointsMap],
   );
 
   const heatPoints = useMemo(() => {
-    const maxPts = Math.max(...withCoords.map(({ hotspot }) => pointsMap.get(hotspot.id) ?? 0), 1);
+    const maxPts = Math.max(...withCoords.map(({ business }) => pointsMap.get(business.id) ?? 0), 1);
     return withCoords
-      .map(({ hotspot, lat, lng }) => ({
+      .map(({ business, lat, lng }) => ({
         latitude: lat,
         longitude: lng,
-        weight: Math.max(0.1, ((pointsMap.get(hotspot.id) ?? 0) / maxPts) * 10),
+        weight: Math.max(0.1, ((pointsMap.get(business.id) ?? 0) / maxPts) * 10),
       }));
   }, [withCoords, pointsMap]);
 
-  // Fit map to all nearby hotspots using real coords
+  // Fit map to all nearby businesses using real coords
   const mapRegion = useMemo(() => {
     if (nearbyAll.length === 0) {
       return {
@@ -752,11 +781,9 @@ export default function LeaderboardScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#000" }}>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
       <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent
+        barStyle={C.statusBar}
       />
 
       {/* ── Full-screen map behind everything ── */}
@@ -774,9 +801,9 @@ export default function LeaderboardScreen() {
       >
         <MapView
           ref={mapRef}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           provider={PROVIDER_GOOGLE}
-          customMapStyle={DARK_MAP_STYLE}
+          customMapStyle={C.dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
           region={mapRegion}
           showsUserLocation={false}
           showsMyLocationButton={false}
@@ -789,13 +816,13 @@ export default function LeaderboardScreen() {
           pitchEnabled={false}
           moveOnMarkerPress={false}
         >
-          {cityFiltered.slice(0, 30).map(({ hotspot, lat, lng }) => (
+          {cityFiltered.slice(0, 30).map(({ business, lat, lng }) => (
             <LeaderboardMarker
-              key={hotspot.id}
-              hotspot={hotspot}
+              key={business.id}
+              business={business}
               lat={lat}
               lng={lng}
-              isTop={hotspot.id === ranked[0]?.hotspot.id}
+              isTop={business.id === ranked[0]?.business.id}
             />
           ))}
           {userCoords && (
@@ -815,7 +842,7 @@ export default function LeaderboardScreen() {
                   borderWidth: 2.5,
                   borderColor: "#fff",
                   overflow: "hidden",
-                  backgroundColor: "#1a1a1a",
+                  backgroundColor: C.card,
                 }}
               >
                 {mePfp ? (
@@ -828,7 +855,7 @@ export default function LeaderboardScreen() {
                   <View
                     style={{
                       flex: 1,
-                      backgroundColor: "#333",
+                      backgroundColor: C.card2,
                       alignItems: "center",
                       justifyContent: "center",
                     }}
@@ -838,7 +865,7 @@ export default function LeaderboardScreen() {
                         width: 8,
                         height: 8,
                         borderRadius: 4,
-                        backgroundColor: "#fff",
+                        backgroundColor: C.txt,
                       }}
                     />
                   </View>
@@ -852,7 +879,7 @@ export default function LeaderboardScreen() {
               radius={60}
               opacity={0.72}
               gradient={{
-                colors: ["#3B82F6", "#833AB4", "#E1306C", "#FF6B35"],
+                colors: ["#0A84FF", "#833AB4", "#E1306C", "#FF6B35"],
                 startPoints: [0.1, 0.4, 0.7, 1.0],
                 colorMapSize: 256,
               }}
@@ -866,6 +893,45 @@ export default function LeaderboardScreen() {
         onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)}
         style={[styles.topHeader, { paddingTop: insets.top, zIndex: 2, display: mapExpanded ? "none" : "flex" }]}
       >
+        {/* Mode switch — Businesses / Contributors / Rewards */}
+        <View style={{ flexDirection: "row", gap: 6, marginBottom: 12 }}>
+          {(
+            [
+              { key: "businesses", label: "Businesses" },
+              { key: "contributors", label: "Contributors" },
+              { key: "rewards", label: "Rewards" },
+            ] as const
+          ).map((m) => {
+            const active = mode === m.key;
+            return (
+              <TouchableOpacity
+                key={m.key}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setMode(m.key);
+                }}
+                activeOpacity={0.82}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 7,
+                  borderRadius: 15,
+                  backgroundColor: active ? C.accent : C.card,
+                }}
+              >
+                <Text
+                  style={{
+                    color: active ? C.accentInv : C.txt2,
+                    fontFamily: "Roobert-Bold",
+                    fontSize: 11,
+                  }}
+                >
+                  {m.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
         {/* Title row */}
         <View
           style={{
@@ -880,7 +946,7 @@ export default function LeaderboardScreen() {
                 width: 7,
                 height: 7,
                 borderRadius: 4,
-                backgroundColor: "#fff",
+                backgroundColor: C.txt,
               }}
             />
             <Text style={styles.screenTitle}>leaderboard</Text>
@@ -888,12 +954,12 @@ export default function LeaderboardScreen() {
           <View
             style={{
               flexDirection: "row",
-              backgroundColor: "#000",
+              backgroundColor: C.card,
               borderRadius: 20,
               padding: 3,
               gap: 2,
-              borderColor: "#111",
-              borderWidth: 1,
+              borderColor: C.border,
+              borderWidth: StyleSheet.hairlineWidth,
             }}
           >
             {(["city", "world"] as const).map((s) => (
@@ -909,12 +975,12 @@ export default function LeaderboardScreen() {
                   paddingHorizontal: 11,
                   paddingVertical: 7,
                   borderRadius: 15,
-                  backgroundColor: scope === s ? "#fff" : "transparent",
+                  backgroundColor: scope === s ? C.accent : "transparent",
                 }}
               >
                 <Text
                   style={{
-                    color: scope === s ? "#000" : "#fff",
+                    color: scope === s ? C.accentInv : C.txt,
                     fontFamily: "Roobert-Bold",
                     fontSize: 11,
                   }}
@@ -959,8 +1025,8 @@ export default function LeaderboardScreen() {
           style={styles.expandBtn}
         >
           {mapExpanded
-            ? <Minimize2 size={15} color="#fff" strokeWidth={2} />
-            : <Maximize2 size={15} color="#fff" strokeWidth={2} />
+            ? <Minimize2 size={15} color={C.txt} strokeWidth={2} />
+            : <Maximize2 size={15} color={C.txt} strokeWidth={2} />
           }
         </TouchableOpacity>
       </View>
@@ -979,14 +1045,14 @@ export default function LeaderboardScreen() {
               style={{
                 flexDirection: "row", alignItems: "center", gap: 6,
                 paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20,
-                backgroundColor: selectedCity === null ? "#fff" : "rgba(0,0,0,0.72)",
+                backgroundColor: selectedCity === null ? C.accent : C.card,
                 borderWidth: StyleSheet.hairlineWidth,
-                borderColor: selectedCity === null ? "#fff" : "rgba(255,255,255,0.25)",
+                borderColor: selectedCity === null ? C.accent : C.border,
               }}
             >
-              <PulseDot color="#3B82F6" size={5} />
+              <PulseDot color="#0A84FF" size={5} />
               <Text style={{
-                color: selectedCity === null ? "#000" : "#fff",
+                color: selectedCity === null ? C.accentInv : C.txt,
                 fontFamily: "Roobert-Bold", fontSize: 12,
               }}>All</Text>
             </TouchableOpacity>
@@ -998,14 +1064,14 @@ export default function LeaderboardScreen() {
                 style={{
                   flexDirection: "row", alignItems: "center", gap: 6,
                   paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20,
-                  backgroundColor: selectedCity === city ? "#fff" : "rgba(0,0,0,0.72)",
+                  backgroundColor: selectedCity === city ? C.accent : C.card,
                   borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: selectedCity === city ? "#fff" : "rgba(255,255,255,0.25)",
+                  borderColor: selectedCity === city ? C.accent : C.border,
                 }}
               >
-                <PulseDot color="#3B82F6" size={5} />
+                <PulseDot color="#0A84FF" size={5} />
                 <Text style={{
-                  color: selectedCity === city ? "#000" : "#fff",
+                  color: selectedCity === city ? C.accentInv : C.txt,
                   fontFamily: "Roobert-Bold", fontSize: 12,
                 }}>{city}</Text>
               </TouchableOpacity>
@@ -1029,17 +1095,17 @@ export default function LeaderboardScreen() {
               style={[
                 styles.pill,
                 {
-                  backgroundColor: active ? "#fff" : "#000",
+                  backgroundColor: active ? C.accent : C.card,
                 },
               ]}
             >
               <View
                 style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
               >
-                <PulseDot color={active ? "#3B82F6" : "#fff"} size={5} />
+                <PulseDot color={active ? "#0A84FF" : C.txt} size={5} />
                 <Text
                   style={{
-                    color: active ? "#000" : "rgba(255,255,255,0.6)",
+                    color: active ? C.accentInv : C.txt2,
                     fontFamily: "Roobert-Bold",
                     fontSize: 11,
                   }}
@@ -1055,7 +1121,7 @@ export default function LeaderboardScreen() {
       {/* ── Floating carousel (rank 4+) ── */}
       {!mapExpanded && <FlatList
         data={[...rest].sort((a, b) => b.periodPoints - a.periodPoints)}
-        keyExtractor={({ hotspot }) => hotspot.id}
+        keyExtractor={({ business }) => business.id}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
@@ -1070,17 +1136,140 @@ export default function LeaderboardScreen() {
         renderItem={({ item, index }) => (
           <LeaderboardCard
             rank={index + 4}
-            hotspot={item.hotspot}
+            business={item.business}
             periodPoints={item.periodPoints}
             period={period}
           />
         )}
       />}
+
+      {/* ── Contributors / Rewards overlay — covers the map+business view
+          entirely when active, leaving the businesses tab untouched ── */}
+      {mode !== "businesses" && (
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: C.bg, zIndex: 10, paddingTop: insets.top + 96 },
+          ]}
+        >
+          {mode === "contributors" ? (
+            <FlatList
+              data={contributors}
+              keyExtractor={(e) => e.user.id}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 100 }}
+              renderItem={({ item, index }) => (
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    router.push(`/user/${item.user.id}` as any);
+                  }}
+                  activeOpacity={0.82}
+                  style={styles.contributorRow}
+                >
+                  <Text style={[styles.contributorRank, { color: index < 3 ? "#0A84FF" : C.txt3 }]}>
+                    #{index + 1}
+                  </Text>
+                  <View style={[styles.contributorAvatar, { backgroundColor: item.user.pfp ? C.card2 : getAvatarColor(item.user.name) }]}>
+                    {item.user.pfp ? (
+                      <Image source={{ uri: item.user.pfp }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    ) : (
+                      <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 14 }}>
+                        {item.user.name[0]?.toUpperCase()}
+                      </Text>
+                    )}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.contributorName, { color: C.txt }]} numberOfLines={1}>
+                      {item.user.name}
+                    </Text>
+                    <Text style={[styles.contributorMeta, { color: C.txt3 }]}>
+                      {item.user.businesses?.length ?? 0} businesses · {item.user.reviews?.length ?? 0} reviews · {item.user.posts?.length ?? 0} posts
+                    </Text>
+                  </View>
+                  <Text style={[styles.contributorPts, { color: C.txt }]}>
+                    {item.periodPoints.toLocaleString()} pts
+                  </Text>
+                </TouchableOpacity>
+              )}
+              ListEmptyComponent={
+                <Text style={{ color: C.txt3, fontFamily: "Roobert-Medium", fontSize: 13, textAlign: "center", marginTop: 40 }}>
+                  No contributors yet this period.
+                </Text>
+              }
+            />
+          ) : (
+            <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 100 }}>
+              <View style={[styles.rewardsSummary, { backgroundColor: C.card }]}>
+                <Text style={[styles.rewardsSummaryLabel, { color: C.txt3 }]}>TOTAL EARNED</Text>
+                <Text style={[styles.rewardsSummaryPts, { color: C.txt }]}>{rewardPoints.toLocaleString()} pts</Text>
+              </View>
+              <View style={styles.medalGrid}>
+                {medals.map((m) => (
+                  <MedalCard key={m.id} medal={m} />
+                ))}
+              </View>
+            </ScrollView>
+          )}
+        </View>
+      )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (C: Palette) => StyleSheet.create({
+  contributorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 10,
+  },
+  contributorRank: {
+    width: 28,
+    fontFamily: "Roobert-Bold",
+    fontSize: 13,
+  },
+  contributorAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  contributorName: {
+    fontFamily: "Roobert-SemiBold",
+    fontSize: 14,
+  },
+  contributorMeta: {
+    fontFamily: "Roobert-Regular",
+    fontSize: 11,
+    marginTop: 2,
+  },
+  contributorPts: {
+    fontFamily: "Roobert-Bold",
+    fontSize: 13,
+  },
+  rewardsSummary: {
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+  },
+  rewardsSummaryLabel: {
+    fontFamily: "Roobert-SemiBold",
+    fontSize: 10,
+    letterSpacing: 0.5,
+  },
+  rewardsSummaryPts: {
+    fontFamily: "Roobert-Bold",
+    fontSize: 28,
+    letterSpacing: -0.6,
+    marginTop: 4,
+  },
+  medalGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
   mapFade: {
     position: "absolute",
     bottom: 0,
@@ -1090,7 +1279,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.2)",
   },
   topHeader: {
-    backgroundColor: "#000",
+    backgroundColor: C.bg,
     flexDirection: "column",
     paddingHorizontal: SIDE,
     paddingBottom: 14,
@@ -1101,7 +1290,7 @@ const styles = StyleSheet.create({
     fontFamily: "Roobert-Bold",
     fontSize: 22,
     letterSpacing: -0.6,
-    color: "#fff",
+    color: C.txt,
   },
   headerIcon: {
     width: 38,
@@ -1138,9 +1327,9 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: "#1a1a1a",
+    backgroundColor: C.card,
     borderWidth: 2,
-    borderColor: "#fff",
+    borderColor: C.accent,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
@@ -1153,20 +1342,20 @@ const styles = StyleSheet.create({
     borderTopWidth: 10,
     borderLeftColor: "transparent",
     borderRightColor: "transparent",
-    borderTopColor: "#fff",
+    borderTopColor: C.accent,
     marginTop: -1,
   },
   pointsOverlayPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: "#000",
+    backgroundColor: C.bg,
     borderRadius: 20,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
   pointsOverlayText: {
-    color: "#fff",
+    color: C.txt,
     fontFamily: "Roobert-Bold",
     fontSize: 13,
     letterSpacing: -0.2,
@@ -1175,7 +1364,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: "#000",
+    backgroundColor: C.bg,
     alignItems: "center",
     justifyContent: "center",
   },

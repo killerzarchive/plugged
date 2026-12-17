@@ -125,7 +125,7 @@ export default function LoginScreen() {
     onCompleted: async (data: { login: AuthPayload }) => {
       if (data?.login?.token) {
         await signIn(data.login.token);
-        router.replace("/(tabs)");
+        router.replace("/(tabs)/feed");
       }
     },
   });
@@ -207,7 +207,7 @@ export default function LoginScreen() {
               login({ variables: { email: email.trim().toLowerCase(), password: password.trim() } });
             }}
             disabled={!canSubmit}
-            style={[styles.primaryBtn, { backgroundColor: C.accent, opacity: canSubmit ? 1 : 0.35 }]}
+            style={[styles.primaryBtn, C.elevation1, { backgroundColor: C.accent, opacity: canSubmit ? 1 : 0.35 }]}
           >
             {loading
               ? <ActivityIndicator color={C.accentInv} />

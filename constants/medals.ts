@@ -3,7 +3,7 @@ export type MedalTier = "bronze" | "silver" | "gold" | "platinum" | "diamond";
 export type MedalCategory =
   | "checkins"
   | "streaks"
-  | "hotspots"
+  | "businesses"
   | "exploration"
   | "social"
   | "reviews"
@@ -15,13 +15,12 @@ export type MedalCategory =
 export type RequirementType =
   | "total_checkins"
   | "streak_days"
-  | "hotspots_created"
+  | "businesses_created"
   | "unique_venues"
   | "followers"
   | "reviews_written"
   | "posts_created"
   | "total_points"
-  | "events_attended"
   | "special";
 
 export interface MedalDef {
@@ -191,66 +190,66 @@ export const MEDALS: MedalDef[] = [
     requirement: { type: "streak_days", value: 100 },
   },
 
-  // ── Hotspot creation ──────────────────────────────────────────────────────
+  // ── Business creation ──────────────────────────────────────────────────────
   {
-    id: "first_hotspot",
+    id: "first_business",
     name: "Scene Setter",
-    description: "Create your first hotspot",
-    category: "hotspots",
+    description: "Create your first business",
+    category: "businesses",
     tier: "bronze",
     points: 50,
     icon: "📶",
-    requirement: { type: "hotspots_created", value: 1 },
+    requirement: { type: "businesses_created", value: 1 },
   },
   {
-    id: "hotspot_3",
+    id: "business_3",
     name: "Local Guide",
-    description: "Create 3 hotspots",
-    category: "hotspots",
+    description: "Create 3 businesses",
+    category: "businesses",
     tier: "bronze",
     points: 100,
     icon: "🗾",
-    requirement: { type: "hotspots_created", value: 3 },
+    requirement: { type: "businesses_created", value: 3 },
   },
   {
-    id: "hotspot_5",
+    id: "business_5",
     name: "City Expert",
-    description: "Create 5 hotspots",
-    category: "hotspots",
+    description: "Create 5 businesses",
+    category: "businesses",
     tier: "silver",
     points: 200,
     icon: "🏗️",
-    requirement: { type: "hotspots_created", value: 5 },
+    requirement: { type: "businesses_created", value: 5 },
   },
   {
-    id: "hotspot_10",
+    id: "business_10",
     name: "Venue Master",
-    description: "Create 10 hotspots",
-    category: "hotspots",
+    description: "Create 10 businesses",
+    category: "businesses",
     tier: "gold",
     points: 350,
     icon: "🧱",
-    requirement: { type: "hotspots_created", value: 10 },
+    requirement: { type: "businesses_created", value: 10 },
   },
   {
-    id: "hotspot_25",
+    id: "business_25",
     name: "Scene Builder",
-    description: "Create 25 hotspots",
-    category: "hotspots",
+    description: "Create 25 businesses",
+    category: "businesses",
     tier: "platinum",
     points: 700,
     icon: "🏛️",
-    requirement: { type: "hotspots_created", value: 25 },
+    requirement: { type: "businesses_created", value: 25 },
   },
   {
-    id: "hotspot_50",
+    id: "business_50",
     name: "City Legend",
-    description: "Create 50 hotspots — you built this city",
-    category: "hotspots",
+    description: "Create 50 businesses — you built this city",
+    category: "businesses",
     tier: "diamond",
     points: 1400,
     icon: "🌃",
-    requirement: { type: "hotspots_created", value: 50 },
+    requirement: { type: "businesses_created", value: 50 },
   },
 
   // ── Exploration ───────────────────────────────────────────────────────────
@@ -381,7 +380,7 @@ export const MEDALS: MedalDef[] = [
   {
     id: "first_review",
     name: "Critic",
-    description: "Rate your first hotspot",
+    description: "Rate your first business",
     category: "reviews",
     tier: "bronze",
     points: 30,
@@ -391,7 +390,7 @@ export const MEDALS: MedalDef[] = [
   {
     id: "review_5",
     name: "Regular Critic",
-    description: "Rate 5 hotspots",
+    description: "Rate 5 businesses",
     category: "reviews",
     tier: "bronze",
     points: 100,
@@ -401,7 +400,7 @@ export const MEDALS: MedalDef[] = [
   {
     id: "review_10",
     name: "Trusted Voice",
-    description: "Rate 10 hotspots",
+    description: "Rate 10 businesses",
     category: "reviews",
     tier: "silver",
     points: 175,
@@ -411,7 +410,7 @@ export const MEDALS: MedalDef[] = [
   {
     id: "review_25",
     name: "Respected Critic",
-    description: "Rate 25 hotspots",
+    description: "Rate 25 businesses",
     category: "reviews",
     tier: "gold",
     points: 350,
@@ -421,7 +420,7 @@ export const MEDALS: MedalDef[] = [
   {
     id: "review_50",
     name: "Top Critic",
-    description: "Rate 50 hotspots",
+    description: "Rate 50 businesses",
     category: "reviews",
     tier: "platinum",
     points: 700,
@@ -563,48 +562,6 @@ export const MEDALS: MedalDef[] = [
     requirement: { type: "total_points", value: 25000 },
   },
 
-  // ── Events ────────────────────────────────────────────────────────────────
-  {
-    id: "event_1",
-    name: "Event Goer",
-    description: "Attend your first event",
-    category: "nightlife",
-    tier: "bronze",
-    points: 50,
-    icon: "🎟️",
-    requirement: { type: "events_attended", value: 1 },
-  },
-  {
-    id: "event_5",
-    name: "Event Enthusiast",
-    description: "Attend 5 events",
-    category: "nightlife",
-    tier: "silver",
-    points: 150,
-    icon: "🥂",
-    requirement: { type: "events_attended", value: 5 },
-  },
-  {
-    id: "event_10",
-    name: "Event Master",
-    description: "Attend 10 events",
-    category: "nightlife",
-    tier: "gold",
-    points: 300,
-    icon: "🎭",
-    requirement: { type: "events_attended", value: 10 },
-  },
-  {
-    id: "event_25",
-    name: "Festival King",
-    description: "Attend 25 events",
-    category: "nightlife",
-    tier: "platinum",
-    points: 600,
-    icon: "🔊",
-    requirement: { type: "events_attended", value: 25 },
-  },
-
   // ── Special ───────────────────────────────────────────────────────────────
   {
     id: "pioneer",
@@ -661,13 +618,12 @@ export const MEDALS: MedalDef[] = [
 export function computeEarnedMedals(stats: {
   totalCheckins: number;
   longestStreak: number;
-  hotspotsCreated: number;
+  businessesCreated: number;
   uniqueVenues: number;
   followers: number;
   reviewsWritten: number;
   postsCreated: number;
   totalPoints: number;
-  eventsAttended: number;
   specialIds?: string[];
 }): Set<string> {
   const earned = new Set<string>();
@@ -680,13 +636,12 @@ export function computeEarnedMedals(stats: {
     switch (type) {
       case "total_checkins":   qualifies = stats.totalCheckins >= value; break;
       case "streak_days":      qualifies = stats.longestStreak >= value; break;
-      case "hotspots_created": qualifies = stats.hotspotsCreated >= value; break;
+      case "businesses_created": qualifies = stats.businessesCreated >= value; break;
       case "unique_venues":    qualifies = stats.uniqueVenues >= value; break;
       case "followers":        qualifies = stats.followers >= value; break;
       case "reviews_written":  qualifies = stats.reviewsWritten >= value; break;
       case "posts_created":    qualifies = stats.postsCreated >= value; break;
       case "total_points":     qualifies = stats.totalPoints >= value; break;
-      case "events_attended":  qualifies = stats.eventsAttended >= value; break;
       case "special":          qualifies = special.has(medal.id); break;
     }
 
@@ -726,7 +681,7 @@ export function computeStreak(checkinDates: string[]): number {
 export function computeMedalPointsForUser(user: {
   visits?: number;
   followersCount?: number;
-  hotspots?: { id: string }[];
+  businesses?: { id: string }[];
   reviews?: { id: string }[];
   posts?: { id: string }[];
   points?: number;
@@ -734,13 +689,12 @@ export function computeMedalPointsForUser(user: {
   const earned = computeEarnedMedals({
     totalCheckins:  user.visits ?? 0,
     longestStreak:  0,
-    hotspotsCreated: user.hotspots?.length ?? 0,
+    businessesCreated: user.businesses?.length ?? 0,
     uniqueVenues:   0,
     followers:      user.followersCount ?? 0,
     reviewsWritten: user.reviews?.length ?? 0,
     postsCreated:   user.posts?.length ?? 0,
     totalPoints:    user.points ?? 0,
-    eventsAttended: 0,
   });
   return Array.from(earned).reduce((sum, id) => {
     const medal = MEDALS.find((m) => m.id === id);

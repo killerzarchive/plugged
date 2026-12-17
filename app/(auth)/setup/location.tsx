@@ -1,4 +1,6 @@
-import tw from "@/lib/tw";
+import { layout } from "@/constants/layout";
+import { type } from "@/constants/typography";
+import { useColors } from "@/contexts/theme";
 import { useMutation } from "@apollo/client/react";
 import * as ExpoLocation from "expo-location";
 import { router } from "expo-router";
@@ -7,6 +9,7 @@ import React from "react";
 import {
   ActivityIndicator,
   SafeAreaView,
+  StatusBar,
   Text,
   TouchableOpacity,
   View,
@@ -35,6 +38,7 @@ interface LocationScreenProps {
 }
 
 export default function LocationScreen({ onComplete }: LocationScreenProps) {
+  const C = useColors();
   const [location, setLocation] = React.useState<LocationCoords | null>(null);
   const [address, setAddress] = React.useState<string>("");
   const [loading, setLoading] = React.useState(false);
@@ -98,7 +102,7 @@ export default function LocationScreen({ onComplete }: LocationScreenProps) {
       });
       await SecureStore.setItemAsync("onboardingComplete", "true");
       try {
-        router.replace("/(tabs)");
+        router.replace("/(tabs)/feed");
       } catch {
         onComplete?.();
       }
@@ -118,28 +122,29 @@ export default function LocationScreen({ onComplete }: LocationScreenProps) {
   }, [address]);
 
   return (
-    <SafeAreaView style={tw`flex-1 bg-black`}>
-      <View style={tw`flex-1 px-7 justify-between py-8`}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+      <StatusBar barStyle={C.statusBar} />
+      <View style={{ flex: 1, paddingHorizontal: layout.screenPadding, justifyContent: "space-between", paddingVertical: 24 }}>
 
         {/* Progress indicator */}
-        <View style={tw`flex-row gap-1.5`}>
-          <View style={tw`h-1 flex-1 bg-white rounded-full`} />
-          <View style={tw`h-1 flex-1 bg-white rounded-full`} />
+        <View style={{ flexDirection: "row", gap: 6 }}>
+          <View style={{ height: 4, flex: 1, backgroundColor: C.accent, borderRadius: 2 }} />
+          <View style={{ height: 4, flex: 1, backgroundColor: C.accent, borderRadius: 2 }} />
         </View>
 
         {/* Content */}
         <View>
-          <Text style={[tw`text-white text-4xl mb-2`, { fontFamily: "Roobert-Bold" }]}>
+          <Text style={{ ...type.h1, color: C.txt, marginTop: 24, marginBottom: 8 }}>
             Where are you based?
           </Text>
-          <Text style={[tw`text-gray-400 mb-10`, { fontFamily: "Roobert-Regular" }]}>
+          <Text style={{ ...type.body, color: C.txt2, marginBottom: 32 }}>
             We'll show you what's happening near you and help your friends find you.
           </Text>
 
           {/* Error */}
           {error ? (
-            <View style={tw`bg-[#1a0000] border border-red-900 rounded-xl px-4 py-3 mb-6`}>
-              <Text style={[tw`text-red-400 text-sm`, { fontFamily: "Roobert-Medium" }]}>
+            <View style={{ backgroundColor: C.bg3, borderRadius: layout.cardRadius, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 20 }}>
+              <Text style={{ color: C.danger, fontSize: 13, fontFamily: "Roobert-Medium" }}>
                 {error}
               </Text>
             </View>
@@ -147,17 +152,17 @@ export default function LocationScreen({ onComplete }: LocationScreenProps) {
 
           {/* Location result card */}
           {location && (
-            <View style={tw`border border-[#2a2a2a] rounded-2xl p-5 mb-6`}>
-              <Text style={[tw`text-gray-500 text-xs mb-1`, { fontFamily: "Roobert-Medium" }]}>
+            <View style={[{ backgroundColor: C.card, borderRadius: layout.cardRadiusLg, padding: 20, marginBottom: 20 }, C.elevation1]}>
+              <Text style={{ ...type.label, color: C.txt3, marginBottom: 6, textTransform: "uppercase" }}>
                 Your location
               </Text>
               {cityLabel ? (
-                <Text style={[tw`text-white text-xl`, { fontFamily: "Roobert-SemiBold" }]}>
+                <Text style={{ color: C.txt, fontSize: 20, fontFamily: "Roobert-SemiBold" }}>
                   {cityLabel}
                 </Text>
               ) : null}
               {address ? (
-                <Text style={[tw`text-gray-400 text-sm mt-1`, { fontFamily: "Roobert-Regular" }]}>
+                <Text style={{ color: C.txt2, fontSize: 13, marginTop: 4, fontFamily: "Roobert-Regular" }}>
                   {address}
                 </Text>
               ) : null}
@@ -166,18 +171,21 @@ export default function LocationScreen({ onComplete }: LocationScreenProps) {
         </View>
 
         {/* Actions */}
-        <View style={tw`gap-3`}>
+        <View style={{ gap: 12 }}>
           {!location ? (
             <TouchableOpacity
               onPress={requestLocation}
               disabled={loading}
               activeOpacity={0.85}
-              style={[tw`w-full bg-white py-4 rounded-2xl items-center`, loading && tw`opacity-40`]}
+              style={[
+                { width: "100%", backgroundColor: C.accent, paddingVertical: 16, borderRadius: layout.btnRadius, alignItems: "center", opacity: loading ? 0.4 : 1 },
+                C.elevation1,
+              ]}
             >
               {loading ? (
-                <ActivityIndicator color="#000" size="small" />
+                <ActivityIndicator color={C.accentInv} size="small" />
               ) : (
-                <Text style={[tw`text-black text-base`, { fontFamily: "Roobert-SemiBold" }]}>
+                <Text style={{ color: C.accentInv, fontSize: 15, fontFamily: "Roobert-SemiBold" }}>
                   Use my location
                 </Text>
               )}
@@ -188,12 +196,15 @@ export default function LocationScreen({ onComplete }: LocationScreenProps) {
                 onPress={saveLocation}
                 disabled={updating}
                 activeOpacity={0.85}
-                style={[tw`w-full bg-white py-4 rounded-2xl items-center`, updating && tw`opacity-40`]}
+                style={[
+                  { width: "100%", backgroundColor: C.accent, paddingVertical: 16, borderRadius: layout.btnRadius, alignItems: "center", opacity: updating ? 0.4 : 1 },
+                  C.elevation1,
+                ]}
               >
                 {updating ? (
-                  <ActivityIndicator color="#000" size="small" />
+                  <ActivityIndicator color={C.accentInv} size="small" />
                 ) : (
-                  <Text style={[tw`text-black text-base`, { fontFamily: "Roobert-SemiBold" }]}>
+                  <Text style={{ color: C.accentInv, fontSize: 15, fontFamily: "Roobert-SemiBold" }}>
                     Confirm location
                   </Text>
                 )}
@@ -203,9 +214,9 @@ export default function LocationScreen({ onComplete }: LocationScreenProps) {
                 onPress={requestLocation}
                 disabled={loading}
                 activeOpacity={0.85}
-                style={tw`w-full border border-[#2a2a2a] py-4 rounded-2xl items-center`}
+                style={{ width: "100%", backgroundColor: C.card, paddingVertical: 16, borderRadius: layout.btnRadius, alignItems: "center" }}
               >
-                <Text style={[tw`text-white text-base`, { fontFamily: "Roobert-SemiBold" }]}>
+                <Text style={{ color: C.txt, fontSize: 15, fontFamily: "Roobert-SemiBold" }}>
                   Try again
                 </Text>
               </TouchableOpacity>
@@ -215,12 +226,12 @@ export default function LocationScreen({ onComplete }: LocationScreenProps) {
           <TouchableOpacity
             onPress={async () => {
               await SecureStore.setItemAsync("onboardingComplete", "true");
-              router.replace("/(tabs)");
+              router.replace("/(tabs)/feed");
             }}
             activeOpacity={0.7}
-            style={tw`items-center py-2`}
+            style={{ alignItems: "center", paddingVertical: 10 }}
           >
-            <Text style={[tw`text-gray-600 text-sm`, { fontFamily: "Roobert-Medium" }]}>
+            <Text style={{ color: C.txt3, fontSize: 13, fontFamily: "Roobert-Medium" }}>
               Skip for now
             </Text>
           </TouchableOpacity>

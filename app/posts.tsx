@@ -1,8 +1,9 @@
-import { ALL_HOTSPOTS, ME_QUERY } from "@/app/apollo/queries/general";
+import { ALL_BUSINESSES, ME_QUERY } from "@/app/apollo/queries/general";
 import { useColors } from "@/contexts/theme";
 import { DARK_MAP_STYLE } from "@/constants/mapStyle";
+import { getAvatarColor } from "@/lib/avatarColor";
 import { useQuery } from "@apollo/client/react";
-import { ResizeMode, Video } from "expo-av";
+import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import * as ExpoLocation from "expo-location";
@@ -53,21 +54,21 @@ interface PostThumb {
   id: string;
   media: string;
   mediaType: "video" | "image";
-  hotspotId: string;
-  hotspotName: string;
-  hotspotAvatar?: string;
+  businessId: string;
+  businessName: string;
+  businessAvatar?: string;
   authorId?: string;
   authorPfp?: string;
   authorName?: string;
   isRecent: boolean;
-  hotspotActive: boolean;
+  businessActive: boolean;
   lat?: number;
   lng?: number;
 }
 
 interface ComputedScene {
   def: SceneDef;
-  hotspotCount: number;
+  businessCount: number;
   totalFollowers: number;
   totalPoints: number;
   posts: PostThumb[];
@@ -101,22 +102,20 @@ const SCENES: SceneDef[] = [
   {
     id: "bars",
     label: "#bars",
-    match: (h) => !h.isEvent && !h.isPopup && typeStr(h).includes("bar"),
+    match: (h) => typeStr(h).includes("bar"),
   },
   {
     id: "clubs",
     label: "#clubs",
-    match: (h) => !h.isEvent && !h.isPopup && typeStr(h).includes("club"),
+    match: (h) => typeStr(h).includes("club"),
   },
   {
     id: "eats",
     label: "#eats",
     match: (h) =>
-      !h.isEvent &&
-      !h.isPopup &&
-      (typeStr(h).includes("restaurant") ||
-        typeStr(h).includes("food") ||
-        typeStr(h).includes("eat")),
+      typeStr(h).includes("restaurant") ||
+      typeStr(h).includes("food") ||
+      typeStr(h).includes("eat"),
   },
   {
     id: "live",
@@ -126,115 +125,92 @@ const SCENES: SceneDef[] = [
   {
     id: "new",
     label: "#new",
-    match: (h) =>
-      !h.isEvent &&
-      !h.isPopup &&
-      Date.now() - new Date(h.createdAt || 0).getTime() < 7 * 86400000,
-  },
-  {
-    id: "events",
-    label: "#events",
-    match: (h) => !!h.isEvent && !h.isPopup,
-  },
-  {
-    id: "popups",
-    label: "#popups",
-    match: (h) => !!h.isPopup,
+    match: (h) => Date.now() - new Date(h.createdAt || 0).getTime() < 7 * 86400000,
   },
   {
     id: "music",
     label: "#music",
     match: (h) =>
-      !h.isPopup &&
-      (typeStr(h).includes("music") ||
-        typeStr(h).includes("concert") ||
-        typeStr(h).includes("dj") ||
-        typeStr(h).includes("jazz") ||
-        typeStr(h).includes("live")),
+      typeStr(h).includes("music") ||
+      typeStr(h).includes("concert") ||
+      typeStr(h).includes("dj") ||
+      typeStr(h).includes("jazz") ||
+      typeStr(h).includes("live"),
   },
   {
     id: "rooftop",
     label: "#rooftop",
-    match: (h) => !h.isPopup && typeStr(h).includes("rooftop"),
+    match: (h) => typeStr(h).includes("rooftop"),
   },
   {
     id: "lounge",
     label: "#lounge",
-    match: (h) => !h.isEvent && !h.isPopup && typeStr(h).includes("lounge"),
+    match: (h) => typeStr(h).includes("lounge"),
   },
   {
     id: "sports",
     label: "#sports",
     match: (h) =>
-      !h.isPopup &&
-      (typeStr(h).includes("sport") ||
-        typeStr(h).includes("game") ||
-        typeStr(h).includes("watch")),
+      typeStr(h).includes("sport") ||
+      typeStr(h).includes("game") ||
+      typeStr(h).includes("watch"),
   },
   {
     id: "cocktails",
     label: "#cocktails",
     match: (h) =>
-      !h.isEvent &&
-      !h.isPopup &&
-      (typeStr(h).includes("cocktail") ||
-        typeStr(h).includes("mixology") ||
-        typeStr(h).includes("craft")),
+      typeStr(h).includes("cocktail") ||
+      typeStr(h).includes("mixology") ||
+      typeStr(h).includes("craft"),
   },
   {
     id: "hookah",
     label: "#hookah",
-    match: (h) => !h.isPopup && typeStr(h).includes("hookah"),
+    match: (h) => typeStr(h).includes("hookah"),
   },
   {
     id: "brunch",
     label: "#brunch",
-    match: (h) => !h.isPopup && typeStr(h).includes("brunch"),
+    match: (h) => typeStr(h).includes("brunch"),
   },
   {
     id: "outdoor",
     label: "#outdoor",
     match: (h) =>
-      !h.isPopup &&
-      (typeStr(h).includes("outdoor") ||
-        typeStr(h).includes("patio") ||
-        typeStr(h).includes("terrace") ||
-        typeStr(h).includes("garden") ||
-        typeStr(h).includes("park")),
+      typeStr(h).includes("outdoor") ||
+      typeStr(h).includes("patio") ||
+      typeStr(h).includes("terrace") ||
+      typeStr(h).includes("garden") ||
+      typeStr(h).includes("park"),
   },
   {
     id: "dancing",
     label: "#dancing",
     match: (h) =>
-      !h.isPopup &&
-      (typeStr(h).includes("danc") ||
-        typeStr(h).includes("nightclub") ||
-        typeStr(h).includes("rave")),
+      typeStr(h).includes("danc") ||
+      typeStr(h).includes("nightclub") ||
+      typeStr(h).includes("rave"),
   },
   {
     id: "latenight",
     label: "#latenight",
     match: (h) =>
-      !h.isPopup &&
-      (typeStr(h).includes("late") ||
-        typeStr(h).includes("after") ||
-        typeStr(h).includes("midnight")),
+      typeStr(h).includes("late") ||
+      typeStr(h).includes("after") ||
+      typeStr(h).includes("midnight"),
   },
   {
     id: "college",
     label: "#college",
     match: (h) =>
-      !h.isPopup &&
-      (typeStr(h).includes("college") ||
-        typeStr(h).includes("university") ||
-        typeStr(h).includes("campus")),
+      typeStr(h).includes("college") ||
+      typeStr(h).includes("university") ||
+      typeStr(h).includes("campus"),
   },
   {
     id: "hidden",
     label: "#hidden",
     match: (h) =>
-      !h.isEvent &&
-      !h.isPopup &&
       (h.followersCount ?? 0) < 10 &&
       ([...(h.displayPosts ?? []), ...(h.posts ?? [])].length > 0),
   },
@@ -275,16 +251,16 @@ function BluePulseDot() {
     anim.start();
     return () => anim.stop();
   }, []);
-  return <Animated.View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: "#1877F2", opacity }} />;
+  return <Animated.View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: "#0A84FF", opacity }} />;
 }
 
 function PostMediaItem({ post, style }: { post: PostThumb; style?: object }) {
   if (post.mediaType === "video") {
     return (
-      <Video
+      <VideoPlayer
         source={{ uri: post.media }}
-        style={[StyleSheet.absoluteFillObject, style]}
-        resizeMode={ResizeMode.COVER}
+        style={[StyleSheet.absoluteFill, style]}
+        contentFit="cover"
         shouldPlay
         isMuted
         isLooping
@@ -294,7 +270,7 @@ function PostMediaItem({ post, style }: { post: PostThumb; style?: object }) {
   return (
     <Image
       source={{ uri: post.media }}
-      style={[StyleSheet.absoluteFillObject, style as any]}
+      style={[StyleSheet.absoluteFill, style as any]}
       resizeMode="cover"
     />
   );
@@ -311,7 +287,7 @@ export default function PostsScreen() {
   const [userCoords, setUserCoords] = useState<{ lat: number; lon: number } | null>(null);
 
   const { data: meData } = useQuery<{ me: any }>(ME_QUERY, { fetchPolicy: "cache-and-network" });
-  const { data: allHotspotsData } = useQuery<{ allHotspots: any[] }>(ALL_HOTSPOTS, { fetchPolicy: "cache-and-network" });
+  const { data: allBusinessesData } = useQuery<{ allBusinesses: any[] }>(ALL_BUSINESSES, { fetchPolicy: "cache-and-network" });
 
   const me = meData?.me;
   const meId = me?.id as string | undefined;
@@ -331,33 +307,33 @@ export default function PostsScreen() {
     })();
   }, []);
 
-  // All hotspots filtered by city radius when in city mode
-  const allHotspots: any[] = useMemo(() => {
-    const hotspots = allHotspotsData?.allHotspots ?? [];
-    if (view === "world" || !userCoords) return hotspots;
-    return hotspots.filter((h) => {
+  // All businesses filtered by city radius when in city mode
+  const allBusinesses: any[] = useMemo(() => {
+    const businesses = allBusinessesData?.allBusinesses ?? [];
+    if (view === "world" || !userCoords) return businesses;
+    return businesses.filter((h) => {
       const lat = h.location?.latitude;
       const lng = h.location?.longitude;
       if (!lat || !lng || (lat === 0 && lng === 0)) return true; // include if no coords available
       return haversineKm(userCoords.lat, userCoords.lon, lat, lng) <= RADIUS_KM;
     });
-  }, [allHotspotsData, userCoords, view]);
+  }, [allBusinessesData, userCoords, view]);
 
   const computedScenes = useMemo<ComputedScene[]>(() => {
     return SCENES.map((def) => {
-      const hotspots = allHotspots.filter(def.match);
+      const businesses = allBusinesses.filter(def.match);
       const seen = new Set<string>();
       const posts: PostThumb[] = [];
       let totalFollowers = 0;
       let totalPoints = 0;
 
       const H24 = 24 * 60 * 60 * 1000;
-      for (const h of hotspots) {
+      for (const h of businesses) {
         totalFollowers += h.followersCount ?? 0;
         totalPoints += h.points ?? 0;
 
         const now = Date.now();
-        const hotspotActive =
+        const businessActive =
           (h.posts ?? []).some((p: any) => p.createdAt && now - new Date(p.createdAt).getTime() < H24) ||
           (h.checkins ?? []).some((c: any) => c.createdAt && now - new Date(c.createdAt).getTime() < H24);
 
@@ -372,14 +348,14 @@ export default function PostsScreen() {
               id: p.id,
               media: p.media,
               mediaType: isVideo(p) ? "video" : "image",
-              hotspotId: h.id,
-              hotspotName: h.name,
-              hotspotAvatar: h.avatar,
+              businessId: h.id,
+              businessName: h.name,
+              businessAvatar: h.avatar,
               authorId: p.author?.id,
               authorPfp: p.author?.pfp,
               authorName: p.author?.name,
               isRecent: ageMs < 7 * 86400000,
-              hotspotActive,
+              businessActive,
               lat: h.location?.latitude ?? undefined,
               lng: h.location?.longitude ?? undefined,
             });
@@ -387,10 +363,10 @@ export default function PostsScreen() {
         }
       }
 
-      const cover = hotspots[0]?.avatar ?? posts[0]?.media;
-      return { def, hotspotCount: hotspots.length, totalFollowers, totalPoints, posts, cover };
-    }).filter((s) => s.posts.length > 0 || s.hotspotCount > 0);
-  }, [allHotspots, meId]);
+      const cover = businesses[0]?.avatar ?? posts[0]?.media;
+      return { def, businessCount: businesses.length, totalFollowers, totalPoints, posts, cover };
+    }).filter((s) => s.posts.length > 0 || s.businessCount > 0);
+  }, [allBusinesses, meId]);
 
   const sortedScenes = useMemo(() => {
     let list = computedScenes;
@@ -408,13 +384,13 @@ export default function PostsScreen() {
 
   const mapPosts = useMemo(() => {
     const seen = new Set<string>();
-    const result: { postId: string; media: string; hotspotId: string; lat: number; lng: number; isActive: boolean }[] = [];
+    const result: { postId: string; media: string; businessId: string; lat: number; lng: number; isActive: boolean }[] = [];
     for (const scene of sortedScenes) {
       for (const p of scene.posts) {
         if (!p.lat || !p.lng || (p.lat === 0 && p.lng === 0)) continue;
         if (seen.has(p.id)) continue;
         seen.add(p.id);
-        result.push({ postId: p.id, media: p.media, hotspotId: p.hotspotId, lat: p.lat, lng: p.lng, isActive: p.hotspotActive });
+        result.push({ postId: p.id, media: p.media, businessId: p.businessId, lat: p.lat, lng: p.lng, isActive: p.businessActive });
       }
     }
     return result;
@@ -422,7 +398,7 @@ export default function PostsScreen() {
 
   return (
     <View style={{ flex: 1, justifyContent: "flex-end" }}>
-      <TouchableOpacity style={StyleSheet.absoluteFillObject} activeOpacity={1} onPress={() => router.back()} />
+      <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => router.back()} />
       <View style={{ height: SHEET_H, backgroundColor: C.bg, borderTopLeftRadius: 40, borderTopRightRadius: 40, overflow: "hidden", borderColor: C.border, borderWidth: StyleSheet.hairlineWidth }}>
 
         {/* ── Header ── */}
@@ -446,12 +422,15 @@ export default function PostsScreen() {
               <TouchableOpacity
                 onPress={() => router.push("/(tabs)/profile" as any)}
                 activeOpacity={0.82}
-                style={[styles.pfpBtn, { backgroundColor: C.card2, borderColor: C.border2 }]}
+                style={[
+                  styles.pfpBtn,
+                  { backgroundColor: pfp ? C.card2 : getAvatarColor(me?.name), borderColor: C.border2 },
+                ]}
               >
                 {pfp ? (
-                  <Image source={{ uri: pfp }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
+                  <Image source={{ uri: pfp }} style={StyleSheet.absoluteFill} resizeMode="cover" />
                 ) : (
-                  <Text style={{ color: C.txt, fontFamily: "Roobert-Bold", fontSize: 14 }}>{initial}</Text>
+                  <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 14 }}>{initial}</Text>
                 )}
               </TouchableOpacity>
               <TouchableOpacity
@@ -464,7 +443,7 @@ export default function PostsScreen() {
             </View>
           </View>
 
-          <View style={[styles.searchBar, { backgroundColor: '#111', borderColor: C.border }]}>
+          <View style={[styles.searchBar, { backgroundColor: '#1C1C1E', borderColor: C.border }]}>
             <Search size={14} color={C.txt3} strokeWidth={2} />
             <TextInput
               placeholder="search..."
@@ -515,7 +494,7 @@ export default function PostsScreen() {
                     <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#fff" }} />
                     <Text style={[styles.sceneLabel, { color: C.txt }]}>{s.def.label}</Text>
                   </View>
-                  <Text style={[styles.sceneMeta, { color: '#1877F2' }]}>
+                  <Text style={[styles.sceneMeta, { color: '#0A84FF' }]}>
                     {s.posts.length} {s.posts.length === 1 ? "post" : "posts"}
                   </Text>
                 </View>
@@ -539,7 +518,7 @@ export default function PostsScreen() {
                           style={{
                             width: 28, height: 28, borderRadius: 14,
                             overflow: "hidden",
-                            backgroundColor: C.card2,
+                            backgroundColor: a.pfp ? C.card2 : getAvatarColor(a.name),
                             borderWidth: 1.5,
                             borderColor: C.bg,
                             marginLeft: i === 0 ? 0 : -8,
@@ -550,7 +529,7 @@ export default function PostsScreen() {
                         >
                           {a.pfp
                             ? <Image source={{ uri: a.pfp }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
-                            : <Text style={{ color: C.txt3, fontFamily: "Roobert-Bold", fontSize: 10 }}>{a.name?.charAt(0)}</Text>
+                            : <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 10 }}>{a.name?.charAt(0)}</Text>
                           }
                         </View>
                       ))}
@@ -584,49 +563,54 @@ export default function PostsScreen() {
                     }}
                     style={{ width: POST_THUMB_W }}
                   >
-                    {p.hotspotActive ? (
+                    {p.businessActive ? (
                       <LinearGradient
-                        colors={["#833AB4", "#1877F2", "#E1306C"]}
+                        colors={["#833AB4", "#0A84FF", "#E1306C"]}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
                         style={{ borderRadius: 14, padding: 2 }}
                       >
                         <View style={styles.postThumb}>
                           <PostMediaItem post={p} />
-                          <LinearGradient colors={["transparent", "rgba(0,0,0,0.65)"]} style={StyleSheet.absoluteFillObject} />
+                          <LinearGradient colors={["transparent", "rgba(0,0,0,0.65)"]} style={StyleSheet.absoluteFill} />
                           {p.mediaType === "video" && (
                             <View style={styles.playIcon}><Play size={12} color="#fff" fill="#fff" /></View>
                           )}
-                          {p.hotspotAvatar && (
+                          {p.businessAvatar && (
                             <View style={styles.postThumbAvatar}>
-                              <Image source={{ uri: p.hotspotAvatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+                              <Image source={{ uri: p.businessAvatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
                             </View>
                           )}
-                          <Text style={styles.postThumbName} numberOfLines={1}>{p.hotspotName}</Text>
+                          <Text style={styles.postThumbName} numberOfLines={1}>{p.businessName}</Text>
                         </View>
                       </LinearGradient>
                     ) : (
                       <View style={[styles.postThumb, { borderRadius: 12 }]}>
                         <PostMediaItem post={p} />
-                        <LinearGradient colors={["transparent", "rgba(0,0,0,0.65)"]} style={StyleSheet.absoluteFillObject} />
+                        <LinearGradient colors={["transparent", "rgba(0,0,0,0.65)"]} style={StyleSheet.absoluteFill} />
                         {p.mediaType === "video" && (
                           <View style={styles.playIcon}><Play size={12} color="#fff" fill="#fff" /></View>
                         )}
-                        {p.hotspotAvatar && (
+                        {p.businessAvatar && (
                           <View style={styles.postThumbAvatar}>
-                            <Image source={{ uri: p.hotspotAvatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+                            <Image source={{ uri: p.businessAvatar }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
                           </View>
                         )}
-                        <Text style={styles.postThumbName} numberOfLines={1}>{p.hotspotName}</Text>
+                        <Text style={styles.postThumbName} numberOfLines={1}>{p.businessName}</Text>
                       </View>
                     )}
 
                     {p.authorName && (
                       <View style={styles.authorRow}>
-                        <View style={styles.authorAvatar}>
+                        <View
+                          style={[
+                            styles.authorAvatar,
+                            !p.authorPfp && { backgroundColor: getAvatarColor(p.authorName) },
+                          ]}
+                        >
                           {p.authorPfp
                             ? <Image source={{ uri: p.authorPfp }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
-                            : <Text style={{ color: "#fff", fontFamily: "Roobert-Bold", fontSize: 7 }}>{p.authorName.charAt(0)}</Text>
+                            : <Text style={{ color: "#000000", fontFamily: "Roobert-Bold", fontSize: 7 }}>{p.authorName.charAt(0)}</Text>
                           }
                         </View>
                         <Text style={[styles.authorName, { color: 'white' }]} numberOfLines={1}>{p.authorName}</Text>
@@ -706,7 +690,7 @@ const styles = StyleSheet.create({
     width: SW * 0.7,
     gap: 6,
     marginVertical: 10,
-    borderColor: "#111",
+    borderColor: "#1C1C1E",
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 40,
     paddingVertical: 5,
@@ -769,7 +753,7 @@ const styles = StyleSheet.create({
     height: 150,
     borderRadius: 12,
     overflow: "hidden",
-    backgroundColor: "#1a1a1a",
+    backgroundColor: "#1C1C1E",
     justifyContent: "flex-end",
     padding: 8,
   },
@@ -813,7 +797,7 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     overflow: "hidden",
-    backgroundColor: "#1a1a1a",
+    backgroundColor: "#1C1C1E",
     alignItems: "center",
     justifyContent: "center",
   },

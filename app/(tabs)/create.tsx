@@ -1,27 +1,36 @@
-import { CREATE_CHECKIN, CREATE_HOTSPOT, CREATE_POST } from "@/app/apollo/mutations/app";
-import { ALL_HOTSPOTS, ME_QUERY } from "@/app/apollo/queries/general";
-import DateTimeInput from "@/components/ui/DateTimeInput";
+import { CREATE_CHECKIN, CREATE_BUSINESS, CREATE_POST, CREATE_CAUSE_TAG } from "@/app/apollo/mutations/app";
+import { ALL_BUSINESSES, CAUSE_TAGS, ME_QUERY } from "@/app/apollo/queries/general";
 import { LabeledInput } from "@/components/ui/LabeledInput";
-import TimeInput from "@/components/ui/TimeInput";
-import { IconSymbol } from "@/components/ui/icon-symbol";
-import { CheckCircle, MapPin } from "lucide-react-native";
-import tw from "@/lib/tw";
+import { CANONICAL_CATEGORIES } from "@/constants/businessCategories";
+import { allCauseTagGroups, CauseTagGroup } from "@/constants/causeTagGroups";
+import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
-import { pickHotspotImage, uploadHotspotImage } from "@/lib/uploadHotspotImage";
+import { formatTagLabel, sanitizeTagInput } from "@/lib/tagName";
+import { pickBusinessImage, uploadBusinessImage } from "@/lib/uploadBusinessImage";
 import { pickPostMedia, uploadPostMedia } from "@/lib/uploadPostMedia";
 import { useMutation, useQuery } from "@apollo/client/react";
-import { Video } from 'expo-av';
+import { VideoPlayer } from "@/components/ui/VideoPlayer";
+import { useLocalSearchParams } from "expo-router";
 import * as SecureStore from "expo-secure-store";
+import { CheckCircle, ImagePlus, MapPin, Play, Plus } from "lucide-react-native";
 import React from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Image, Keyboard, KeyboardAvoidingView, Platform, ScrollView,
-  Switch,
+  Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity, TouchableWithoutFeedback, View
-} from 'react-native';
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const POST_TAGS = [
   "Packed", "Chill", "Lit", "Vibes", "Long Line",
@@ -30,7 +39,13 @@ const POST_TAGS = [
   "Must Try", "Overrated",
 ];
 
-interface HotspotItem {
+const MODES = [
+  { key: "POST", label: "Post" },
+  { key: "CHECKIN", label: "Check In" },
+  { key: "BUSINESS", label: "Business" },
+] as const;
+
+interface BusinessItem {
   id: string;
   name: string;
   avatar: string;
@@ -46,11 +61,24 @@ interface HotspotItem {
 
 export default function CreateScreen() {
   const C = useColors();
-  const [mode, setMode] = React.useState<"POST" | "CHECKIN" | "HOTSPOT">("POST");
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ mode?: string; businessId?: string }>();
+  const [mode, setMode] = React.useState<"POST" | "CHECKIN" | "BUSINESS">(
+    params.mode === "POST" || params.mode === "CHECKIN" ? params.mode : "BUSINESS",
+  );
+
+  // The tab screen instance can already be mounted (e.g. from an earlier
+  // visit) when a link asks for a specific mode — sync on top of whatever
+  // the initial state picked.
+  React.useEffect(() => {
+    if (params.mode === "BUSINESS" || params.mode === "CHECKIN" || params.mode === "POST") {
+      setMode(params.mode);
+    }
+  }, [params.mode]);
 
   // Check-in state
   const [checkinQuery, setCheckinQuery] = React.useState("");
-  const [selectedCheckinHotspot, setSelectedCheckinHotspot] = React.useState<HotspotItem | null>(null);
+  const [selectedCheckinBusiness, setSelectedCheckinBusiness] = React.useState<BusinessItem | null>(null);
   const [createCheckin, { loading: creatingCheckin }] = useMutation(CREATE_CHECKIN, {
     refetchQueries: [{ query: ME_QUERY }],
   });
@@ -62,9 +90,9 @@ export default function CreateScreen() {
   const [postTitle, setPostTitle] = React.useState("");
   const [postContent, setPostContent] = React.useState("");
   const [postTags, setPostTags] = React.useState<string[]>([]);
-  const [hotspotQuery, setHotspotQuery] = React.useState("");
-  const [selectedHotspot, setSelectedHotspot] =
-    React.useState<HotspotItem | null>(null);
+  const [businessQuery, setBusinessQuery] = React.useState("");
+  const [selectedBusiness, setSelectedBusiness] =
+    React.useState<BusinessItem | null>(null);
   const [mediaItems, setMediaItems] = React.useState<{ uri: string; type: string; uploading?: boolean }[]>([]);
 
   const togglePostTag = React.useCallback((tag: string) => {
@@ -73,43 +101,82 @@ export default function CreateScreen() {
     );
   }, []);
 
-  const { data: hotspotData, loading: hotspotsLoading } = useQuery<{
-    allHotspots: HotspotItem[];
-  }>(ALL_HOTSPOTS);
+  const { data: businessData, loading: businessesLoading } = useQuery<{
+    allBusinesses: BusinessItem[];
+  }>(ALL_BUSINESSES);
   const { data: meData } = useQuery(ME_QUERY);
 
-  const filteredHotspots = React.useMemo(() => {
-    const list = hotspotData?.allHotspots ?? [];
-    const followedIds = new Set<number>(((meData as any)?.me?.followingHotspots ?? []).map((h: any) => Number(h.id)));
-    // If no query, prefer showing only hotspots the user follows. If user follows none, fall back to first 25.
-    if (!hotspotQuery.trim()) {
+  const filteredBusinesses = React.useMemo(() => {
+    const list = businessData?.allBusinesses ?? [];
+    const followedIds = new Set<number>(((meData as any)?.me?.followingBusinesses ?? []).map((h: any) => Number(h.id)));
+    // If no query, prefer showing only businesses the user follows. If user follows none, fall back to first 25.
+    if (!businessQuery.trim()) {
       const followed = list.filter((h) => followedIds.has(Number(h.id)));
       return followed.length > 0 ? followed : list.slice(0, 30);
     }
-    const q = hotspotQuery.toLowerCase();
+    const q = businessQuery.toLowerCase();
     return list.filter((h) => h.name.toLowerCase().includes(q)).slice(0, 50);
-  }, [hotspotData, hotspotQuery, meData]);
+  }, [businessData, businessQuery, meData]);
 
   React.useEffect(() => {
-    if (!selectedHotspot && filteredHotspots.length === 1) {
-      setSelectedHotspot(filteredHotspots[0]);
+    if (!selectedBusiness && filteredBusinesses.length === 1) {
+      setSelectedBusiness(filteredBusinesses[0]);
     }
-  }, [filteredHotspots, selectedHotspot]);
+  }, [filteredBusinesses, selectedBusiness]);
+
+  // Deep link from a business page ("New Post" there) — pre-select it once
+  // the business list has loaded.
+  React.useEffect(() => {
+    if (!params.businessId || !businessData?.allBusinesses) return;
+    const match = businessData.allBusinesses.find((b) => String(b.id) === String(params.businessId));
+    if (match) setSelectedBusiness(match);
+  }, [params.businessId, businessData]);
 
   const [createPost, { loading: creatingPost }] = useMutation(CREATE_POST);
 
-  // Hotspot creation state
+  // Business creation state
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
-  const [type, setType] = React.useState("");
+  const [type, setType] = React.useState<string[]>([]);
+  const [customType, setCustomType] = React.useState("");
+  const [selectedCauseTagIds, setSelectedCauseTagIds] = React.useState<string[]>([]);
+  const { data: causeTagsData } = useQuery<{ causeTags: { id: string; name: string; icon?: string; group: CauseTagGroup }[] }>(CAUSE_TAGS);
+  const causeTagOptions = causeTagsData?.causeTags ?? [];
+  // All 5 fixed groups, even ones with no tags yet, so an empty category
+  // (e.g. Community) still shows up with just an "Add" button.
+  const tagsByGroup = React.useMemo(
+    () => allCauseTagGroups().map((g) => ({ ...g, tags: causeTagOptions.filter((t) => t.group === g.group) })),
+    [causeTagOptions],
+  );
+  const [addingTagToGroup, setAddingTagToGroup] = React.useState<CauseTagGroup | null>(null);
+  const [newTagName, setNewTagName] = React.useState("");
+  const [createCauseTag, { loading: creatingCauseTag }] = useMutation<{ createCauseTag: { id: string } }>(
+    CREATE_CAUSE_TAG,
+    { refetchQueries: [{ query: CAUSE_TAGS }] },
+  );
+
+  const handleCreateCauseTag = React.useCallback(
+    async (group: CauseTagGroup) => {
+      const name = sanitizeTagInput(newTagName.trim());
+      if (!name) return;
+      try {
+        const { data } = await createCauseTag({ variables: { name, group } });
+        const created = data?.createCauseTag;
+        if (created?.id) {
+          setSelectedCauseTagIds((prev) => (prev.includes(created.id) ? prev : [...prev, created.id]));
+        }
+      } catch (e) {
+        console.warn("Failed to create cause tag", e);
+      } finally {
+        setNewTagName("");
+        setAddingTagToGroup(null);
+      }
+    },
+    [newTagName, createCauseTag],
+  );
   const [site, setSite] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [number, setNumber] = React.useState("");
-  const [isEvent, setIsEvent] = React.useState(false);
-  const [isPopup, setIsPopup] = React.useState(false);
-  const [time, setTime] = React.useState("");
-  const [popupStart, setPopupStart] = React.useState("");
-  const [popupEnd, setPopupEnd] = React.useState("");
   const [imageUrl, setImageUrl] = React.useState<string | null>(null);
   const [pickingImage, setPickingImage] = React.useState(false);
   const [addressLine, setAddressLine] = React.useState("");
@@ -119,8 +186,8 @@ export default function CreateScreen() {
   const [country, setCountry] = React.useState("");
   const [latitude, setLatitude] = React.useState<string>("0");
   const [longitude, setLongitude] = React.useState<string>("0");
-  const [createHotspot, { loading: creatingHotspot }] =
-    useMutation(CREATE_HOTSPOT);
+  const [createBusiness, { loading: creatingBusiness }] =
+    useMutation(CREATE_BUSINESS);
 
   const composedAddress = React.useMemo(
     () =>
@@ -131,47 +198,49 @@ export default function CreateScreen() {
     [addressLine, city, region, postalCode, country]
   );
 
-  const pickHotspotAvatar = React.useCallback(async () => {
+  const pickBusinessAvatar = React.useCallback(async () => {
     try {
       setPickingImage(true);
-      const uri = await pickHotspotImage();
+      const uri = await pickBusinessImage();
       if (!uri) return;
       const userId = (await SecureStore.getItemAsync("userId")) || "anonymous";
-      const uploaded = await uploadHotspotImage(userId, uri);
+      const uploaded = await uploadBusinessImage(userId, uri);
       setImageUrl(uploaded.publicUrl);
     } catch (e) {
       console.warn("Image upload failed", e);
+      const message = e instanceof Error ? e.message : String(e);
+      alert(`Image upload failed: ${message}`);
     } finally {
       setPickingImage(false);
     }
   }, []);
 
   const submitCheckin = React.useCallback(async () => {
-    if (!selectedCheckinHotspot) return;
+    if (!selectedCheckinBusiness) return;
     try {
       await createCheckin({
-        variables: { hotspotId: parseInt(String(selectedCheckinHotspot.id), 10) },
+        variables: { businessId: parseInt(String(selectedCheckinBusiness.id), 10) },
       });
-      setSelectedCheckinHotspot(null);
+      setSelectedCheckinBusiness(null);
       setCheckinQuery("");
       alert("Checked in! 📍");
     } catch (e: any) {
       alert(e?.message || "Failed to check in");
     }
-  }, [selectedCheckinHotspot, createCheckin]);
+  }, [selectedCheckinBusiness, createCheckin]);
 
   const resetPost = () => {
     setPostType(null);
     setPostTitle("");
     setPostContent("");
     setPostTags([]);
-    setHotspotQuery("");
-    setSelectedHotspot(null);
+    setBusinessQuery("");
+    setSelectedBusiness(null);
     setMediaItems([]);
   };
 
   const submitPost = React.useCallback(async () => {
-    if (!postType || !selectedHotspot || !postTitle.trim()) return;
+    if (!postType || !selectedBusiness || !postTitle.trim()) return;
     try {
       const uploaded: string[] = [];
       for (const item of mediaItems) {
@@ -188,13 +257,13 @@ export default function CreateScreen() {
           : uploaded.length === 1
           ? uploaded[0]
           : JSON.stringify(uploaded);
-      const input: any = { title: postTitle.trim(), type: postType };
+      const input: any = { title: postTitle.trim(), type: postType, published: true };
       if (mediaValue) input.media = mediaValue;
       if (postContent.trim()) input.content = postContent.trim();
       if (postTags.length > 0) input.tags = postTags;
       await createPost({
         variables: {
-          hotspotId: parseInt(String(selectedHotspot.id), 10),
+          businessId: parseInt(String(selectedBusiness.id), 10),
           data: input,
         },
       });
@@ -205,7 +274,7 @@ export default function CreateScreen() {
     }
   }, [
     postType,
-    selectedHotspot,
+    selectedBusiness,
     postTitle,
     postContent,
     postTags,
@@ -221,7 +290,7 @@ export default function CreateScreen() {
     return 'file';
   }, []);
 
-  const submitHotspot = React.useCallback(async () => {
+  const submitBusiness = React.useCallback(async () => {
     if (!name.trim()) {
       alert("Name required");
       return;
@@ -230,125 +299,33 @@ export default function CreateScreen() {
       alert("Address required");
       return;
     }
-    // convert event time string (if provided) into ISO string accepted by GraphQL DateTime
-    const parseEventTimeToISO = (input?: string) => {
-      if (!input) return undefined;
-      const v = input.trim();
-      // Try formats: 1) YYYY-MM-DD hh:mm AM/PM  2) YYYY-MM-DD HH:mm  3) YYYY-MM-DD
-      const m12 = v.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-      if (m12) {
-        const year = parseInt(m12[1].slice(0, 4), 10);
-        const month = parseInt(m12[1].slice(5, 7), 10) - 1;
-        const day = parseInt(m12[1].slice(8, 10), 10);
-        let hour = parseInt(m12[2], 10);
-        const minute = parseInt(m12[3], 10);
-        const ampm = m12[4].toUpperCase();
-        if (ampm === 'PM' && hour < 12) hour += 12;
-        if (ampm === 'AM' && hour === 12) hour = 0;
-        // create local Date object from components and then convert to ISO (includes timezone offset)
-        const dt = new Date(year, month, day, hour, minute, 0);
-        return dt.toISOString();
-      }
-
-      const m24 = v.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}):(\d{2})$/);
-      if (m24) {
-        const year = parseInt(m24[1].slice(0, 4), 10);
-        const month = parseInt(m24[1].slice(5, 7), 10) - 1;
-        const day = parseInt(m24[1].slice(8, 10), 10);
-        const hour = parseInt(m24[2], 10);
-        const minute = parseInt(m24[3], 10);
-        const dt = new Date(year, month, day, hour, minute, 0);
-        return dt.toISOString();
-      }
-
-      const mDateOnly = v.match(/^(\d{4}-\d{2}-\d{2})$/);
-      if (mDateOnly) {
-        // treat as midnight UTC for that date
-        const year = parseInt(mDateOnly[1].slice(0, 4), 10);
-        const month = parseInt(mDateOnly[1].slice(5, 7), 10) - 1;
-        const day = parseInt(mDateOnly[1].slice(8, 10), 10);
-        return new Date(year, month, day, 0, 0, 0).toISOString();
-      }
-
-      return undefined;
-    };
-
-    // Parse time-only format (HH:mm AM/PM) and combine with today's date
-    const parseTimeOnlyToISO = (input?: string) => {
-      if (!input) return undefined;
-      const v = input.trim();
-      // Match format like "02:30 PM" or "2:30 PM"
-      const m12 = v.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-      if (m12) {
-        const now = new Date();
-        let hour = parseInt(m12[1], 10);
-        const minute = parseInt(m12[2], 10);
-        const ampm = m12[3].toUpperCase();
-        if (ampm === 'PM' && hour < 12) hour += 12;
-        if (ampm === 'AM' && hour === 12) hour = 0;
-        // Use today's date with the specified time
-        const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0);
-        return dt.toISOString();
-      }
-      return undefined;
-    };
-
-    const timeIso = isEvent ? parseEventTimeToISO(time) : undefined;
-
-    if (isEvent && time && !timeIso) {
-      alert('Invalid event time format. Use YYYY-MM-DD HH:mm or YYYY-MM-DD h:mm AM/PM.');
-      return;
-    }
-
-    // Ensure isPopup and isEvent are mutually exclusive
-    if (isPopup && isEvent) {
-      alert("A hotspot cannot be both a popup and an event");
-      return;
-    }
-
-    const popupStartIso = isPopup && popupStart ? parseTimeOnlyToISO(popupStart) : undefined;
-    const popupEndIso = isPopup && popupEnd ? parseTimeOnlyToISO(popupEnd) : undefined;
-
-    if (isPopup && popupStart && !popupStartIso) {
-      alert('Invalid popup start time format. Use HH:mm AM/PM.');
-      return;
-    }
-    if (isPopup && popupEnd && !popupEndIso) {
-      alert('Invalid popup end time format. Use HH:mm AM/PM.');
-      return;
-    }
 
     const data: Record<string, any> = {
       name: name.trim(),
       description: description.trim() || undefined,
-      type: type.trim() || undefined,
+      type: type.length ? type : undefined,
       site: site.trim() || undefined,
       email: email.trim() || undefined,
       number: number.trim() || undefined,
-      isEvent,
-      isPopup,
-      // send ISO timestamp for GraphQL DateTime scalars when event time set
-      time: timeIso,
-      popupStart: popupStartIso,
-      popupEnd: popupEndIso,
       location: {
         address: composedAddress,
         latitude: isNaN(parseFloat(latitude)) ? 0 : parseFloat(latitude),
         longitude: isNaN(parseFloat(longitude)) ? 0 : parseFloat(longitude),
       },
+      causeTagIds: selectedCauseTagIds.length ? selectedCauseTagIds.map((id) => parseInt(id, 10)) : undefined,
     };
     if (imageUrl) data.avatar = imageUrl;
     Object.keys(data).forEach((k) => data[k] === undefined && delete data[k]);
     try {
-      await createHotspot({ variables: { data } });
+      await createBusiness({ variables: { data } });
       setName("");
       setDescription("");
-      setType("");
+      setType([]);
+      setCustomType("");
+      setSelectedCauseTagIds([]);
       setSite("");
       setEmail("");
       setNumber("");
-      setIsEvent(false);
-      setTime("");
       setImageUrl(null);
       setAddressLine("");
       setCity("");
@@ -357,9 +334,9 @@ export default function CreateScreen() {
       setCountry("");
       setLatitude("0");
       setLongitude("0");
-      alert("Hotspot created");
+      alert("Business created");
     } catch (e: any) {
-      alert(e?.message || "Failed to create hotspot");
+      alert(e?.message || "Failed to create business");
     }
   }, [
     name,
@@ -368,808 +345,811 @@ export default function CreateScreen() {
     site,
     email,
     number,
-    isEvent,
-    isPopup,
-    time,
-    popupStart,
-    popupEnd,
     imageUrl,
     composedAddress,
     latitude,
     longitude,
-    createHotspot,
+    selectedCauseTagIds,
+    createBusiness,
   ]);
 
   return (
-    <View style={[tw`flex-1`, { backgroundColor: C.bg }]}>
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0} style={{ flex: 1 }}>
-      <TouchableWithoutFeedback onPress={() => Keyboard.dismiss()}>
-        <ScrollView
-          style={[tw`flex-1 pt-7`, { backgroundColor: C.bg }]}
-          contentContainerStyle={[{ paddingTop: 6, paddingBottom: 160 }]}
-          keyboardShouldPersistTaps="handled"
-        >
-      {/* Mode toggle — segmented control */}
-      <View style={tw`mx-5 mt-6 mb-5`}>
-        <View
-          style={{
-            flexDirection: "row",
-            backgroundColor: C.surface,
-            borderRadius: 14,
-            borderWidth: 1,
-            borderColor: C.border,
-            padding: 3,
-          }}
-        >
-          {([
-            { key: "POST", label: "Post" },
-            { key: "CHECKIN", label: "Check In" },
-            { key: "HOTSPOT", label: "Hotspot" },
-          ] as const).map((m) => (
-            <TouchableOpacity
-              key={m.key}
-              onPress={() => setMode(m.key)}
-              activeOpacity={0.85}
-              style={{
-                flex: 1,
-                paddingVertical: 10,
-                borderRadius: 11,
-                alignItems: "center",
-                backgroundColor: mode === m.key ? C.label : "transparent",
-              }}
-            >
-              <Text
-                style={{
-                  color: mode === m.key ? C.bg : C.muted,
-                  fontSize: 13,
-                  fontFamily: "Roobert-SemiBold",
-                }}
-              >
-                {m.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-
-      {mode === "POST" && (
-        <>
-          {/* Top large media area for Post */}
-          <TouchableOpacity
-            onPress={async () => {
-              try {
-                const uri = await pickPostMedia();
-                if (!uri) return;
-                const type = detectMediaType(uri);
-                // Add a placeholder item marked uploading so UI can show spinner
-                const placeholder = { uri, type, uploading: true };
-                // only allow a single media item for posts — replace any existing
-                setMediaItems([placeholder]);
-                try {
-                  const up = await uploadPostMedia(uri);
-                  // replace last item (the placeholder) with uploaded public url
-                  setMediaItems((arr) => {
-                    const copy = [...arr];
-                    const i = copy.findIndex((m) => m.uri === uri && m.uploading);
-                    if (i >= 0) {
-                      copy[i] = { uri: up.publicUrl, type, uploading: false };
-                    }
-                    return copy;
-                  });
-                } catch (uploadErr: any) {
-                  // mark as not uploading but keep local uri so user can retry
-                  setMediaItems((arr) => arr.map(m => m.uri === uri ? { ...m, uploading: false } : m));
-                  alert(uploadErr?.message || 'Upload failed');
-                }
-              } catch (e: any) {
-                alert(e?.message || "Unable to pick media");
-              }
-            }}
-            style={tw`mb-4 h-72 w-full bg-[#111] items-center justify-center overflow-hidden rounded-t-3xl`}
-            activeOpacity={0.8}
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <StatusBar barStyle={C.statusBar} />
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+        <TouchableWithoutFeedback onPress={() => Keyboard.dismiss()}>
+          <ScrollView
+            style={{ flex: 1 }}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 140 }}
+            keyboardShouldPersistTaps="handled"
           >
-            {mediaItems.length === 0 ? (
-              <>
-                <IconSymbol name="plus.circle.fill" size={48} color="#9CA3AF" />
-                <Text style={tw`text-gray-400 mt-3`}>Tap to add media</Text>
-              </>
-            ) : (
-              <>
-                {(() => {
-                  const itm = mediaItems[0];
-                  const isVideo = itm.type === 'video';
-                  if (isVideo) {
-                    return (
-                      <View style={tw`w-full h-full bg-black`}>
-                        <Video
-                          source={{ uri: itm.uri }}
-                          style={tw`w-full h-full`}
-                          resizeMode={'cover' as any}
-                          shouldPlay={false}
-                          useNativeControls={false}
-                        />
-                        <View style={tw`absolute inset-0 items-center justify-center`}>
-                          <IconSymbol name="play.fill" size={64} color="#fff" />
-                        </View>
-                        {itm.uploading && (
-                          <View style={tw`absolute inset-0 items-center justify-center`}>
-                            <ActivityIndicator color="#fff" />
-                          </View>
-                        )}
-                      </View>
-                    );
-                  }
-                  return (
-                    <View style={tw`w-full h-full`}>
-                      <Image
-                        source={{ uri: itm.uri }}
-                        style={tw`w-full h-full`}
-                        resizeMode={'cover' as any}
-                      />
-                      {itm.uploading && (
-                        <View style={tw`absolute inset-0 items-center justify-center`}>
-                          <ActivityIndicator color="#fff" />
-                        </View>
-                      )}
-                    </View>
-                  );
-                })()}
-                <View
-                  style={tw`absolute inset-0 bg-black/40 items-center justify-center`}
-                >
-                  <IconSymbol
-                    name="plus.circle.fill"
-                    size={40}
-                    color="#D1D5DB"
-                  />
-                  <Text style={tw`text-gray-200 mt-2`}>Tap to add more</Text>
-                </View>
-              </>
-            )}
-          </TouchableOpacity>
-          <View style={[tw`p-5 rounded-t-[40px] mt-[-50px] pb-6`, { backgroundColor: C.bg }]}>
-            <Text
-              style={[
-                tw`text-xl mb-4`,
-                { fontFamily: "Roobert-Bold", color: C.label },
-              ]}
-            >
-              Create a Post
-            </Text>
-            <View style={tw`flex-row mb-4`}>
-              {(["REVIEW", "PSA", "CHECK_IN"] as const).map((t) => (
-                <TouchableOpacity
-                  key={t}
-                  onPress={() => setPostType(t)}
-                  style={[
-                    tw`mr-2 px-3 py-2 rounded-xl`,
-                    { backgroundColor: postType === t ? C.label : "transparent", borderWidth: postType === t ? 0 : 1, borderColor: C.border }
-                  ]}
-                >
-                  <Text
-                    style={[
-                      tw`text-xs`,
-                      { fontFamily: "Roobert-SemiBold", color: postType === t ? C.bg : C.label },
-                    ]}
-                  >
-                    {t.replace("_", " ")}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            <LabeledInput
-              label="Title"
-              value={postTitle}
-              onChangeText={setPostTitle}
-              placeholder="What's happening?"
-            />
-            <LabeledInput
-              label="Content"
-              value={postContent}
-              onChangeText={setPostContent}
-              placeholder="Add more details..."
-              multiline
-            />
-            <View style={{ marginBottom: 14 }}>
-              <Text style={{ fontFamily: "Roobert-SemiBold", color: C.label, fontSize: 12, marginBottom: 8 }}>
-                Tags
-              </Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {POST_TAGS.map((tag) => {
-                  const active = postTags.includes(tag);
+            <Text style={[styles.screenTitle, { color: C.txt }]}>Create</Text>
+
+            {/* Mode toggle — segmented control */}
+            <View style={styles.section}>
+              <View style={[styles.segment, { backgroundColor: C.card, borderColor: C.border }]}>
+                {MODES.map((m) => {
+                  const active = mode === m.key;
                   return (
                     <TouchableOpacity
-                      key={tag}
-                      onPress={() => togglePostTag(tag)}
-                      activeOpacity={0.75}
-                      style={{
-                        paddingHorizontal: 12,
-                        paddingVertical: 6,
-                        borderRadius: 20,
-                        backgroundColor: active ? C.label : "transparent",
-                        borderWidth: 1,
-                        borderColor: active ? C.label : C.border,
-                      }}
+                      key={m.key}
+                      onPress={() => setMode(m.key)}
+                      activeOpacity={0.82}
+                      style={[styles.segmentItem, { backgroundColor: active ? C.accent : "transparent" }]}
                     >
-                      <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: active ? C.bg : C.label }}>
-                        {tag}
+                      <Text
+                        style={{
+                          color: active ? C.accentInv : C.txt3,
+                          fontSize: 11,
+                          fontFamily: active ? "Roobert-SemiBold" : "Roobert-Medium",
+                        }}
+                      >
+                        {m.label}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
             </View>
-            <LabeledInput
-              label="Hotspot Search"
-              value={hotspotQuery}
-              onChangeText={setHotspotQuery}
-              placeholder="Search hotspots by name"
-            />
-            {hotspotsLoading ? (
-              <View style={tw`py-6 items-center`}>
-                <ActivityIndicator color="#fff" />
+
+            {mode === "POST" && (
+              <View style={styles.section}>
+                {/* Media picker */}
+                <TouchableOpacity
+                  onPress={async () => {
+                    try {
+                      const uri = await pickPostMedia();
+                      if (!uri) return;
+                      const type = detectMediaType(uri);
+                      // Add a placeholder item marked uploading so UI can show spinner
+                      const placeholder = { uri, type, uploading: true };
+                      // only allow a single media item for posts — replace any existing
+                      setMediaItems([placeholder]);
+                      try {
+                        const up = await uploadPostMedia(uri);
+                        // replace last item (the placeholder) with uploaded public url
+                        setMediaItems((arr) => {
+                          const copy = [...arr];
+                          const i = copy.findIndex((m) => m.uri === uri && m.uploading);
+                          if (i >= 0) {
+                            copy[i] = { uri: up.publicUrl, type, uploading: false };
+                          }
+                          return copy;
+                        });
+                      } catch (uploadErr: any) {
+                        // mark as not uploading but keep local uri so user can retry
+                        setMediaItems((arr) => arr.map((m) => (m.uri === uri ? { ...m, uploading: false } : m)));
+                        alert(uploadErr?.message || "Upload failed");
+                      }
+                    } catch (e: any) {
+                      alert(e?.message || "Unable to pick media");
+                    }
+                  }}
+                  activeOpacity={0.85}
+                  style={[styles.mediaBox, { backgroundColor: C.card2, borderColor: C.border }]}
+                >
+                  {mediaItems.length === 0 ? (
+                    <View style={styles.mediaEmpty}>
+                      <ImagePlus size={26} color={C.txt3} strokeWidth={1.6} />
+                      <Text style={[styles.mediaEmptyText, { color: C.txt3 }]}>Tap to add media</Text>
+                    </View>
+                  ) : (
+                    <>
+                      {(() => {
+                        const itm = mediaItems[0];
+                        const isVideo = itm.type === "video";
+                        if (isVideo) {
+                          return (
+                            <View style={{ width: "100%", height: "100%", backgroundColor: "#000" }}>
+                              <VideoPlayer
+                                source={{ uri: itm.uri }}
+                                style={StyleSheet.absoluteFill}
+                                contentFit="cover"
+                                shouldPlay={false}
+                                nativeControls={false}
+                              />
+                              <View style={styles.mediaOverlayCenter}>
+                                <Play size={40} color="#fff" fill="#fff" />
+                              </View>
+                              {itm.uploading && (
+                                <View style={styles.mediaOverlayCenter}>
+                                  <ActivityIndicator color="#fff" />
+                                </View>
+                              )}
+                            </View>
+                          );
+                        }
+                        return (
+                          <View style={{ width: "100%", height: "100%" }}>
+                            <Image source={{ uri: itm.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                            {itm.uploading && (
+                              <View style={styles.mediaOverlayCenter}>
+                                <ActivityIndicator color="#fff" />
+                              </View>
+                            )}
+                          </View>
+                        );
+                      })()}
+                      <View style={[styles.mediaOverlayCenter, { backgroundColor: "rgba(0,0,0,0.4)" }]}>
+                        <ImagePlus size={22} color="#fff" strokeWidth={1.8} />
+                        <Text style={styles.mediaOverlayText}>Tap to change</Text>
+                      </View>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <View style={styles.pillRow}>
+                  {(["REVIEW", "PSA", "CHECK_IN"] as const).map((t) => {
+                    const active = postType === t;
+                    return (
+                      <TouchableOpacity
+                        key={t}
+                        onPress={() => setPostType(t)}
+                        activeOpacity={0.82}
+                        style={[styles.pill, { backgroundColor: active ? C.accent : "transparent", borderColor: active ? C.accent : C.border }]}
+                      >
+                        <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: active ? C.accentInv : C.txt }}>
+                          {t.replace("_", " ")}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <LabeledInput label="Title" value={postTitle} onChangeText={setPostTitle} placeholder="What's happening?" />
+                <LabeledInput label="Content" value={postContent} onChangeText={setPostContent} placeholder="Add more details…" multiline style={{ height: 70, textAlignVertical: "top", paddingTop: 12 }} />
+
+                <View style={{ marginBottom: layout.gap.md }}>
+                  <Text style={styles.fieldLabel}>Tags</Text>
+                  <View style={styles.pillRow}>
+                    {POST_TAGS.map((tag) => {
+                      const active = postTags.includes(tag);
+                      return (
+                        <TouchableOpacity
+                          key={tag}
+                          onPress={() => togglePostTag(tag)}
+                          activeOpacity={0.82}
+                          style={[styles.pill, { backgroundColor: active ? C.accent : "transparent", borderColor: active ? C.accent : C.border }]}
+                        >
+                          <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: active ? C.accentInv : C.txt }}>
+                            {tag}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <LabeledInput
+                  label="Business search"
+                  value={businessQuery}
+                  onChangeText={setBusinessQuery}
+                  placeholder="Search businesses by name"
+                />
+
+                {businessesLoading ? (
+                  <View style={styles.centerPad}>
+                    <ActivityIndicator color={C.txt} />
+                  </View>
+                ) : (
+                  <FlatList
+                    horizontal
+                    data={filteredBusinesses}
+                    keyExtractor={(item) => String(item.id)}
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 8, paddingBottom: 4 }}
+                    style={{ marginBottom: layout.gap.md }}
+                    keyboardShouldPersistTaps="handled"
+                    renderItem={({ item }) => {
+                      const active = selectedBusiness?.id === item.id;
+                      return (
+                        <TouchableOpacity
+                          onPress={() => setSelectedBusiness(item)}
+                          activeOpacity={0.82}
+                          style={[styles.pill, styles.pillRow, { backgroundColor: active ? C.accent : "transparent", borderColor: active ? C.accent : C.border, gap: 7 }]}
+                        >
+                          <Image source={{ uri: item.avatar }} style={styles.pillAvatar} />
+                          <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: active ? C.accentInv : C.txt }}>
+                            {item.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    }}
+                    ListEmptyComponent={
+                      <Text style={[styles.emptyText, { color: C.txt3 }]}>
+                        {businessQuery.trim() ? "No businesses match your search" : "You don't follow any businesses yet — search to find them"}
+                      </Text>
+                    }
+                  />
+                )}
+
+                <TouchableOpacity
+                  disabled={!postType || !selectedBusiness || !postTitle.trim() || creatingPost}
+                  onPress={submitPost}
+                  activeOpacity={0.82}
+                  style={[
+                    styles.primaryBtn,
+                    { backgroundColor: C.accent, opacity: !postType || !selectedBusiness || !postTitle.trim() || creatingPost ? 0.4 : 1 },
+                  ]}
+                >
+                  {creatingPost ? (
+                    <ActivityIndicator color={C.accentInv} />
+                  ) : (
+                    <Text style={[styles.primaryBtnText, { color: C.accentInv }]}>Create post</Text>
+                  )}
+                </TouchableOpacity>
               </View>
-            ) : (
-              <FlatList
-                horizontal
-                data={filteredHotspots}
-                keyExtractor={(item) => String(item.id)}
-                style={tw`max-h-48 space-x-3 mb-3`}
-                keyboardShouldPersistTaps="handled"
-                renderItem={({ item }) => (
-                  <TouchableOpacity
-                    style={[
-                      tw`flex items-center flex-row gap-2 px-3 py-2 rounded-xl mr-1`,
-                      { backgroundColor: selectedHotspot?.id === item.id ? C.label : "transparent", borderWidth: selectedHotspot?.id === item.id ? 0 : 1, borderColor: C.border }
-                    ]}
-                    onPress={() => setSelectedHotspot(item)}
-                  >
-                    <Image
-                      source={{ uri: item.avatar }}
-                      style={tw`w-5 h-5 rounded-full`}
+            )}
+
+            {mode === "CHECKIN" && (
+              <View style={styles.section}>
+                <LabeledInput
+                  label="Search businesses"
+                  value={checkinQuery}
+                  onChangeText={(t) => {
+                    setCheckinQuery(t);
+                    setSelectedCheckinBusiness(null);
+                  }}
+                  placeholder="Start typing a place name…"
+                />
+
+                {checkinQuery.trim().length > 0 && (
+                  <View style={[styles.listCard, { borderColor: C.border }]}>
+                    {filteredBusinesses
+                      .filter((h) => h.name.toLowerCase().includes(checkinQuery.toLowerCase()))
+                      .slice(0, 8)
+                      .map((h, i, arr) => {
+                        const isSelected = selectedCheckinBusiness?.id === h.id;
+                        return (
+                          <TouchableOpacity
+                            key={h.id}
+                            onPress={() => {
+                              setSelectedCheckinBusiness(h);
+                              setCheckinQuery(h.name);
+                            }}
+                            activeOpacity={0.82}
+                            style={[
+                              styles.checkinRow,
+                              {
+                                borderBottomWidth: i < arr.length - 1 ? layout.borderWidth : 0,
+                                borderBottomColor: C.border,
+                                backgroundColor: isSelected ? C.card2 : "transparent",
+                              },
+                            ]}
+                          >
+                            <View style={[styles.checkinIconBox, { backgroundColor: C.card2 }]}>
+                              <MapPin size={14} color={C.txt3} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text style={[styles.checkinName, { color: C.txt }]} numberOfLines={1}>
+                                {h.name}
+                              </Text>
+                              {h.location?.address ? (
+                                <Text style={[styles.checkinAddress, { color: C.txt3 }]} numberOfLines={1}>
+                                  {h.location.address}
+                                </Text>
+                              ) : null}
+                            </View>
+                            {isSelected && <CheckCircle size={18} color={C.accent} />}
+                          </TouchableOpacity>
+                        );
+                      })}
+                  </View>
+                )}
+
+                {selectedCheckinBusiness && (
+                  <View style={[styles.confirmCard, { backgroundColor: C.card, borderColor: C.border }]}>
+                    <Text style={[styles.confirmLabel, { color: C.txt3 }]}>Checking in at</Text>
+                    <Text style={[styles.confirmName, { color: C.txt }]}>{selectedCheckinBusiness.name}</Text>
+                    {selectedCheckinBusiness.location?.address ? (
+                      <Text style={[styles.confirmAddress, { color: C.txt3 }]}>
+                        {selectedCheckinBusiness.location.address}
+                      </Text>
+                    ) : null}
+                  </View>
+                )}
+
+                <TouchableOpacity
+                  onPress={submitCheckin}
+                  disabled={!selectedCheckinBusiness || creatingCheckin}
+                  activeOpacity={0.82}
+                  style={[
+                    styles.primaryBtn,
+                    { backgroundColor: selectedCheckinBusiness && !creatingCheckin ? C.accent : C.card2 },
+                  ]}
+                >
+                  {creatingCheckin ? (
+                    <ActivityIndicator color={C.accentInv} />
+                  ) : (
+                    <Text style={[styles.primaryBtnText, { color: selectedCheckinBusiness ? C.accentInv : C.txt3 }]}>
+                      Check in
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {mode === "BUSINESS" && (
+              <View style={styles.section}>
+                {/* Avatar / cover image picker */}
+                <TouchableOpacity
+                  onPress={pickBusinessAvatar}
+                  disabled={pickingImage}
+                  activeOpacity={0.85}
+                  style={[styles.mediaBox, { backgroundColor: C.card2, borderColor: C.border }]}
+                >
+                  {pickingImage ? (
+                    <View style={styles.mediaOverlayCenter}>
+                      <ActivityIndicator color={C.txt} />
+                    </View>
+                  ) : imageUrl ? (
+                    <>
+                      <Image source={{ uri: imageUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                      <View style={[styles.mediaOverlayCenter, { backgroundColor: "rgba(0,0,0,0.4)" }]}>
+                        <ImagePlus size={22} color="#fff" strokeWidth={1.8} />
+                        <Text style={styles.mediaOverlayText}>Tap to change image</Text>
+                      </View>
+                    </>
+                  ) : (
+                    <View style={styles.mediaEmpty}>
+                      <ImagePlus size={26} color={C.txt3} strokeWidth={1.6} />
+                      <Text style={[styles.mediaEmptyText, { color: C.txt3 }]}>Tap to add avatar image</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+
+                <LabeledInput label="Name" value={name} onChangeText={setName} placeholder="Business name" />
+                <LabeledInput
+                  label="Description"
+                  value={description}
+                  onChangeText={setDescription}
+                  placeholder="What is this business?"
+                  multiline
+                  style={{ height: 70, textAlignVertical: "top", paddingTop: 12 }}
+                />
+
+                {/* Category pills — what kind of business this is, so people
+                    interested in that category can find it. Multi-select. */}
+                <View style={{ marginBottom: layout.gap.md }}>
+                  <Text style={styles.fieldLabel}>Category</Text>
+                  <View style={styles.pillRow}>
+                    {CANONICAL_CATEGORIES.map((tag) => {
+                      const active = type.includes(tag);
+                      return (
+                        <TouchableOpacity
+                          key={tag}
+                          onPress={() => setType((prev) => (active ? prev.filter((t) => t !== tag) : [...prev, tag]))}
+                          activeOpacity={0.82}
+                          style={[styles.pill, { backgroundColor: active ? C.accent : C.card, borderColor: active ? C.accent : C.border }]}
+                        >
+                          <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: active ? C.accentInv : C.txt }}>
+                            {tag}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                    {type.filter((t) => !CANONICAL_CATEGORIES.includes(t)).map((tag) => (
+                      <TouchableOpacity
+                        key={tag}
+                        onPress={() => setType((prev) => prev.filter((t) => t !== tag))}
+                        activeOpacity={0.82}
+                        style={[styles.pill, { backgroundColor: C.accent, borderColor: C.accent }]}
+                      >
+                        <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: C.accentInv }}>
+                          {tag} ✕
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <View style={styles.inlineRow}>
+                    <TextInput
+                      value={customType}
+                      onChangeText={setCustomType}
+                      placeholder="Other category…"
+                      placeholderTextColor={C.txt3}
+                      style={[styles.inlineInput, { borderColor: C.inputBorder, color: C.txt, backgroundColor: C.input }]}
+                      onSubmitEditing={() => {
+                        const val = customType.trim();
+                        if (val && !type.includes(val)) setType((prev) => [...prev, val]);
+                        setCustomType("");
+                      }}
+                      returnKeyType="done"
                     />
-                    <Text
+                    <TouchableOpacity
+                      onPress={() => {
+                        const val = customType.trim();
+                        if (val && !type.includes(val)) setType((prev) => [...prev, val]);
+                        setCustomType("");
+                      }}
+                      disabled={!customType.trim()}
+                      activeOpacity={0.82}
                       style={[
-                        { fontFamily: "Roobert-SemiBold", color: selectedHotspot?.id === item.id ? C.bg : C.label },
+                        styles.inlineAddBtn,
+                        { backgroundColor: customType.trim() ? C.accent : C.card, borderColor: customType.trim() ? C.accent : C.border },
                       ]}
                     >
-                      {item.name}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-                ListEmptyComponent={
-                    <Text style={[tw`text-gray-500 text-xs  px-3 py-2`, { fontFamily: "Roobert-Medium" }]}>
-                      {hotspotQuery.trim() ? "No hotspots match your search" : "You don't follow any hotspots yet — search to find them"}
-                    </Text>
-                }
-              />
-            )}
-
-
-            <TouchableOpacity
-              disabled={
-                !postType ||
-                !selectedHotspot ||
-                !postTitle.trim() ||
-                creatingPost
-              }
-              onPress={submitPost}
-              style={[
-                tw`rounded-xl px-4 py-3`,
-                { backgroundColor: C.label, opacity: (!postType || !selectedHotspot || !postTitle.trim() || creatingPost) ? 0.4 : 1 }
-              ]}
-            >
-              {creatingPost ? (
-                <ActivityIndicator color={C.bg} />
-              ) : (
-                <Text style={[tw`text-center`, { fontFamily: "Roobert-Bold", color: C.bg }]}>
-                  Create Post
-                </Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </>
-      )}
-
-      {mode === "CHECKIN" && (
-        <View style={tw`px-5`}>
-          {/* Search */}
-          <View style={{ backgroundColor: C.surface, borderRadius: 12, borderWidth: 1, borderColor: C.border, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 16 }}>
-            <LabeledInput
-              label="Search hotspots"
-              value={checkinQuery}
-              onChangeText={(t) => {
-                setCheckinQuery(t);
-                setSelectedCheckinHotspot(null);
-              }}
-              placeholder="Start typing a place name..."
-              containerStyle={{ marginBottom: 0 }}
-            />
-          </View>
-
-          {/* Hotspot list */}
-          {checkinQuery.trim().length > 0 && (
-            <View style={{ borderRadius: 12, borderWidth: 1, borderColor: "#1e1e1e", overflow: "hidden", marginBottom: 20 }}>
-              {filteredHotspots
-                .filter((h) => h.name.toLowerCase().includes(checkinQuery.toLowerCase()))
-                .slice(0, 8)
-                .map((h) => {
-                  const isSelected = selectedCheckinHotspot?.id === h.id;
-                  return (
-                    <TouchableOpacity
-                      key={h.id}
-                      onPress={() => {
-                        setSelectedCheckinHotspot(h);
-                        setCheckinQuery(h.name);
-                      }}
-                      activeOpacity={0.8}
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        paddingHorizontal: 14,
-                        paddingVertical: 12,
-                        borderBottomWidth: 1,
-                        borderBottomColor: C.border,
-                        backgroundColor: isSelected ? C.surface : C.bg,
-                        gap: 10,
-                      }}
-                    >
-                      <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" }}>
-                        <MapPin size={14} color={C.txt3} />
-                      </View>
-                      <View style={tw`flex-1`}>
-                        <Text style={{ color: C.label, fontFamily: "Roobert-SemiBold", fontSize: 14 }} numberOfLines={1}>
-                          {h.name}
-                        </Text>
-                        {h.location?.address ? (
-                          <Text style={{ color: C.muted, fontFamily: "Roobert-Regular", fontSize: 11, marginTop: 1 }} numberOfLines={1}>
-                            {h.location.address}
-                          </Text>
-                        ) : null}
-                      </View>
-                      {isSelected && <CheckCircle size={18} color={C.txt} />}
+                      <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: customType.trim() ? C.accentInv : C.txt3 }}>
+                        Add
+                      </Text>
                     </TouchableOpacity>
-                  );
-                })}
-            </View>
-          )}
-
-          {/* Selected confirmation */}
-          {selectedCheckinHotspot && (
-            <View style={{ backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, padding: 16, marginBottom: 20 }}>
-              <Text style={{ color: C.muted, fontFamily: "Roobert-Regular", fontSize: 11, marginBottom: 4 }}>
-                Checking in at
-              </Text>
-              <Text style={{ color: C.label, fontFamily: "Roobert-Bold", fontSize: 17 }}>
-                {selectedCheckinHotspot.name}
-              </Text>
-              {selectedCheckinHotspot.location?.address ? (
-                <Text style={{ color: C.muted, fontFamily: "Roobert-Regular", fontSize: 12, marginTop: 3 }}>
-                  {selectedCheckinHotspot.location.address}
-                </Text>
-              ) : null}
-            </View>
-          )}
-
-          {/* Submit */}
-          <TouchableOpacity
-            onPress={submitCheckin}
-            disabled={!selectedCheckinHotspot || creatingCheckin}
-            activeOpacity={0.85}
-            style={{
-              backgroundColor: selectedCheckinHotspot && !creatingCheckin ? C.label : C.surface,
-              borderRadius: 14,
-              paddingVertical: 15,
-              alignItems: "center",
-            }}
-          >
-            {creatingCheckin ? (
-              <ActivityIndicator color={C.bg} />
-            ) : (
-              <Text style={{ color: selectedCheckinHotspot ? C.bg : C.muted, fontFamily: "Roobert-SemiBold", fontSize: 15 }}>
-                📍 Check In
-              </Text>
-            )}
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {mode === "HOTSPOT" && (
-        <>
-          {/* Top large avatar/media area for Hotspot */}
-          <View style={tw`mb-4 relative`}>
-            <TouchableOpacity
-              onPress={pickHotspotAvatar}
-              disabled={pickingImage}
-              style={tw`items-center justify-center h-72 bg-[#111] overflow-hidden rounded-t-3xl`}
-            >
-              {pickingImage ? (
-                <ActivityIndicator color="#fff" />
-              ) : imageUrl ? (
-                <>
-                  <Image
-                    source={{ uri: imageUrl }}
-                    style={tw`w-full h-full rounded-xl`}
-                              resizeMode={'cover' as any}
-                  />
-                  <View
-                    style={tw`absolute inset-0 bg-black/40 rounded-xl items-center justify-center`}
-                  >
-                    <IconSymbol
-                      name="photo.circle.fill"
-                      size={32}
-                      color="#9CA3AF"
-                    />
-                    <Text style={tw`text-gray-300 mt-2`}>
-                      Tap to change image
-                    </Text>
                   </View>
-                </>
-              ) : (
-                <>
-                  <IconSymbol
-                    name="photo.circle.fill"
-                    size={32}
-                    color="#9CA3AF"
-                  />
-                  <Text style={tw`text-gray-400 mt-2`}>
-                    Tap to add avatar image
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
+                </View>
 
-          <View style={[tw`p-5 rounded-t-[40px] mt-[-50px] pb-4`, { backgroundColor: C.bg }]}>
-            <Text style={[tw`text-xl font-semibold mb-3`, { color: C.label }]}>
-              Create a Hotspot
-            </Text>
+                {/* Cause tags — so people who care about a cause can find this
+                    business. Self-added, so they start pending community
+                    confirmation just like tags added after the fact. */}
+                <View style={{ marginBottom: layout.gap.md, gap: 10 }}>
+                  <Text style={styles.fieldLabel}>Causes this business supports</Text>
+                  {tagsByGroup.map(({ group, label, tags }) => (
+                    <View key={group}>
+                      <Text style={[styles.groupLabel, { color: C.txt3 }]}>{label}</Text>
+                      <View style={styles.pillRow}>
+                        {tags.map((tag) => {
+                          const active = selectedCauseTagIds.includes(tag.id);
+                          return (
+                            <TouchableOpacity
+                              key={tag.id}
+                              onPress={() =>
+                                setSelectedCauseTagIds((prev) =>
+                                  active ? prev.filter((id) => id !== tag.id) : [...prev, tag.id],
+                                )
+                              }
+                              activeOpacity={0.82}
+                              style={[styles.pill, { backgroundColor: active ? C.accent : C.card, borderColor: active ? C.accent : C.border }]}
+                            >
+                              <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: active ? C.accentInv : C.txt }}>
+                                {tag.icon ? `${tag.icon} ` : ""}{formatTagLabel(tag.name)}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
 
-            {/* Basic Info */}
-            <LabeledInput
-              label="Name"
-              value={name}
-              onChangeText={setName}
-              placeholder="Hotspot name"
-            />
-            <LabeledInput
-              label="Description"
-              value={description}
-              onChangeText={setDescription}
-              placeholder="What is this hotspot?"
-              multiline
-              style={{ height: 60 }}
-            />
-
-            {/* Type tags */}
-            <View style={{ marginBottom: 12 }}>
-              <Text style={{ fontFamily: "Roobert-SemiBold", color: C.label, fontSize: 12, marginBottom: 8 }}>
-                Type
-              </Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {["Bar", "Club", "Restaurant", "Café", "Shop", "Park", "Gym", "Event", "Gallery", "Hotel", "Beach", "Market", "Lounge", "Rooftop", "Popup"].map((tag) => (
-                  <TouchableOpacity
-                    key={tag}
-                    onPress={() => setType(type === tag ? "" : tag)}
-                    style={{
-                      paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20,
-                      backgroundColor: type === tag ? C.label : C.surface,
-                      borderWidth: 1.5, borderColor: type === tag ? C.label : C.border,
-                    }}
-                  >
-                    <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: type === tag ? C.bg : C.label }}>
-                      {tag}
+                        {addingTagToGroup === group ? (
+                          <View style={styles.inlineRow}>
+                            <TextInput
+                              value={newTagName}
+                              onChangeText={(text) => setNewTagName(sanitizeTagInput(text))}
+                              placeholder={`New ${label.toLowerCase()} tag…`}
+                              placeholderTextColor={C.txt3}
+                              autoFocus
+                              onSubmitEditing={() => handleCreateCauseTag(group)}
+                              style={[styles.inlineInput, { minWidth: 140, borderColor: C.inputBorder, color: C.txt, backgroundColor: C.input }]}
+                            />
+                            <TouchableOpacity
+                              onPress={() => handleCreateCauseTag(group)}
+                              disabled={!newTagName.trim() || creatingCauseTag}
+                              activeOpacity={0.82}
+                              style={[
+                                styles.inlineAddBtn,
+                                { backgroundColor: newTagName.trim() ? C.accent : C.card, borderColor: newTagName.trim() ? C.accent : C.border },
+                              ]}
+                            >
+                              {creatingCauseTag ? (
+                                <ActivityIndicator size="small" color={C.accentInv} />
+                              ) : (
+                                <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: newTagName.trim() ? C.accentInv : C.txt3 }}>
+                                  Add
+                                </Text>
+                              )}
+                            </TouchableOpacity>
+                          </View>
+                        ) : (
+                          <TouchableOpacity
+                            onPress={() => {
+                              setAddingTagToGroup(group);
+                              setNewTagName("");
+                            }}
+                            activeOpacity={0.82}
+                            style={[styles.dashedPill, { borderColor: C.border }]}
+                          >
+                            <Plus size={12} color={C.txt3} strokeWidth={2.2} />
+                            <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: C.txt3 }}>
+                              Add tag
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
+                  ))}
+                  {selectedCauseTagIds.length > 0 && (
+                    <Text style={[styles.hintText, { color: C.txt3 }]}>
+                      New tags start pending until the community confirms them.
                     </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
+                  )}
+                </View>
 
-            {/* Contact Row */}
-            <View style={tw`flex-row gap-2 mb-3`}>
-              <View style={tw`flex-1`}>
-                <Text style={{ fontFamily: "Roobert-SemiBold", color: C.label, fontSize: 12, marginBottom: 8 }}>
-                  Phone
-                </Text>
-                <TextInput
+                {/* Contact */}
+                <LabeledInput
+                  label="Phone"
                   value={number}
                   onChangeText={setNumber}
                   placeholder="123-456-7890"
-                  placeholderTextColor={C.muted}
                   keyboardType="phone-pad"
-                  style={{ borderWidth: 2, borderColor: C.border, borderRadius: 12, fontSize: 12, paddingHorizontal: 12, paddingVertical: 8, color: C.label, backgroundColor: C.surface, fontFamily: "Roobert-Medium" }}
                 />
-              </View>
-            </View>
-
-            {/* Website & Email Row */}
-            <View style={tw`flex-row gap-2 mb-3`}>
-              <View style={tw`flex-1`}>
-                <Text
-                  style={[
-                    { fontFamily: "Roobert-SemiBold", color: C.label, fontSize: 12, marginBottom: 8 },
-                  ]}
-                >
-                  Link
-                </Text>
-                <TextInput
-                  value={site}
-                  onChangeText={setSite}
-                  placeholder="Example.com"
-                  placeholderTextColor={C.muted}
-                  autoCapitalize="none"
-                  style={[
-                    { borderWidth: 2, borderColor: C.border, borderRadius: 12, fontSize: 12, paddingHorizontal: 12, paddingVertical: 8, color: C.label, backgroundColor: C.surface, fontFamily: "Roobert-Medium" },
-                  ]}
-                />
-              </View>
-              <View style={tw`flex-1`}>
-                <Text
-                  style={[
-                    { fontFamily: "Roobert-SemiBold", color: C.label, fontSize: 12, marginBottom: 8 },
-                  ]}
-                >
-                  Email
-                </Text>
-                <TextInput
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="contact@gmail.com"
-                  placeholderTextColor={C.muted}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  style={[
-                    { borderWidth: 2, borderColor: C.border, borderRadius: 12, fontSize: 12, paddingHorizontal: 12, paddingVertical: 8, color: C.label, backgroundColor: C.surface, fontFamily: "Roobert-Medium" },
-                  ]}
-                />
-              </View>
-            </View>
-
-            {/* Location Section */}
-            <LabeledInput
-              label="Address"
-              value={addressLine}
-              onChangeText={setAddressLine}
-              placeholder="123 Main St"
-            />
-
-            {/* City & State Row */}
-            <View style={tw`flex-row gap-2 mb-3`}>
-              <View style={tw`flex-1`}>
-                <Text
-                  style={[
-                    { fontFamily: "Roobert-SemiBold", color: C.label, fontSize: 12, marginBottom: 8 },
-                  ]}
-                >
-                  City
-                </Text>
-                <TextInput
-                  value={city}
-                  onChangeText={setCity}
-                  placeholder="City"
-                  placeholderTextColor={C.muted}
-                  style={[
-                    { borderWidth: 2, borderColor: C.border, borderRadius: 12, fontSize: 12, paddingHorizontal: 12, paddingVertical: 8, color: C.label, backgroundColor: C.surface, fontFamily: "Roobert-Medium" },
-                  ]}
-                />
-              </View>
-              <View style={tw`flex-1`}>
-                <Text
-                  style={[
-                    { fontFamily: "Roobert-SemiBold", color: C.label, fontSize: 12, marginBottom: 8 },
-                  ]}
-                >
-                  State
-                </Text>
-                <TextInput
-                  value={region}
-                  onChangeText={setRegion}
-                  placeholder="State"
-                  placeholderTextColor={C.muted}
-                  style={[
-                    { borderWidth: 2, borderColor: C.border, borderRadius: 12, fontSize: 12, paddingHorizontal: 12, paddingVertical: 8, color: C.label, backgroundColor: C.surface, fontFamily: "Roobert-Medium" },
-                  ]}
-                />
-              </View>
-            </View>
-
-            {/* Postal & Country Row */}
-            <View style={tw`flex-row gap-2 mb-3`}>
-              <View style={tw`flex-1`}>
-                <Text
-                  style={[
-                    { fontFamily: "Roobert-SemiBold", color: C.label, fontSize: 12, marginBottom: 8 },
-                  ]}
-                >
-                  Postal Code
-                </Text>
-                <TextInput
-                  value={postalCode}
-                  onChangeText={setPostalCode}
-                  placeholder="12345"
-                  placeholderTextColor={C.muted}
-                  keyboardType="number-pad"
-                  style={[
-                    { borderWidth: 2, borderColor: C.border, borderRadius: 12, fontSize: 12, paddingHorizontal: 12, paddingVertical: 8, color: C.label, backgroundColor: C.surface, fontFamily: "Roobert-Medium" },
-                  ]}
-                />
-              </View>
-              <View style={tw`flex-1`}>
-                <Text
-                  style={[
-                    { fontFamily: "Roobert-SemiBold", color: C.label, fontSize: 12, marginBottom: 8 },
-                  ]}
-                >
-                  Country
-                </Text>
-                <TextInput
-                  value={country}
-                  onChangeText={setCountry}
-                  placeholder="USA"
-                  placeholderTextColor={C.muted}
-                  style={[
-                    { borderWidth: 2, borderColor: C.border, borderRadius: 12, fontSize: 12, paddingHorizontal: 12, paddingVertical: 8, color: C.label, backgroundColor: C.surface, fontFamily: "Roobert-Medium" },
-                  ]}
-                />
-              </View>
-            </View>
-
-            {composedAddress ? (
-              <Text style={tw`text-gray-400 text-[10px] mb-3`}>
-                📍 {composedAddress}
-              </Text>
-            ) : null}
-
-            {/* Switches in a compact row */}
-            <View style={tw`mb-3`}>
-              <View
-                style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 2, borderColor: C.border, borderRadius: 12, paddingHorizontal: 20, padding: 8 }}
-              >
-                <Text
-                  style={[
-                    { color: C.label, fontSize: 12, marginRight: 8 },
-                    { fontFamily: "Roobert-Medium" },
-                  ]}
-                >
-                  Event
-                </Text>
-                <Switch
-                  value={isEvent}
-                  onValueChange={(val) => {
-                    setIsEvent(val);
-                    // If turning on event, turn off popup
-                    if (val && isPopup) {
-                      setIsPopup(false);
-                    }
-                  }}
-                />
-              </View>
-              {isEvent ? (
-                <Text
-                  style={[
-                    tw`text-green-400 my-2 text-xs`,
-                    { fontFamily: "Roobert-SemiBold" },
-                  ]}
-                >
-                  Your hotspot will be marked as an event
-                </Text>
-              ) : (
-                <Text
-                  style={[
-                    tw`text-gray-400 my-2 text-xs`,
-                    { fontFamily: "Roobert-SemiBold" },
-                  ]}
-                >
-                  Your hotspot will be marked as a regular location
-                </Text>
-              )}
-              {isEvent && (
-                <DateTimeInput
-                  label="Event time"
-                  value={time}
-                  onChange={(val) => setTime(val ?? '')}
-                  placeholder="Date & Time of event"
-                />
-              )}
-            </View>
-
-            {/* Popup Hotspot Section */}
-            <View style={tw`mb-3`}>
-              <View
-                style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 2, borderColor: C.border, borderRadius: 12, paddingHorizontal: 20, padding: 8 }}
-              >
-                <Text
-                  style={[
-                    { color: C.label, fontSize: 12, marginRight: 8 },
-                    { fontFamily: "Roobert-Medium" },
-                  ]}
-                >
-                  Popup Hotspot
-                </Text>
-                <Switch
-                  value={isPopup}
-                  onValueChange={(val) => {
-                    setIsPopup(val);
-                    // If turning on popup, turn off event
-                    if (val && isEvent) {
-                      setIsEvent(false);
-                    }
-                  }}
-                />
-              </View>
-              {isPopup ? (
-                <Text
-                  style={[
-                    tw`text-green-400 my-2 text-xs`,
-                    { fontFamily: "Roobert-SemiBold" },
-                  ]}
-                >
-                  Your hotspot will be marked as a temporary popup
-                </Text>
-              ) : (
-                <Text
-                  style={[
-                    tw`text-gray-400 my-2 text-xs`,
-                    { fontFamily: "Roobert-SemiBold" },
-                  ]}
-                >
-                  Your hotspot will be permanent
-                </Text>
-              )}
-              {isPopup && (
-                <>
-                  <TimeInput
-                    label="Popup Start Time"
-                    value={popupStart}
-                    onChange={(val) => setPopupStart(val ?? '')}
-                    placeholder="When does the popup start?"
+                <View style={styles.fieldRow}>
+                  <LabeledInput
+                    label="Link"
+                    value={site}
+                    onChangeText={setSite}
+                    placeholder="Example.com"
+                    autoCapitalize="none"
+                    containerStyle={{ flex: 1, marginBottom: 0 }}
                   />
-                  <TimeInput
-                    label="Popup End Time"
-                    value={popupEnd}
-                    onChange={(val) => setPopupEnd(val ?? '')}
-                    placeholder="When does the popup end?"
+                  <LabeledInput
+                    label="Email"
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder="contact@gmail.com"
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    containerStyle={{ flex: 1, marginBottom: 0 }}
                   />
-                </>
-              )}
-            </View>
+                </View>
+                <View style={{ height: layout.gap.md }} />
 
-            {mode === "HOTSPOT" && (
-              <TouchableOpacity
-                onPress={submitHotspot}
-                disabled={creatingHotspot}
-                style={[tw`py-3 rounded-xl items-center`, { backgroundColor: C.label, opacity: creatingHotspot ? 0.6 : 1 }]}
-              >
-                {creatingHotspot ? (
-                  <ActivityIndicator color={C.bg} />
-                ) : (
-                  <Text
-                    style={[{ color: C.bg }, { fontFamily: "Roobert-Bold" }]}
-                  >
-                    Create Hotspot
-                  </Text>
-                )}
-              </TouchableOpacity>
+                {/* Location */}
+                <LabeledInput label="Address" value={addressLine} onChangeText={setAddressLine} placeholder="123 Main St" />
+                <View style={styles.fieldRow}>
+                  <LabeledInput
+                    label="City"
+                    value={city}
+                    onChangeText={setCity}
+                    placeholder="City"
+                    containerStyle={{ flex: 1, marginBottom: 0 }}
+                  />
+                  <LabeledInput
+                    label="State"
+                    value={region}
+                    onChangeText={setRegion}
+                    placeholder="State"
+                    containerStyle={{ flex: 1, marginBottom: 0 }}
+                  />
+                </View>
+                <View style={{ height: layout.gap.md }} />
+                <View style={styles.fieldRow}>
+                  <LabeledInput
+                    label="Postal code"
+                    value={postalCode}
+                    onChangeText={setPostalCode}
+                    placeholder="12345"
+                    keyboardType="number-pad"
+                    containerStyle={{ flex: 1, marginBottom: 0 }}
+                  />
+                  <LabeledInput
+                    label="Country"
+                    value={country}
+                    onChangeText={setCountry}
+                    placeholder="USA"
+                    containerStyle={{ flex: 1, marginBottom: 0 }}
+                  />
+                </View>
+
+                {composedAddress ? (
+                  <View style={styles.addressPreviewRow}>
+                    <MapPin size={12} color={C.txt3} />
+                    <Text style={[styles.addressPreviewText, { color: C.txt3 }]}>{composedAddress}</Text>
+                  </View>
+                ) : null}
+
+                <TouchableOpacity
+                  onPress={submitBusiness}
+                  disabled={creatingBusiness}
+                  activeOpacity={0.82}
+                  style={[styles.primaryBtn, { backgroundColor: C.accent, opacity: creatingBusiness ? 0.6 : 1 }]}
+                >
+                  {creatingBusiness ? (
+                    <ActivityIndicator color={C.accentInv} />
+                  ) : (
+                    <Text style={[styles.primaryBtnText, { color: C.accentInv }]}>Create business</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
             )}
-          </View>
-        </>
-      )}
-
-      {/* Absolutely positioned Create Button */}
-        </ScrollView>
-      </TouchableWithoutFeedback>
-    </KeyboardAvoidingView>
+          </ScrollView>
+        </TouchableWithoutFeedback>
+      </KeyboardAvoidingView>
     </View>
   );
 }
 
-CreateScreen.options = {
-  title: "Create",
-  tabBarIcon: ({ color }: { color: string }) => (
-    <IconSymbol
-      size={28}
-      name="chevron.left.forwardslash.chevron.right"
-      color={color}
-    />
-  ),
-};
+const styles = StyleSheet.create({
+  screenTitle: {
+    fontFamily: "Roobert-Bold",
+    fontSize: 26,
+    letterSpacing: -1.0,
+    paddingHorizontal: layout.screenPadding,
+    marginBottom: layout.gap.lg,
+  },
+  section: {
+    paddingHorizontal: layout.screenPadding,
+    marginBottom: layout.gap.xl,
+  },
+  segment: {
+    flexDirection: "row",
+    borderRadius: 10,
+    borderWidth: layout.borderWidth,
+    padding: 3,
+  },
+  segmentItem: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 7,
+    alignItems: "center",
+  },
+  mediaBox: {
+    height: 190,
+    borderRadius: layout.cardRadiusLg,
+    borderWidth: layout.borderWidth,
+    overflow: "hidden",
+    marginBottom: layout.gap.md,
+  },
+  mediaEmpty: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  mediaEmptyText: {
+    fontFamily: "Roobert-Medium",
+    fontSize: 13,
+  },
+  mediaOverlayCenter: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  mediaOverlayText: {
+    color: "#fff",
+    fontFamily: "Roobert-Medium",
+    fontSize: 12,
+  },
+  fieldLabel: {
+    fontFamily: "Roobert-SemiBold",
+    fontSize: 11,
+    letterSpacing: 0.06,
+    marginBottom: 8,
+  },
+  groupLabel: {
+    fontFamily: "Roobert-SemiBold",
+    fontSize: 10,
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+    marginBottom: 6,
+  },
+  pillRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
+  pill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: layout.borderWidth,
+  },
+  dashedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: layout.borderWidth,
+    borderStyle: "dashed",
+  },
+  pillAvatar: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+  },
+  inlineRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 8,
+  },
+  inlineInput: {
+    flex: 1,
+    borderWidth: layout.borderWidth,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    fontSize: 12,
+    fontFamily: "Roobert-Medium",
+  },
+  inlineAddBtn: {
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: layout.borderWidth,
+  },
+  hintText: {
+    fontFamily: "Roobert-Regular",
+    fontSize: 11,
+  },
+  fieldRow: {
+    flexDirection: "row",
+    gap: layout.gap.sm,
+  },
+  centerPad: {
+    paddingVertical: 24,
+    alignItems: "center",
+  },
+  emptyText: {
+    fontFamily: "Roobert-Medium",
+    fontSize: 11,
+  },
+  listCard: {
+    borderRadius: layout.cardRadius,
+    borderWidth: layout.borderWidth,
+    overflow: "hidden",
+    marginBottom: layout.gap.lg,
+  },
+  checkinRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  checkinIconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkinName: {
+    fontFamily: "Roobert-SemiBold",
+    fontSize: 14,
+  },
+  checkinAddress: {
+    fontFamily: "Roobert-Regular",
+    fontSize: 11,
+    marginTop: 1,
+  },
+  confirmCard: {
+    borderRadius: layout.cardRadiusLg,
+    borderWidth: layout.borderWidth,
+    padding: 16,
+    marginBottom: layout.gap.lg,
+  },
+  confirmLabel: {
+    fontFamily: "Roobert-Regular",
+    fontSize: 11,
+    marginBottom: 4,
+  },
+  confirmName: {
+    fontFamily: "Roobert-Bold",
+    fontSize: 17,
+  },
+  confirmAddress: {
+    fontFamily: "Roobert-Regular",
+    fontSize: 12,
+    marginTop: 3,
+  },
+  addressPreviewRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginBottom: layout.gap.md,
+  },
+  addressPreviewText: {
+    fontFamily: "Roobert-Regular",
+    fontSize: 11,
+  },
+  primaryBtn: {
+    height: layout.btnHeight,
+    borderRadius: layout.btnRadius,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryBtnText: {
+    fontFamily: "Roobert-Bold",
+    fontSize: 15,
+    letterSpacing: -0.3,
+  },
+});
