@@ -42,8 +42,12 @@ A check-in with a photo calls `createCheckIn`, uploads the photo (`lib/uploadPos
 calls `createPost` with `type: "CHECK_IN"`. A story is "live" for 24 h (`isLiveStory`).
 Viewer: `app/stories/[businessId].tsx`. Camera only (`takeProofPhoto`), never the gallery.
 
-**Still needed on the server** (currently client-side only): enforce the 200 m check,
-expire or hide stories after 24 h, and award bonus points for proof check-ins.
+**Backend code:** `/Users/killerzworld/Black/pluggedBackend` (Apollo Server + Nexus + Prisma/Postgres;
+resolvers in `src/schema.ts`, run `npm run generate:nexus` after schema changes). The server
+enforces the proof rules in `src/services/proofService.ts`: `createCheckIn` takes `latitude`/`longitude`
+and rejects anything over 200 m away, allows one check-in per business per 12 h, and only accepts a
+`CHECK_IN` post within 30 min of a check-in. Expired stories are hidden from every post query, and
+proof earns bonus points (`USER_PROOF` / `BUSINESS_PROOF`). Keep `lib/proof.ts` in sync with it.
 
 ---
 

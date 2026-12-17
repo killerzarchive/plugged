@@ -4,10 +4,10 @@
 // a photo taken with the camera at that moment (a bag, receipt or product).
 // That post is shown as a story for 24 hours.
 //
-// Server work still needed (done client-side for the MVP):
-// - enforce the distance check on the server
-// - expire stories server-side instead of filtering by createdAt here
-// - award bonus points for check-ins that include proof
+// The server (pluggedBackend src/services/proofService.ts) enforces the same
+// rules: 200 m distance, one check-in per business per 12 h, proof must follow
+// a check-in within 30 min, stories hidden after 24 h, bonus proof points.
+// Keep the constants here in sync with it.
 import * as ImagePicker from "expo-image-picker";
 
 /** How close (meters) you must be to a business to check in. */

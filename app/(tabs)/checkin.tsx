@@ -163,7 +163,8 @@ export default function CheckInScreen() {
     setSubmitting(true);
     try {
       const businessId = parseInt(String(selected.id), 10);
-      await createCheckIn({ variables: { businessId } });
+      // The server re-checks the 200 m rule with these coordinates.
+      await createCheckIn({ variables: { businessId, latitude: me?.lat, longitude: me?.lng } });
       if (withProof && photoUri) {
         const { publicUrl } = await uploadPostMedia(photoUri);
         await createPost({

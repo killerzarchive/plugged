@@ -141,8 +141,8 @@ export const MARK_NOTIFICATIONS_READ = gql`
 `;
 
 export const CREATE_CHECKIN = gql`
-  mutation CreateCheckIn($businessId: Int!) {
-    createCheckIn(businessId: $businessId) {
+  mutation CreateCheckIn($businessId: Int!, $latitude: Float, $longitude: Float) {
+    createCheckIn(businessId: $businessId, latitude: $latitude, longitude: $longitude) {
       id
       createdAt
       updatedAt
