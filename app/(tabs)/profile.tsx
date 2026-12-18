@@ -120,7 +120,7 @@ export default function ProfileScreen() {
       <StatusBar barStyle={C.statusBar} />
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 120 }}
+        contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + layout.tabClearance }}
         refreshControl={
           <RefreshControl
             refreshing={networkStatus === 4}
@@ -215,7 +215,7 @@ export default function ProfileScreen() {
         <Text style={[styles.sectionTitle, { color: C.txt }]}>Businesses you&apos;ve supported</Text>
         {supported.length === 0 ? (
           <TouchableOpacity
-            onPress={() => router.push("/(tabs)/checkin")}
+            onPress={() => router.push("/checkin")}
             activeOpacity={0.82}
             style={[styles.cta, { borderColor: C.border }]}
           >
@@ -230,7 +230,7 @@ export default function ProfileScreen() {
                 router.push(`/business/${business.id}`);
               }}
               activeOpacity={0.82}
-              style={[styles.row, { borderBottomColor: C.border }]}
+              style={[styles.row, { backgroundColor: C.card }]}
             >
               <View style={[styles.rowAvatar, { backgroundColor: C.card2 }]}>
                 {business.avatar ? (
@@ -261,7 +261,7 @@ export default function ProfileScreen() {
                 key={b.id}
                 onPress={() => router.push(`/business/${b.id}`)}
                 activeOpacity={0.82}
-                style={[styles.row, { borderBottomColor: C.border }]}
+                style={[styles.row, { backgroundColor: C.card }]}
               >
                 <View style={[styles.rowAvatar, { backgroundColor: C.card2 }]}>
                   {b.avatar ? (
@@ -289,7 +289,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "flex-end",
     gap: 8,
-    paddingHorizontal: layout.screenPadding,
+    paddingHorizontal: 18,
   },
   iconBtn: {
     width: 34,
@@ -299,21 +299,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  identity: { alignItems: "center", paddingHorizontal: layout.screenPadding, gap: 4 },
+  identity: { alignItems: "center", paddingHorizontal: 18, gap: 4 },
   name: { fontFamily: "Roobert-Bold", fontSize: 22, letterSpacing: -0.6, marginTop: 10 },
   city: { fontFamily: "Roobert-Regular", fontSize: 13 },
   bio: { fontFamily: "Roobert-Regular", fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 4 },
   stats: {
     flexDirection: "row",
     gap: 6,
-    paddingHorizontal: layout.screenPadding,
+    paddingHorizontal: 18,
     marginTop: 20,
   },
   stat: {
     flex: 1,
     alignItems: "center",
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: 18,
     borderWidth: layout.borderWidth,
   },
   statNum: { fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.6 },
@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
     fontFamily: "Roobert-Bold",
     fontSize: 17,
     letterSpacing: -0.4,
-    paddingHorizontal: layout.screenPadding,
+    paddingHorizontal: 18,
     paddingTop: 26,
     paddingBottom: 10,
   },
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: layout.screenPadding,
+    paddingHorizontal: 18,
     paddingTop: 26,
     paddingBottom: 10,
   },
@@ -341,16 +341,16 @@ const styles = StyleSheet.create({
     fontFamily: "Roobert-Regular",
     fontSize: 13,
     lineHeight: 19,
-    paddingHorizontal: layout.screenPadding,
+    paddingHorizontal: 18,
   },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: layout.screenPadding },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 18 },
   chip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
+    paddingVertical: 8,
+    borderRadius: 17,
     borderWidth: layout.borderWidth,
   },
   chipText: { fontFamily: "Roobert-SemiBold", fontSize: 12 },
@@ -369,14 +369,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingVertical: 11,
-    marginHorizontal: layout.screenPadding,
-    borderBottomWidth: layout.borderWidth,
+    padding: 12,
+    marginHorizontal: 10,
+    marginBottom: 8,
+    borderRadius: layout.cardRadius,
   },
   rowAvatar: {
     width: 40,
     height: 40,
-    borderRadius: 10,
+    borderRadius: 13,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",

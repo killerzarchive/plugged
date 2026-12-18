@@ -479,7 +479,7 @@ const styles = StyleSheet.create({
   filterChip: {
     paddingHorizontal: 18,
     paddingVertical: 9,
-    borderRadius: 10,
+    borderRadius: 18,
   },
   sectionHead: {
     paddingHorizontal: 20,

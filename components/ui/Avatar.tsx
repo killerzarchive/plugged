@@ -13,7 +13,7 @@ export interface AvatarProps {
 }
 
 /**
- * Squircle avatar (rounded square, Clubhouse-style) for people and businesses.
+ * Squircle avatar (rounded square, superellipse-like) for people and businesses.
  *
  * @example <Avatar uri={user.pfp} name={user.name} size={40} active />
  */

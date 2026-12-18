@@ -49,6 +49,7 @@ function RootLayoutContent() {
       <Stack.Screen name="user/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="business/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="claim-business" options={{ headerShown: false }} />
+      <Stack.Screen name="checkin" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
       <Stack.Screen name="add-business" options={{ headerShown: false }} />
       <Stack.Screen name="causes" options={{ headerShown: false }} />
       <Stack.Screen name="stories/[businessId]" options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }} />

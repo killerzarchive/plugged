@@ -155,7 +155,7 @@ export default function AddBusinessScreen() {
       const { data: res } = await createBusiness({ variables: { data } });
       const newId = res?.createBusiness?.id;
       if (params.returnTo === "checkin" && newId) {
-        router.replace({ pathname: "/(tabs)/checkin", params: { businessId: String(newId) } });
+        router.dismissTo({ pathname: "/checkin", params: { businessId: String(newId) } });
       } else if (newId) {
         router.replace(`/business/${newId}`);
       } else {
@@ -567,7 +567,7 @@ const styles = StyleSheet.create({
   pill: {
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: 18,
     borderWidth: layout.borderWidth,
   },
   dashedPill: {
@@ -576,7 +576,7 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: 18,
     borderWidth: layout.borderWidth,
     borderStyle: "dashed",
   },

@@ -1,25 +1,23 @@
-// Apple system-color-accurate palette, kept monochrome at the core: accent
-// is white in dark mode / black in light mode — no blue, no fixed hue as
-// the "primary" interactive color. Variety comes from ART_PALETTE
-// (constants/artPalette.ts) applied per-item (tags, categories) instead,
-// so the UI stays colorful without any single color owning "brand".
+// Warm neutrals: white (or black) backgrounds with soft cream (or charcoal)
+// cards. The accent stays black in light mode and white in dark mode. Red is
+// the only hue, for errors and destructive actions.
 
 export const dark = {
   bg:          '#000000',              // systemBackground
-  bg2:         '#1C1C1E',              // secondarySystemBackground
-  bg3:         '#2C2C2E',              // tertiarySystemBackground
-  border:      'rgba(84,84,88,0.65)',  // separator (non-opaque)
-  border2:     'rgba(99,99,102,0.9)',  // opaqueSeparator-ish, slightly stronger
+  bg2:         '#1B1A17',
+  bg3:         '#2A2824',
+  border:      'rgba(245,240,228,0.16)',
+  border2:     'rgba(245,240,228,0.26)',
   txt:         '#FFFFFF',              // label
-  txt2:        'rgba(235,235,245,0.6)',  // secondaryLabel
-  txt3:        'rgba(235,235,245,0.3)',  // tertiaryLabel
+  txt2:        'rgba(245,240,228,0.68)',
+  txt3:        'rgba(245,240,228,0.50)',
   txt4:        'rgba(235,235,245,0.18)', // quaternaryLabel
-  iconMuted:   '#3a3a3b',              // systemGray — solid, not alpha-blended
+  iconMuted:   '#7D786E',
   accent:      '#FFFFFF',              // primary — white on dark
   accentInv:   '#000000',              // content drawn on top of accent
-  card:        '#1C1C1E',
-  card2:       '#2C2C2E',
-  input:       '#1C1C1E',
+  card:        '#1B1A17',
+  card2:       '#2E2B26',
+  input:       '#1B1A17',
   inputBorder: 'rgba(120,120,128,0.24)', // tertiarySystemFill-ish
   pill:        'rgba(120,120,128,0.24)', // tertiarySystemFill
   pillBorder:  'rgba(120,120,128,0.32)', // secondarySystemFill-ish
@@ -31,20 +29,20 @@ export const dark = {
 
 export const light = {
   bg:          '#FFFFFF',              // systemBackground
-  bg2:         '#F2F2F7',              // secondarySystemBackground
-  bg3:         '#FFFFFF',              // tertiarySystemBackground
-  border:      'rgba(60,60,67,0.29)',  // separator
-  border2:     'rgba(60,60,67,0.36)',
+  bg2:         '#FAF7EC',
+  bg3:         '#F1EBDA',
+  border:      'rgba(60,50,25,0.14)',
+  border2:     'rgba(60,50,25,0.24)',
   txt:         '#000000',              // label
-  txt2:        'rgba(60,60,67,0.6)',   // secondaryLabel
-  txt3:        'rgba(60,60,67,0.3)',   // tertiaryLabel
+  txt2:        'rgba(45,40,30,0.72)',
+  txt3:        'rgba(45,40,30,0.58)',
   txt4:        'rgba(60,60,67,0.18)',  // quaternaryLabel
-  iconMuted:   '#8E8E93',              // systemGray — solid, not alpha-blended
+  iconMuted:   '#8C877C',
   accent:      '#000000',              // secondary — black on light
   accentInv:   '#FFFFFF',              // content drawn on top of accent
-  card:        '#FFFFFF',
-  card2:       '#F2F2F7',
-  input:       '#FFFFFF',
+  card:        '#FAF7EC',
+  card2:       '#EFE8D6',
+  input:       '#FAF7EC',
   inputBorder: 'rgba(120,120,128,0.2)', // tertiarySystemFill-ish
   pill:        'rgba(120,120,128,0.2)', // tertiarySystemFill
   pillBorder:  'rgba(120,120,128,0.28)',

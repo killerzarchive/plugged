@@ -20,12 +20,12 @@ photo proof that they actually supported them, and push those businesses up a we
 ### The MVP: 10 features. Build only on these.
 
 1. **Browse by cause**: 5 fixed groups → sub-causes (`constants/causeTagGroups.ts`).
-2. **Map and nearby search**: the `explore` tab; react-native-maps with geocoded businesses.
+2. **Explore and nearby search**: the `explore` tab; a card list sorted by distance, no map.
 3. **Community-verified cause tags**: add and vote; tags have a `status` (`DISPUTED` is hidden).
 4. **Business claiming**: `app/claim-business.tsx`.
 5. **Add a business**: `app/add-business.tsx` (geocodes the address; `returnTo=checkin` supported).
 6. **Business page**: `app/business/[id].tsx` (causes, info, check-in, today's stories, reviews).
-7. **Check-in with proof**: the `checkin` tab. A **camera-only** photo (bag, receipt or product),
+7. **Check-in with proof**: `app/checkin.tsx`. A **camera-only** photo (bag, receipt or product),
    a 200 m location check, and a 24 h story. Rules are in `lib/proof.ts`.
 8. **Points and a weekly city board**: the `leaderboard` tab (businesses, `period: "7d"`, filtered to your city).
 9. **Impact profile**: the `profile` tab (points, check-ins, businesses supported, causes, streak).
@@ -56,7 +56,7 @@ proof earns bonus points (`USER_PROOF` / `BUSINESS_PROOF`). Keep `lib/proof.ts` 
 | Layer | Tool |
 |---|---|
 | Framework | Expo SDK 58, React Native 0.88, TypeScript strict (no `any`) |
-| Routing | expo-router 58 (file-based). Tabs: feed (Discover) · explore (Map) · checkin · leaderboard (Board) · profile |
+| Routing | expo-router 58 (file-based). Tabs: feed (Home) · explore · leaderboard (Board) · profile |
 | API | **GraphQL** via Apollo Client 4 (`@apollo/client/react` hooks). Queries in `app/apollo/queries`, mutations in `app/apollo/mutations` |
 | Backend | `https://plugged-289i.onrender.com` (cold start ~30 s; introspection disabled, so the client queries are the schema reference) |
 | Storage | Supabase **storage only**: buckets `pfp`, `posts`, `businesses` (`lib/supabase.ts`, `lib/upload*.ts`) |
@@ -203,23 +203,21 @@ export const layout = {
 
 ## Visual design system — this is the look to achieve
 
-### Current look (Dec 2026): Clubhouse / Threads / X / BeReal, in black & white
-The user chose this direction. It takes precedence over conflicting specs further down.
-- **Shapes:** mostly rounded squares and rectangles. True circles are only for tiny dots, pips and toggles.
-  - Avatars, for people and businesses, are **squircles**: `<Avatar>` or `borderRadius: squircle(size)` from `constants/layout.ts`.
-  - Buttons are rounded rectangles (`btnRadius` 12; small buttons 9–11), never pills.
-  - Chips and filter tags use `chipRadius` (10).
-  - Photo cards use `photoRadius` (20).
-- **Feed:** Threads-style rows, full width, with hairline separators and a 40 px squircle avatar in the left
-  column (`components/feed/ProofPost.tsx`). Proof photos are BeReal-style 4:5 rounded cards with the
-  business inset top-left and a location pin chip bottom-left.
-- **Discover** (`app/(tabs)/feed.tsx`):
-  - a top bar with the wordmark centered, search on the left and the bell on the right;
-  - a "Who did you support today?" composer row that opens the check-in flow;
-  - cause filters, then today's proof posts, then nearby businesses.
-- **Tab bar:** flat and icon-only (no labels) with a hairline top border. Check-in is a rounded-rectangle button inside the bar.
-- **Story viewer:** always dark, with the photo in a rounded card (not edge to edge), the author above and the location pin below.
-- **Colour:** monochrome only. No pastel avatar fallbacks, and no blue, green or gold accents; `C.danger` is the only exception.
+### Current look (Dec 2026): soft, rounded social cards
+The user chose this direction from a Clubhouse screenshot. It overrides conflicting specs further down.
+Use the style only: never Clubhouse's name, logo, icons or artwork.
+- **Tabs:** four, icons only: Home (`feed`), Explore, Board (`leaderboard`), Profile. A floating "check in" pill
+  sits above them (`components/ui/CustomTabBar.tsx`). Tab screens pad their scroll content by `layout.tabClearance`.
+- **Check-in** is a full screen at `app/checkin.tsx` (route `/checkin`), not a tab.
+- **Headers:** `TabHeader`, a big lowercase title with the notification bell. Topics use `ChipRow` ("for you" first).
+- **Cards:** filled with `C.card`, no outline or shadow, 10 px side margin, 8 px apart, `cardRadiusLg` (30).
+  `BusinessCard` shows cause, name and distance on the left and `AvatarCluster` on the right.
+  The cluster shows real check-ins only; never invent people or counts.
+- **Explore** is a searchable card list. The map was removed from it at the user's request. The business and
+  user pages still have a small map header.
+- **Shapes:** pill buttons and chips, squircle avatars (`<Avatar>` or `squircle(size)`), photo cards `photoRadius`.
+- **Colour:** white with cream cards in light mode, black with warm charcoal cards in dark mode. The accent is
+  black or white. Red (`C.danger`) is the only other colour.
 
 **The aesthetic:** iOS 18-inspired. Pure black and white only. No color accents.
 No gradients. No shadows. No glow. Hierarchy is built entirely through opacity,

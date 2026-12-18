@@ -26,6 +26,7 @@ import {
   RotateCcw,
   Search,
   Store,
+  X,
 } from "lucide-react-native";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -207,9 +208,7 @@ export default function CheckInScreen() {
           <TouchableOpacity
             activeOpacity={0.82}
             onPress={() => {
-              const id = selected.id;
-              reset();
-              router.push(`/business/${id}`);
+              router.dismissTo(`/business/${selected.id}`);
             }}
             style={[styles.primaryBtn, { backgroundColor: C.accent }]}
           >
@@ -217,7 +216,7 @@ export default function CheckInScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             activeOpacity={0.82}
-            onPress={reset}
+            onPress={() => router.back()}
             style={[styles.secondaryBtn, { borderColor: C.border }]}
           >
             <Text style={[styles.secondaryBtnText, { color: C.txt }]}>Done</Text>
@@ -343,7 +342,7 @@ export default function CheckInScreen() {
                 onPress={() => submit(false)}
                 disabled={!inRange || submitting}
                 activeOpacity={0.82}
-                style={[styles.linkBtn, { opacity: inRange ? 1 : 0.35, marginBottom: insets.bottom + 90 }]}
+                style={[styles.linkBtn, { opacity: inRange ? 1 : 0.35, marginBottom: insets.bottom + 8 }]}
               >
                 <Text style={[styles.linkBtnText, { color: C.txt3 }]}>Check in without a photo</Text>
               </TouchableOpacity>
@@ -359,7 +358,18 @@ export default function CheckInScreen() {
     <View style={[styles.root, { backgroundColor: C.bg }]}>
       <StatusBar barStyle={C.statusBar} />
       <View style={[styles.pickHeader, { paddingTop: insets.top + 12 }]}>
-        <Text style={[styles.title, { color: C.txt }]}>Check in</Text>
+        <View style={styles.titleRow}>
+          <Text style={[styles.title, { color: C.txt }]}>check in</Text>
+          <TouchableOpacity
+            onPress={() => router.back()}
+            activeOpacity={0.82}
+            accessibilityLabel="Close"
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={[styles.iconBtn, { backgroundColor: C.card, borderColor: C.border }]}
+          >
+            <X size={18} color={C.txt} strokeWidth={2.2} />
+          </TouchableOpacity>
+        </View>
         <Text style={[styles.subtitle, { color: C.txt3 }]}>Where are you supporting today?</Text>
         <View style={[styles.search, { backgroundColor: C.input, borderColor: C.inputBorder }]}>
           <Search size={15} color={C.txt3} strokeWidth={1.8} />
@@ -385,7 +395,7 @@ export default function CheckInScreen() {
         data={list}
         keyExtractor={(r) => String(r.business.id)}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
         renderItem={({ item }) => {
           const near = item.meters != null && item.meters <= CHECKIN_RADIUS_M;
           return (
@@ -452,7 +462,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { alignItems: "center", justifyContent: "center", paddingHorizontal: layout.screenPadding },
   pickHeader: { paddingHorizontal: layout.screenPadding, paddingBottom: 8, gap: 10 },
-  title: { fontFamily: "Roobert-Bold", fontSize: 28, letterSpacing: -0.8 },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  title: { fontFamily: "Roobert-Heavy", fontSize: 30, letterSpacing: -1.4 },
   subtitle: { fontFamily: "Roobert-Regular", fontSize: 14, marginTop: -6 },
   search: {
     flexDirection: "row",
@@ -542,7 +553,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 10,
+    borderRadius: 18,
     borderWidth: layout.borderWidth,
     maxWidth: "100%",
   },
@@ -565,7 +576,7 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 10,
+    borderRadius: 18,
   },
   retakeText: { fontFamily: "Roobert-SemiBold", fontSize: 12 },
   tip: { fontFamily: "Roobert-Regular", fontSize: 11, lineHeight: 15 },

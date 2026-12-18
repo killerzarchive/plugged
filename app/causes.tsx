@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
     gap: 6,
     height: 36,
     paddingHorizontal: 14,
-    borderRadius: 10,
+    borderRadius: 18,
     borderWidth: layout.borderWidth,
   },
   chipText: { fontFamily: "Roobert-SemiBold", fontSize: 13 },

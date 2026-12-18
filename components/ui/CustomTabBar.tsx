@@ -1,172 +1,110 @@
-import { layout } from "@/constants/layout";
-import { ProfileIcon, TabIconProps } from "@/components/ui/TabIcons";
+import { HouseIcon, TabIconProps } from "@/components/ui/TabIcons";
+import { Avatar } from "@/components/ui/Avatar";
 import { useColors } from "@/contexts/theme";
-import type {
-  BottomTabBarProps,
-  BottomTabNavigationOptions,
-} from "expo-router/tabs";
-import { Camera, Compass, Map, Trophy } from "lucide-react-native";
+import * as Haptics from "expo-haptics";
+import { LinearGradient } from "expo-linear-gradient";
+import { router } from "expo-router";
+import type { BottomTabBarProps } from "expo-router/tabs";
+import { Plus, Search, Trophy } from "lucide-react-native";
 import React from "react";
-import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 interface TabConfig {
-  Icon: React.ComponentType<TabIconProps>;
+  name: string;
   label: string;
+  /** Omitted for Profile, which shows the user's avatar. */
+  Icon?: React.ComponentType<TabIconProps>;
 }
 
-const TAB_CONFIG: Record<string, TabConfig> = {
-  feed: { Icon: Compass, label: "Discover" },
-  explore: { Icon: Map, label: "Map" },
-  checkin: { Icon: Camera, label: "Check in" },
-  leaderboard: { Icon: Trophy, label: "Board" },
-  profile: { Icon: ProfileIcon, label: "Profile" },
-};
-
-// Fixed visual order of the bar.
-const SLOT_ORDER = ["feed", "explore", "checkin", "leaderboard", "profile"] as const;
-
-type TabOptions = BottomTabNavigationOptions & { href?: string | null };
+const TABS: TabConfig[] = [
+  { name: "feed", label: "Home", Icon: HouseIcon },
+  { name: "explore", label: "Explore", Icon: Search },
+  { name: "leaderboard", label: "Board", Icon: Trophy },
+  { name: "profile", label: "Profile" },
+];
 
 export interface CustomTabBarProps extends BottomTabBarProps {
   avatarUri?: string;
   avatarName?: string;
 }
 
-const DOCK_HEIGHT = 56;
-
-export function CustomTabBar({
-  state,
-  descriptors,
-  emitter,
-  navigateToTab,
-  insets,
-  avatarUri,
-  avatarName,
-}: CustomTabBarProps) {
+/**
+ * Four icon tabs with the "check in" button floating above them. Content fades
+ * out behind the button. Screens leave room with `layout.tabClearance`.
+ */
+export function CustomTabBar({ state, emitter, navigateToTab, insets, avatarUri, avatarName }: CustomTabBarProps) {
   const C = useColors();
   const activeKey = state.routes[state.index].key;
 
-  const visibleRoutes = state.routes.filter(
-    (route) => (descriptors[route.key].options as TabOptions).href !== null,
-  );
-
-  function navigateTo(route: (typeof visibleRoutes)[number]) {
-    const isActive = route.key === activeKey;
-    const event = emitter.emit({
-      type: "tabPress",
-      target: route.key,
-      canPreventDefault: true,
-    });
-    if (!isActive && !event.defaultPrevented) navigateToTab(route.key);
-  }
-
   return (
     <View style={styles.container} pointerEvents="box-none">
-      {/* Flush to the bottom edge with rounded top corners only — no fill
-          behind it, so the rounding actually shows against the screen
-          instead of being masked by an opaque square of the same color. */}
-      {/* Flat, icon-only bar (Threads / X): hairline top, no labels. */}
-      <View
-        style={[
-          styles.dock,
-          { backgroundColor: C.bg, borderTopColor: C.border, paddingBottom: insets.bottom },
-        ]}
-      >
-        <View style={styles.dockRow}>
-          {SLOT_ORDER.map((slot) => {
-            const route = visibleRoutes.find((r) => r.name === slot);
-            const config = TAB_CONFIG[slot];
-            if (!route || !config) return null;
-            const { Icon, label } = config;
-            const isActive = route.key === activeKey;
-            const tint = isActive ? C.txt : C.iconMuted;
+      <LinearGradient colors={[`${C.bg}00`, C.bg]} style={styles.fade} pointerEvents="none" />
 
-            return (
-              <TouchableOpacity
-                key={route.key}
-                onPress={() => navigateTo(route)}
-                activeOpacity={0.82}
-                accessibilityRole="tab"
-                accessibilityLabel={label}
-                accessibilityState={{ selected: isActive }}
-                style={styles.btn}
-              >
-                {slot === "checkin" ? (
-                  <View style={[styles.checkinBtn, { backgroundColor: isActive ? C.accent : C.card, borderColor: C.border }]}>
-                    <Icon size={20} color={isActive ? C.accentInv : C.txt} strokeWidth={2} />
-                  </View>
-                ) : slot === "profile" ? (
-                  <View style={[styles.avatarRing, { borderColor: isActive ? C.txt : "transparent" }]}>
-                    {avatarUri ? (
-                      <Image source={{ uri: avatarUri }} style={[styles.avatar, { backgroundColor: C.card2 }]} />
-                    ) : (
-                      <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: C.card2 }]}>
-                        <Text style={[styles.avatarFallbackText, { color: C.txt }]}>
-                          {avatarName ? avatarName.charAt(0).toUpperCase() : "?"}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                ) : (
-                  <Icon size={25} color={tint} strokeWidth={isActive ? 2.4 : 1.8} />
-                )}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+      <View style={styles.floating} pointerEvents="box-none">
+        <TouchableOpacity
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            router.push("/checkin");
+          }}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel="Check in"
+          style={[styles.addBtn, { backgroundColor: C.accent }]}
+        >
+          <Plus size={22} color={C.accentInv} strokeWidth={2.6} />
+          <Text style={[styles.addText, { color: C.accentInv }]}>check in</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={[styles.dock, { backgroundColor: C.bg, paddingBottom: Math.max(insets.bottom - 14, 6) }]}>
+        {TABS.map(({ name, label, Icon }) => {
+          const route = state.routes.find((r) => r.name === name);
+          if (!route) return null;
+          const active = route.key === activeKey;
+
+          return (
+            <TouchableOpacity
+              key={route.key}
+              onPress={() => {
+                const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+                if (!active && !event.defaultPrevented) navigateToTab(route.key);
+              }}
+              activeOpacity={0.82}
+              accessibilityRole="tab"
+              accessibilityLabel={label}
+              accessibilityState={{ selected: active }}
+              style={styles.tab}
+            >
+              {Icon ? (
+                <Icon size={27} color={active ? C.txt : C.iconMuted} strokeWidth={active ? 2.7 : 2.1} />
+              ) : (
+                <View style={[styles.avatarRing, { borderColor: active ? C.txt : "transparent" }]}>
+                  <Avatar uri={avatarUri} name={avatarName} size={27} />
+                </View>
+              )}
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    position: "absolute",
-    bottom: -20,
-    left: 0,
-    right: 0,
-  },
-  dock: {
-    width: "100%",
-    borderTopWidth: layout.borderWidth,
-  },
-  dockRow: {
+  container: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  fade: { position: "absolute", left: 0, right: 0, top: -34, height: 102 },
+  floating: { alignItems: "center", paddingBottom: 8 },
+  addBtn: {
     flexDirection: "row",
     alignItems: "center",
-    height: DOCK_HEIGHT,
-    paddingHorizontal: 8,
+    gap: 8,
+    height: 56,
+    paddingLeft: 24,
+    paddingRight: 30,
+    borderRadius: 28,
   },
-  btn: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    height: "100%",
-  },
-  checkinBtn: {
-    width: 54,
-    height: 40,
-    borderRadius: 13,
-    borderWidth: layout.borderWidth,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarRing: {
-    padding: 2,
-    borderRadius: 11,
-    borderWidth: 1.5,
-  },
-  avatar: {
-    width: 24,
-    height: 24,
-    borderRadius: 8,
-    overflow: "hidden",
-  },
-  avatarFallback: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarFallbackText: {
-    fontFamily: "Roobert-Bold",
-    fontSize: 11,
-  },
+  addText: { fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.4 },
+  dock: { flexDirection: "row", paddingHorizontal: 12 },
+  tab: { flex: 1, height: 52, alignItems: "center", justifyContent: "center" },
+  avatarRing: { padding: 2, borderWidth: 2, borderRadius: 13 },
 });

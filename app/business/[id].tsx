@@ -226,7 +226,7 @@ export default function BusinessPage() {
     if (!id) return;
     Haptics.selectionAsync();
     // Every check-in goes through the proof flow: location check + camera.
-    router.push({ pathname: "/(tabs)/checkin", params: { businessId: String(id) } });
+    router.push({ pathname: "/checkin", params: { businessId: String(id) } });
   };
 
   const handleVote = async (businessTagId: string, vote: "CONFIRM" | "DISPUTE") => {
@@ -811,7 +811,7 @@ function createStyles(C: ReturnType<typeof useColors>) {
   typePill: {
     alignSelf: "center", marginTop: 8,
     paddingHorizontal: 13, paddingVertical: 7,
-    borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
+    borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
   },
   typeText: {
     color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 10, letterSpacing: -0.1,
@@ -823,7 +823,7 @@ function createStyles(C: ReturnType<typeof useColors>) {
   authorRow: {
     flexDirection: "row", alignItems: "center", alignSelf: "center",
     gap: 6, marginTop: 10, paddingHorizontal: 10, paddingVertical: 5,
-    borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
+    borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
   },
   authorAvatar: {
     width: 18, height: 18, borderRadius: 6, overflow: "hidden",
@@ -846,13 +846,13 @@ function createStyles(C: ReturnType<typeof useColors>) {
   },
   claimedPill: {
     flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "center",
-    marginTop: 12, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10,
+    marginTop: 12, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 18,
     backgroundColor: C.pill,
   },
   claimedText: { color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 11 },
   claimPill: {
     flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "center",
-    marginTop: 12, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10,
+    marginTop: 12, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 18,
     backgroundColor: C.pill,
   },
   claimText: { color: C.accent, fontFamily: "Roobert-SemiBold", fontSize: 11 },

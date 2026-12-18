@@ -19,7 +19,6 @@ export default function TabLayout() {
     >
       <Tabs.Screen name="feed" />
       <Tabs.Screen name="explore" />
-      <Tabs.Screen name="checkin" />
       <Tabs.Screen name="leaderboard" />
       <Tabs.Screen name="profile" />
     </Tabs>

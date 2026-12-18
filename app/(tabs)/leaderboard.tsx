@@ -1,4 +1,5 @@
 import { LEADERBOARD_BUSINESSES_BY_POINTS } from "@/app/apollo/queries/general";
+import { TabHeader } from "@/components/ui/TabHeader";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { useQuery } from "@apollo/client/react";
@@ -91,10 +92,10 @@ export default function BoardScreen() {
     <View style={[styles.root, { backgroundColor: C.bg }]}>
       <StatusBar barStyle={C.statusBar} />
 
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <Text style={[styles.title, { color: C.txt }]}>This week</Text>
+      <TabHeader title="board" />
+      <View style={styles.header}>
         <Text style={[styles.subtitle, { color: C.txt3 }]}>
-          Most-supported businesses · {scopeLabel}
+          Most supported this week · {scopeLabel}
         </Text>
         {city && (
           <View style={[styles.segment, { backgroundColor: C.card, borderColor: C.border }]}>
@@ -134,7 +135,7 @@ export default function BoardScreen() {
         <FlatList
           data={entries}
           keyExtractor={(e) => String(e.business.id)}
-          contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
+          contentContainerStyle={{ paddingBottom: insets.bottom + layout.tabClearance }}
           refreshControl={
             <RefreshControl
               refreshing={networkStatus === 4}
@@ -158,8 +159,7 @@ export default function BoardScreen() {
                 activeOpacity={0.82}
                 style={[
                   styles.row,
-                  { borderBottomColor: C.border },
-                  rank === 1 && [styles.firstRow, { backgroundColor: C.card, borderColor: C.border }],
+                  { backgroundColor: C.card },
                 ]}
               >
                 <Text style={[styles.rank, { color: top ? C.txt : C.txt3 }]}>{rank}</Text>
@@ -197,7 +197,7 @@ export default function BoardScreen() {
                 Check in with proof to put a business on the board.
               </Text>
               <TouchableOpacity
-                onPress={() => router.push("/(tabs)/checkin")}
+                onPress={() => router.push("/checkin")}
                 activeOpacity={0.82}
                 style={[styles.emptyBtn, { backgroundColor: C.accent }]}
               >
@@ -215,34 +215,26 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  header: { paddingHorizontal: layout.screenPadding, paddingBottom: 12, gap: 4 },
-  title: { fontFamily: "Roobert-Bold", fontSize: 28, letterSpacing: -0.8 },
+  header: { paddingHorizontal: 18, paddingBottom: 14, gap: 4 },
   subtitle: { fontFamily: "Roobert-Regular", fontSize: 13 },
   segment: {
     flexDirection: "row",
     borderWidth: layout.borderWidth,
-    borderRadius: 10,
-    padding: 3,
+    borderRadius: 20,
+    padding: 4,
     marginTop: 12,
   },
-  segmentItem: { flex: 1, borderRadius: 7, paddingVertical: 7, alignItems: "center" },
+  segmentItem: { flex: 1, borderRadius: 16, paddingVertical: 8, alignItems: "center" },
   segmentText: { fontFamily: "Roobert-Medium", fontSize: 12 },
   segmentTextActive: { fontFamily: "Roobert-SemiBold" },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingVertical: 12,
-    marginHorizontal: layout.screenPadding,
-    borderBottomWidth: layout.borderWidth,
-  },
-  firstRow: {
-    marginHorizontal: layout.screenPadding - 10,
-    paddingHorizontal: 10,
+    padding: 14,
+    marginHorizontal: 10,
+    marginBottom: 8,
     borderRadius: layout.cardRadius,
-    borderWidth: layout.borderWidth,
-    borderBottomWidth: layout.borderWidth,
-    marginBottom: 4,
   },
   rank: { width: 22, fontFamily: "Roobert-Bold", fontSize: 15, textAlign: "center" },
   avatar: {
@@ -265,7 +257,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingHorizontal: 22,
     height: 42,
-    borderRadius: 12,
+    borderRadius: 21,
     alignItems: "center",
     justifyContent: "center",
   },

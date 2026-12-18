@@ -32,9 +32,8 @@ export interface ProofPostProps {
 }
 
 /**
- * One proof check-in in the feed — Threads-style row (squircle avatar in a
- * left column, text on the right) with a BeReal-style photo card: the proof
- * photo full-bleed, the business inset top-left, a location pin bottom-left.
+ * One proof check-in in the feed: a soft card with the author's avatar in a
+ * left column and the proof photo on the right, with the business inset top-left, a location pin bottom-left.
  *
  * @example <ProofPost post={p} now={Date.now()} />
  */
@@ -51,7 +50,7 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
   const openAuthor = () => author && router.push(`/user/${author.id}`);
 
   return (
-    <View style={[styles.row, { borderBottomColor: C.border }, style]}>
+    <View style={[styles.row, { backgroundColor: C.card }, style]}>
       <TouchableOpacity onPress={openAuthor} activeOpacity={0.82}>
         <Avatar uri={author?.pfp} name={author?.name} size={40} />
       </TouchableOpacity>
@@ -104,7 +103,7 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
         {causes.length > 0 && (
           <View style={styles.chips}>
             {causes.map((t) => (
-              <View key={t.tag.id} style={[styles.chip, { borderColor: C.border }]}>
+              <View key={t.tag.id} style={[styles.chip, { backgroundColor: C.card2 }]}>
                 <Text style={[styles.chipText, { color: C.txt2 }]} numberOfLines={1}>
                   {formatTagLabel(t.tag.name)}
                 </Text>
@@ -123,10 +122,10 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     gap: 12,
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 16,
-    borderBottomWidth: layout.borderWidth,
+    marginHorizontal: 10,
+    marginBottom: 8,
+    padding: 16,
+    borderRadius: layout.cardRadiusLg,
   },
   body: { flex: 1, minWidth: 0 },
   headLine: { flexDirection: "row", alignItems: "baseline", gap: 6 },
@@ -182,8 +181,7 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: layout.borderWidth,
+    borderRadius: 12,
     maxWidth: 160,
   },
   chipText: { fontFamily: "Roobert-Medium", fontSize: 11 },
