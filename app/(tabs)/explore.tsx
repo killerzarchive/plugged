@@ -13,11 +13,12 @@ import { haversineKm } from "@/lib/geo";
 import { formatTagLabel } from "@/lib/tagName";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
+import { router, useFocusEffect, useNavigation } from "expo-router";
 import { List, Map as MapIcon, Plus, Search, X } from "lucide-react-native";
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  BackHandler,
   FlatList,
   Keyboard,
   RefreshControl,
@@ -32,6 +33,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const MAX_CAUSE_CHIPS = 8;
 const MAX_CATEGORY_CHIPS = 6;
+/** Search row and topic chips, as they float over the map. */
+const CONTROLS_HEIGHT = 8 + 46 + 12 + 38 + 12;
 
 const liveTags = (b: CardBusiness) => (b.tags ?? []).filter((t) => t.status !== "DISPUTED");
 
@@ -122,6 +125,25 @@ export default function ExploreScreen() {
     });
   }, [rows, withCoords]);
 
+  // The map takes the whole screen, so the tabs and check-in button step aside.
+  const showMap = view === "map" && !(error && !data);
+  const navigation = useNavigation();
+  useEffect(() => {
+    navigation.setOptions({ tabBarStyle: showMap ? { display: "none" } : undefined });
+  }, [navigation, showMap]);
+
+  // Android's back button returns to the list first.
+  useFocusEffect(
+    useCallback(() => {
+      if (!showMap) return;
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        setView("list");
+        return true;
+      });
+      return () => sub.remove();
+    }, [showMap]),
+  );
+
   const onRefresh = () => {
     refetch();
     refresh();
@@ -144,9 +166,19 @@ export default function ExploreScreen() {
   return (
     <View style={[styles.root, { backgroundColor: C.bg }]}>
       <StatusBar barStyle={C.statusBar} />
-      <TabHeader title="explore" />
+      {showMap ? (
+        <ExploreMap
+          places={places}
+          me={coords}
+          loaded={!!data}
+          topInset={insets.top + CONTROLS_HEIGHT}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : (
+        <TabHeader title="explore" />
+      )}
 
-      <View style={styles.searchRow}>
+      <View style={[styles.searchRow, showMap && { marginTop: insets.top + 8 }]}>
         <View style={[styles.search, { backgroundColor: C.card }]}>
           <Search size={18} color={C.txt2} strokeWidth={2.2} />
           <TextInput
@@ -190,9 +222,7 @@ export default function ExploreScreen() {
       </View>
       <ChipRow chips={chips} activeId={topic} onChange={setTopic} />
 
-      {view === "map" && !(error && !data) ? (
-        <ExploreMap places={places} me={coords} loaded={!!data} />
-      ) : (
+      {!showMap && (
         <FlatList
           data={rows}
           keyExtractor={(r) => String(r.business.id)}

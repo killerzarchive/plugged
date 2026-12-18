@@ -5,7 +5,7 @@ import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "@/constants/mapStyle";
 import { useColors } from "@/contexts/theme";
 import * as Haptics from "expo-haptics";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, View, ViewStyle } from "react-native";
+import { FlatList, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from "react-native";
 import MapView, { Marker, Region } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -22,8 +22,10 @@ export interface ExploreMapProps {
   /** Every business with a location, including ones that don't match. */
   places: MapPlace[];
   me: { lat: number; lng: number } | null;
-  /** True once businesses have loaded, so "nothing here" isn't shown too early. */
+  /** True once businesses have loaded, so an empty result isn't shown too early. */
   loaded: boolean;
+  /** Height covered by the controls floating over the top of the map. */
+  topInset: number;
   style?: ViewStyle;
 }
 
@@ -32,12 +34,16 @@ const FIT_COUNT = 10;
 const NEARBY_M = 50_000;
 const MIN_SPAN = 0.02;
 
-/** Frames the nearest matches, plus the user when they're reasonably close. */
-function regionFor(places: MapPlace[], me: ExploreMapProps["me"]): Region | null {
-  const nearest = places
-    .filter((p) => p.matches)
-    .sort((a, b) => (a.meters ?? Number.MAX_VALUE) - (b.meters ?? Number.MAX_VALUE))
-    .slice(0, FIT_COUNT);
+const CARD_HEIGHT = 140;
+const CARD_GAP = 8;
+/** How much narrower a card is than the screen, so the next one peeks in. */
+const CARD_PEEK = 40;
+/** Panel height without the bottom safe area: padding, count, gap, cards. */
+const PANEL_HEIGHT = 18 + 22 + 12 + CARD_HEIGHT;
+
+/** Frames the nearest spots (already sorted), plus the user when they're reasonably close. */
+function regionFor(spots: MapPlace[], me: ExploreMapProps["me"]): Region | null {
+  const nearest = spots.slice(0, FIT_COUNT);
   const points: { lat: number; lng: number }[] = [...nearest];
   if (me && (!nearest.length || (nearest[0].meters ?? Number.MAX_VALUE) < NEARBY_M)) points.push(me);
   if (!points.length) return null;
@@ -84,30 +90,55 @@ function BusinessMarker({ place, active, onPress }: { place: MapPlace; active: b
 }
 
 /**
- * Explore as a map: each business is its picture on a pin, and tapping one
- * shows its card above the tabs.
+ * Full-screen Explore map with a fixed panel of spots along the bottom. The
+ * spot showing in the panel is the highlighted pin: swiping the spots moves the
+ * map, and tapping a pin brings up its spot.
  *
- * @example <ExploreMap places={places} me={coords} loaded />
+ * @example <ExploreMap places={places} me={coords} loaded topInset={170} />
  */
-export function ExploreMap({ places, me, loaded, style }: ExploreMapProps) {
+export function ExploreMap({ places, me, loaded, topInset, style }: ExploreMapProps) {
   const C = useColors();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const mapRef = useRef<MapView>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const listRef = useRef<FlatList<MapPlace>>(null);
 
-  const target = useMemo(() => regionFor(places, me), [places, me]);
+  const spots = useMemo(
+    () =>
+      places
+        .filter((p) => p.matches)
+        .sort((a, b) => (a.meters ?? Number.MAX_VALUE) - (b.meters ?? Number.MAX_VALUE)),
+    [places],
+  );
+  // New results start again from the first spot.
+  const spotsKey = spots.map((p) => p.business.id).join(",");
+  const [chosen, setChosen] = useState({ spotsKey, index: 0 });
+  const index = chosen.spotsKey === spotsKey ? chosen.index : 0;
+  const selectedId = spots[index]?.business.id;
+
+  const target = useMemo(() => regionFor(spots, me), [spots, me]);
+  const targetKey = JSON.stringify(target);
   const [initialRegion] = useState(target);
 
   // Reframe when the search, topic or location changes the results.
   useEffect(() => {
-    if (!target) return;
-    const t = setTimeout(() => mapRef.current?.animateToRegion(target, 400), 350);
+    const region = JSON.parse(targetKey) as Region | null;
+    if (!region) return;
+    const t = setTimeout(() => mapRef.current?.animateToRegion(region, 400), 350);
     return () => clearTimeout(t);
-  }, [target]);
+  }, [targetKey]);
 
-  const selected = places.find((p) => p.matches && String(p.business.id) === selectedId);
-  const nothing = loaded && !places.some((p) => p.matches);
-  const aboveTabs = Math.max(insets.bottom, 20) + 114;
+  function choose(next: number) {
+    const place = spots[next];
+    if (!place || next === index) return;
+    Haptics.selectionAsync();
+    setChosen({ spotsKey, index: next });
+    mapRef.current?.animateCamera({ center: { latitude: place.lat, longitude: place.lng } }, { duration: 350 });
+  }
+
+  const cardWidth = width - CARD_PEEK;
+  const step = cardWidth + CARD_GAP;
+  const panelBottom = Math.max(insets.bottom, 16);
 
   return (
     <View style={[styles.wrap, { backgroundColor: C.card2 }, style]}>
@@ -117,7 +148,7 @@ export function ExploreMap({ places, me, loaded, style }: ExploreMapProps) {
         initialRegion={initialRegion ?? undefined}
         userInterfaceStyle={C.dark ? "dark" : "light"}
         customMapStyle={C.dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
-        mapPadding={{ top: 0, left: 0, right: 0, bottom: aboveTabs }}
+        mapPadding={{ top: topInset, left: 0, right: 0, bottom: PANEL_HEIGHT + panelBottom }}
         showsUserLocation
         showsMyLocationButton={false}
         showsCompass={false}
@@ -126,55 +157,79 @@ export function ExploreMap({ places, me, loaded, style }: ExploreMapProps) {
         rotateEnabled={false}
         pitchEnabled={false}
         moveOnMarkerPress={false}
-        onPress={(e) => {
-          // Android also reports marker taps here.
-          if (e.nativeEvent.action !== "marker-press") setSelectedId(null);
-        }}
       >
         {places.map((place) => {
-          const id = String(place.business.id);
+          const id = place.business.id;
           return (
             <BusinessMarker
-              key={id}
+              key={String(id)}
               place={place}
               active={id === selectedId}
               onPress={() => {
-                Haptics.selectionAsync();
-                setSelectedId(id);
-                // Keep the pin clear of its card.
-                mapRef.current?.animateCamera({ center: { latitude: place.lat, longitude: place.lng } }, { duration: 350 });
+                const next = spots.findIndex((p) => p.business.id === id);
+                choose(next);
+                listRef.current?.scrollToOffset({ offset: next * step, animated: true });
               }}
             />
           );
         })}
       </MapView>
 
-      {nothing && (
-        <View style={[styles.notice, { backgroundColor: C.bg }]} pointerEvents="none">
-          <Text style={[styles.noticeText, { color: C.txt }]}>No matches on the map</Text>
-        </View>
-      )}
-      {selected && (
-        <View style={[styles.card, { bottom: aboveTabs }]} pointerEvents="box-none">
-          <BusinessCard business={selected.business} meters={selected.meters} />
-        </View>
-      )}
+      <View style={[styles.panel, { backgroundColor: C.bg, paddingBottom: panelBottom }]}>
+        <Text style={[styles.count, { color: C.txt }]}>
+          {!loaded ? "Finding spots…" : `${spots.length} ${spots.length === 1 ? "spot" : "spots"}`}
+        </Text>
+        {spots.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={[styles.emptyText, { color: C.txt2 }]}>
+              {loaded ? "Nothing matches on the map. Try another search or topic." : ""}
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            key={spotsKey}
+            ref={listRef}
+            horizontal
+            data={spots}
+            extraData={cardWidth}
+            keyExtractor={(p) => String(p.business.id)}
+            renderItem={({ item }) => (
+              <BusinessCard business={item.business} meters={item.meters} style={{ ...styles.card, width: cardWidth }} />
+            )}
+            getItemLayout={(_, i) => ({ length: step, offset: step * i, index: i })}
+            snapToInterval={step}
+            decelerationRate="fast"
+            scrollEnabled={spots.length > 1}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.spots}
+            style={styles.list}
+            onMomentumScrollEnd={(e) => {
+              const next = Math.round(e.nativeEvent.contentOffset.x / step);
+              choose(Math.min(Math.max(next, 0), spots.length - 1));
+            }}
+          />
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, borderTopLeftRadius: 30, borderTopRightRadius: 30, overflow: "hidden" },
+  wrap: { overflow: "hidden" },
   pin: { padding: 3, borderRadius: squircle(PIN) + 3 },
-  notice: {
+  panel: {
     position: "absolute",
-    top: 16,
-    alignSelf: "center",
-    height: 38,
-    paddingHorizontal: 16,
-    borderRadius: 19,
-    justifyContent: "center",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingTop: 18,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
   },
-  noticeText: { fontFamily: "Roobert-SemiBold", fontSize: 14 },
-  card: { position: "absolute", left: 0, right: 0 },
+  count: { fontFamily: "Roobert-Bold", fontSize: 18, lineHeight: 22, letterSpacing: -0.4, paddingHorizontal: 20 },
+  list: { height: CARD_HEIGHT, marginTop: 12, flexGrow: 0 },
+  spots: { paddingHorizontal: CARD_PEEK / 2, gap: CARD_GAP },
+  card: { height: CARD_HEIGHT, marginHorizontal: 0, marginBottom: 0 },
+  empty: { height: CARD_HEIGHT, marginTop: 12, paddingHorizontal: 20 },
+  emptyText: { fontFamily: "Roobert-Regular", fontSize: 14, lineHeight: 20 },
 });

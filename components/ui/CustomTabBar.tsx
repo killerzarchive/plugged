@@ -32,9 +32,13 @@ export interface CustomTabBarProps extends BottomTabBarProps {
  * Four icon tabs with the "check in" button floating above them. Content fades
  * out behind the button. Screens leave room with `layout.tabClearance`.
  */
-export function CustomTabBar({ state, emitter, navigateToTab, insets, avatarUri, avatarName }: CustomTabBarProps) {
+export function CustomTabBar({ state, descriptors, emitter, navigateToTab, insets, avatarUri, avatarName }: CustomTabBarProps) {
   const C = useColors();
   const activeKey = state.routes[state.index].key;
+
+  // Full-screen views, like the Explore map, hide the bar with `tabBarStyle`.
+  const barStyle = StyleSheet.flatten(descriptors[activeKey]?.options.tabBarStyle);
+  if (barStyle && "display" in barStyle && barStyle.display === "none") return null;
 
   return (
     <View style={styles.container} pointerEvents="box-none">
@@ -97,13 +101,13 @@ const styles = StyleSheet.create({
   addBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    height: 56,
-    paddingLeft: 24,
-    paddingRight: 30,
+    gap: 6,
+    height: 50,
+    paddingLeft: 20,
+    paddingRight: 25,
     borderRadius: 28,
   },
-  addText: { fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.4 },
+  addText: { fontFamily: "Roobert-Bold", fontSize: 15, letterSpacing: -0.4 },
   dock: { flexDirection: "row", paddingHorizontal: 12 },
   tab: { flex: 1, height: 52, alignItems: "center", justifyContent: "center" },
   avatarRing: { padding: 2, borderWidth: 2, borderRadius: 13 },
