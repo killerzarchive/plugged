@@ -1,5 +1,6 @@
 import { ALL_BUSINESSES, ME_QUERY } from "@/app/apollo/queries/general";
 import { BusinessCard, CardBusiness } from "@/components/explore/BusinessCard";
+import { ExploreMap, MapPlace } from "@/components/explore/ExploreMap";
 import { Chip, ChipRow } from "@/components/ui/ChipRow";
 import { LoadError } from "@/components/ui/LoadError";
 import { TabHeader } from "@/components/ui/TabHeader";
@@ -11,12 +12,14 @@ import { useMyLocation } from "@/hooks/useMyLocation";
 import { haversineKm } from "@/lib/geo";
 import { formatTagLabel } from "@/lib/tagName";
 import { useQuery } from "@apollo/client/react";
+import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { Plus, Search, X } from "lucide-react-native";
+import { List, Map as MapIcon, Plus, Search, X } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   RefreshControl,
   StatusBar,
   StyleSheet,
@@ -43,13 +46,14 @@ function matchesQuery(b: CardBusiness, needle: string): boolean {
   ].some((v) => (v ?? "").toLowerCase().includes(needle));
 }
 
-/** Explore: every business as a card, filtered by cause, category or search. */
+/** Explore: every business as a list of cards or on a map, filtered by cause, category or search. */
 export default function ExploreScreen() {
   const C = useColors();
   const insets = useSafeAreaInsets();
   const { coords, refresh } = useMyLocation();
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState<string | null>(null);
+  const [view, setView] = useState<"list" | "map">("list");
 
   const { data, error, refetch, networkStatus } = useQuery<{ allBusinesses: CardBusiness[] }>(ALL_BUSINESSES, {
     notifyOnNetworkStatusChange: true,
@@ -110,6 +114,14 @@ export default function ExploreScreen() {
       );
   }, [businesses, withCoords, coords, meData, query, topic]);
 
+  const places = useMemo<MapPlace[]>(() => {
+    const matching = new Map(rows.map((r) => [String(r.business.id), r]));
+    return withCoords.map(({ business, lat, lng }) => {
+      const row = matching.get(String(business.id));
+      return { business, lat, lng, meters: row?.meters ?? null, matches: !!row };
+    });
+  }, [rows, withCoords]);
+
   const onRefresh = () => {
     refetch();
     refresh();
@@ -134,66 +146,99 @@ export default function ExploreScreen() {
       <StatusBar barStyle={C.statusBar} />
       <TabHeader title="explore" />
 
-      <View style={[styles.search, { backgroundColor: C.card }]}>
-        <Search size={18} color={C.txt2} strokeWidth={2.2} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search businesses or causes"
-          placeholderTextColor={C.txt3}
-          returnKeyType="search"
-          autoCorrect={false}
-          style={[styles.searchInput, { color: C.txt }]}
-        />
-        {query.length > 0 && (
-          <TouchableOpacity
-            onPress={() => setQuery("")}
-            activeOpacity={0.82}
-            accessibilityLabel="Clear search"
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          >
-            <X size={17} color={C.txt2} strokeWidth={2.2} />
-          </TouchableOpacity>
-        )}
+      <View style={styles.searchRow}>
+        <View style={[styles.search, { backgroundColor: C.card }]}>
+          <Search size={18} color={C.txt2} strokeWidth={2.2} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search"
+            placeholderTextColor={C.txt3}
+            returnKeyType="search"
+            autoCorrect={false}
+            style={[styles.searchInput, { color: C.txt }]}
+          />
+          {query.length > 0 && (
+            <TouchableOpacity
+              onPress={() => setQuery("")}
+              activeOpacity={0.82}
+              accessibilityLabel="Clear search"
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            >
+              <X size={17} color={C.txt2} strokeWidth={2.2} />
+            </TouchableOpacity>
+          )}
+        </View>
+        <TouchableOpacity
+          onPress={() => {
+            Haptics.selectionAsync();
+            Keyboard.dismiss();
+            setView((v) => (v === "list" ? "map" : "list"));
+          }}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel={view === "list" ? "Show map" : "Show list"}
+          style={[styles.viewBtn, { backgroundColor: C.card2 }]}
+        >
+          {view === "list" ? (
+            <MapIcon size={17} color={C.txt} strokeWidth={2.2} />
+          ) : (
+            <List size={17} color={C.txt} strokeWidth={2.2} />
+          )}
+          <Text style={[styles.viewBtnText, { color: C.txt }]}>{view === "list" ? "map" : "list"}</Text>
+        </TouchableOpacity>
       </View>
       <ChipRow chips={chips} activeId={topic} onChange={setTopic} />
 
-      <FlatList
-        data={rows}
-        keyExtractor={(r) => String(r.business.id)}
-        renderItem={({ item }) => <BusinessCard business={item.business} meters={item.meters} />}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: insets.bottom + layout.tabClearance }}
-        refreshControl={<RefreshControl refreshing={networkStatus === 4} onRefresh={onRefresh} tintColor={C.txt2} />}
-        ListEmptyComponent={empty}
-        ListFooterComponent={
-          data ? (
-            <TouchableOpacity
-              onPress={() => router.push({ pathname: "/add-business", params: { name: query.trim() } })}
-              activeOpacity={0.82}
-              style={styles.add}
-            >
-              <Plus size={17} color={C.txt} strokeWidth={2.4} />
-              <Text style={[styles.addText, { color: C.txt }]}>Add a business</Text>
-            </TouchableOpacity>
-          ) : undefined
-        }
-      />
+      {view === "map" && !(error && !data) ? (
+        <ExploreMap places={places} me={coords} loaded={!!data} />
+      ) : (
+        <FlatList
+          data={rows}
+          keyExtractor={(r) => String(r.business.id)}
+          renderItem={({ item }) => <BusinessCard business={item.business} meters={item.meters} />}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: insets.bottom + layout.tabClearance }}
+          refreshControl={<RefreshControl refreshing={networkStatus === 4} onRefresh={onRefresh} tintColor={C.txt2} />}
+          ListEmptyComponent={empty}
+          ListFooterComponent={
+            data ? (
+              <TouchableOpacity
+                onPress={() => router.push({ pathname: "/add-business", params: { name: query.trim() } })}
+                activeOpacity={0.82}
+                style={styles.add}
+              >
+                <Plus size={17} color={C.txt} strokeWidth={2.4} />
+                <Text style={[styles.addText, { color: C.txt }]}>Add a business</Text>
+              </TouchableOpacity>
+            ) : undefined
+          }
+        />
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  searchRow: { flexDirection: "row", gap: 8, marginHorizontal: 14, marginBottom: 12 },
+  viewBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    height: 46,
+    paddingHorizontal: 16,
+    borderRadius: 23,
+  },
+  viewBtnText: { fontFamily: "Roobert-Bold", fontSize: 15, letterSpacing: -0.2 },
   search: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
+    flex: 1,
     height: 46,
-    marginHorizontal: 14,
-    marginBottom: 12,
     paddingHorizontal: 16,
     borderRadius: 23,
   },

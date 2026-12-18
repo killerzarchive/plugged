@@ -20,7 +20,7 @@ photo proof that they actually supported them, and push those businesses up a we
 ### The MVP: 10 features. Build only on these.
 
 1. **Browse by cause**: 5 fixed groups → sub-causes (`constants/causeTagGroups.ts`).
-2. **Explore and nearby search**: the `explore` tab; a card list sorted by distance, no map.
+2. **Explore and nearby search**: the `explore` tab; a card list sorted by distance, with a map view.
 3. **Community-verified cause tags**: add and vote; tags have a `status` (`DISPUTED` is hidden).
 4. **Business claiming**: `app/claim-business.tsx`.
 5. **Add a business**: `app/add-business.tsx` (geocodes the address; `returnTo=checkin` supported).
@@ -216,8 +216,8 @@ Use the style only: never Clubhouse's name, logo, icons or artwork.
 - **Proof posts** (`components/feed/ProofPost.tsx`): no card behind them. A large square rounded photo carries the cause
   (top left), share and follow buttons (top right), who took it (bottom left) and a `MiniMap` of the business (bottom right,
   opens the maps app). Business name, picture, place, distance and supporter faces sit underneath.
-- **Explore** is a searchable card list. The map was removed from it at the user's request. The business and
-  user pages still have a small map header.
+- **Explore** opens as a searchable card list. A list/map button beside the search field switches to `ExploreMap`; search and
+  topics apply to both. Filtered-out pins are faded, never removed. The business and user pages have a small map header.
 - **Shapes:** pill buttons and chips, squircle avatars (`<Avatar>` or `squircle(size)`), photo cards `photoRadius`.
 - **Colour:** white with cream cards in light mode, black with warm charcoal cards in dark mode. The accent is
   black or white. Red (`C.danger`) is the only other colour.
