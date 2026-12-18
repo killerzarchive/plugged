@@ -1,4 +1,5 @@
-import { isLiveStory, storyHoursLeft } from "@/lib/proof";
+import { allCheckinSlides, photoSlides } from "@/lib/checkinSlides";
+import { storyHoursLeft } from "@/lib/proof";
 import { layout, squircle } from "@/constants/layout";
 import { timeAgo } from "@/lib/time";
 import { gql } from "@apollo/client";
@@ -32,6 +33,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 const INK = "#FFFFFF";
 const INK_DIM = "rgba(255,255,255,0.6)";
 const STORY_MS = 5000;
+/** Most check-ins shown at once, so the progress bars stay readable. */
+const MAX_CHECKINS = 30;
 
 const STORIES_QUERY = gql`
   query BusinessStories($businessId: Int!) {
@@ -47,6 +50,7 @@ const STORIES_QUERY = gql`
         createdAt
         author { id name pfp }
       }
+      checkins { id createdAt user { id name pfp } }
     }
   }
 `;
@@ -66,12 +70,18 @@ interface StoriesData {
     avatar?: string | null;
     location?: { address?: string | null } | null;
     posts?: StoryPost[] | null;
+    checkins?: { id: string; createdAt: string; user?: StoryPost["author"] }[] | null;
   } | null;
 }
 
+/**
+ * Story carousel for a business. By default it plays the last 24 hours of proof
+ * photos; with `?show=all` it plays every check-in, newest first.
+ */
 export default function StoryViewer() {
   const insets = useSafeAreaInsets();
-  const { businessId } = useLocalSearchParams<{ businessId: string }>();
+  const { businessId, show } = useLocalSearchParams<{ businessId: string; show?: string }>();
+  const showAll = show === "all";
   const numId = businessId ? parseInt(businessId, 10) : 0;
 
   const { data, loading } = useQuery<StoriesData>(STORIES_QUERY, {
@@ -83,10 +93,10 @@ export default function StoryViewer() {
   const [now] = useState(() => Date.now());
   const stories = useMemo(
     () =>
-      (data?.business?.posts ?? [])
-        .filter((p) => isLiveStory(p, now))
-        .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? "")),
-    [data, now],
+      showAll
+        ? allCheckinSlides(data?.business?.checkins ?? [], data?.business?.posts ?? [], now, MAX_CHECKINS)
+        : photoSlides(data?.business?.posts ?? [], now),
+    [data, now, showAll],
   );
 
   const [index, setIndex] = useState(0);
@@ -128,8 +138,10 @@ export default function StoryViewer() {
     return (
       <View style={[styles.root, styles.center]}>
         <StatusBar barStyle="light-content" />
-        <Text style={styles.emptyTitle}>No stories right now</Text>
-        <Text style={styles.emptySub}>Proof photos disappear after 24 hours.</Text>
+        <Text style={styles.emptyTitle}>{showAll ? "No check-ins yet" : "No stories right now"}</Text>
+        <Text style={styles.emptySub}>
+          {showAll ? "Be the first to support this business." : "Proof photos disappear after 24 hours."}
+        </Text>
         <TouchableOpacity onPress={close} activeOpacity={0.82} style={styles.emptyBtn}>
           <Text style={styles.emptyBtnText}>Close</Text>
         </TouchableOpacity>
@@ -138,7 +150,6 @@ export default function StoryViewer() {
   }
 
   const author = story.author;
-  const hoursLeft = story.createdAt ? storyHoursLeft(story.createdAt, now) : 0;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
@@ -146,7 +157,7 @@ export default function StoryViewer() {
 
       {/* Top: progress bars + author */}
       <View style={styles.top}>
-        <View style={styles.bars}>
+        <View style={[styles.bars, stories.length > 15 && styles.barsTight]}>
           {stories.map((s, i) => (
             <View key={s.id} style={styles.barTrack}>
               {i < index && <View style={[styles.barFill, styles.barFull]} />}
@@ -171,7 +182,8 @@ export default function StoryViewer() {
             <View style={styles.authorText}>
               <Text style={styles.authorName} numberOfLines={1}>{author?.name ?? "Someone"}</Text>
               <Text style={styles.authorMeta}>
-                {timeAgo(story.createdAt, now)} · gone in {hoursLeft}h
+                {timeAgo(story.createdAt, now)}
+                {story.media ? ` · gone in ${storyHoursLeft(story.createdAt, now)}h` : ""}
               </Text>
             </View>
           </Pressable>
@@ -188,7 +200,23 @@ export default function StoryViewer() {
 
       {/* BeReal-style photo card with the business inset */}
       <View style={styles.card}>
-        <Image source={{ uri: story.media ?? undefined }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        {story.media ? (
+          <Image source={{ uri: story.media }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        ) : (
+          <View style={styles.noPhoto}>
+            <View style={styles.bigAvatar}>
+              {author?.pfp ? (
+                <Image source={{ uri: author.pfp }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+              ) : (
+                <Text style={styles.bigInitial}>{author?.name?.[0]?.toUpperCase() ?? "?"}</Text>
+              )}
+            </View>
+            <Text style={styles.noPhotoTitle}>{author?.name ?? "Someone"} checked in</Text>
+            <Text style={styles.noPhotoDate}>
+              {new Date(story.createdAt).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+            </Text>
+          </View>
+        )}
         <View style={styles.tapRow}>
           <Pressable style={styles.tapPrev} onPress={prev} />
           <Pressable style={styles.tapNext} onPress={next} />
@@ -227,6 +255,7 @@ export default function StoryViewer() {
 }
 
 const INSET = 64;
+const BIG_AVATAR = 144;
 const SURFACE = "#161616";
 
 const styles = StyleSheet.create({
@@ -234,6 +263,7 @@ const styles = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center", padding: 24 },
   top: { paddingHorizontal: 14, gap: 12 },
   bars: { flexDirection: "row", gap: 4 },
+  barsTight: { gap: 2 },
   barTrack: { flex: 1, height: 3, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.22)", overflow: "hidden" },
   barFill: { height: "100%", backgroundColor: INK },
   barFull: { width: "100%" },
@@ -267,6 +297,20 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: SURFACE,
   },
+  noPhoto: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 24 },
+  bigAvatar: {
+    width: BIG_AVATAR,
+    height: BIG_AVATAR,
+    borderRadius: squircle(BIG_AVATAR),
+    backgroundColor: "#2A2824",
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 20,
+  },
+  bigInitial: { color: INK, fontFamily: "Roobert-Bold", fontSize: 56 },
+  noPhotoTitle: { color: INK, fontFamily: "Roobert-Bold", fontSize: 24, letterSpacing: -0.6, textAlign: "center" },
+  noPhotoDate: { color: INK_DIM, fontFamily: "Roobert-Regular", fontSize: 15, marginTop: 6 },
   tapRow: { ...StyleSheet.absoluteFill, flexDirection: "row" },
   tapPrev: { flex: 1 },
   tapNext: { flex: 2 },

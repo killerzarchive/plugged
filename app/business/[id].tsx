@@ -33,6 +33,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const MAP_H = 200;
 const AVATAR_SIZE = 72;
+const AVATAR_RING = 3;
 
 const BUSINESS_QUERY = gql`
   query business($businessId: Int!) {
@@ -54,7 +55,7 @@ const BUSINESS_QUERY = gql`
       }
       location { id latitude longitude address }
       ratings
-      visits
+      checkins { id }
       followersCount
       isFollowingBusiness
       reviews {
@@ -100,7 +101,7 @@ interface Business {
   author?: { id: string; name: string; pfp?: string };
   posts?: { id: string; title?: string; media?: string; type?: string; createdAt?: string; author?: { id: string; name: string; pfp?: string } }[];
   location: { id: string; latitude: number; longitude: number; address?: string };
-  ratings: number; visits: number; followersCount?: number;
+  ratings: number; checkins?: { id: string }[]; followersCount?: number;
   isFollowingBusiness?: boolean; reviews?: Review[];
   tags?: BusinessTag[];
 }
@@ -326,6 +327,7 @@ export default function BusinessPage() {
   const storyAuthors = Array.from(
     new Map(stories.filter((p) => p.author).map((p) => [p.author!.id, p.author!])).values(),
   );
+  const checkinCount = business.checkins?.length ?? 0;
   const reviews = business.reviews ?? [];
   const myUserId = data?.me?.id;
   const isOwner = Boolean(myUserId) && String(myUserId) === String(business.author?.id);
@@ -413,12 +415,25 @@ export default function BusinessPage() {
         {/* ── Panel ─────────────────────────────────────────────────────────── */}
         <View style={{ position: "relative" }}>
           <View style={styles.avatarFloater}>
-            <View style={[styles.avatar, { backgroundColor: C.bg }]}>
-              {business.avatar
-                ? <Image source={{ uri: business.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                : <Text style={styles.avatarInitial}>{initial}</Text>
-              }
-            </View>
+            {/* Tap for every check-in as a story; the ring shows there are some. */}
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.selectionAsync();
+                router.push({ pathname: "/stories/[businessId]", params: { businessId: String(business.id), show: "all" } });
+              }}
+              disabled={checkinCount === 0}
+              activeOpacity={0.82}
+              accessibilityRole="button"
+              accessibilityLabel={`See check-ins at ${business.name}`}
+              style={[styles.avatarRing, { backgroundColor: checkinCount > 0 ? C.accent : C.bg }]}
+            >
+              <View style={[styles.avatar, { backgroundColor: C.bg }]}>
+                {business.avatar
+                  ? <Image source={{ uri: business.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                  : <Text style={styles.avatarInitial}>{initial}</Text>
+                }
+              </View>
+            </TouchableOpacity>
           </View>
 
           <View style={styles.panel}>
@@ -466,7 +481,7 @@ export default function BusinessPage() {
               </View>
               <View style={styles.statDivider} />
               <View style={styles.statItem}>
-                <Text style={styles.statNum}>{fmtNum(business.visits)}</Text>
+                <Text style={styles.statNum}>{fmtNum(checkinCount)}</Text>
                 <Text style={styles.statLabel}>Check-ins</Text>
               </View>
               <View style={styles.statDivider} />
@@ -779,9 +794,10 @@ function createStyles(C: ReturnType<typeof useColors>) {
     color: C.accentInv, fontFamily: "Roobert-Bold", fontSize: 12, letterSpacing: -0.2,
   },
   avatarFloater: {
-    position: "absolute", top: -AVATAR_SIZE,
+    position: "absolute", top: -AVATAR_SIZE - AVATAR_RING,
     left: 0, right: 0, alignItems: "center", zIndex: 10,
   },
+  avatarRing: { padding: AVATAR_RING, borderRadius: Math.round(AVATAR_SIZE * 0.32) + AVATAR_RING },
   avatar: {
     width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: Math.round(AVATAR_SIZE * 0.32),
     overflow: "hidden", alignItems: "center", justifyContent: "center",

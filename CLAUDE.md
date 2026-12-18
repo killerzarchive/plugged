@@ -40,7 +40,8 @@ Google/Apple sign-in, forgot password, promo videos and banners.
 ### Proof stories
 A check-in with a photo calls `createCheckIn`, uploads the photo (`lib/uploadPostMedia.ts`), then
 calls `createPost` with `type: "CHECK_IN"`. A story is "live" for 24 h (`isLiveStory`).
-Viewer: `app/stories/[businessId].tsx`. Camera only (`takeProofPhoto`), never the gallery.
+Viewer: `app/stories/[businessId].tsx` (`?show=all` plays every check-in, newest first, opened from the business avatar;
+photos older than 24 h are never shown, those check-ins get a name and date card). Camera only (`takeProofPhoto`), never the gallery.
 
 **Backend code:** `/Users/killerzworld/Black/pluggedBackend` (Apollo Server + Nexus + Prisma/Postgres;
 resolvers in `src/schema.ts`, run `npm run generate:nexus` after schema changes). The server
