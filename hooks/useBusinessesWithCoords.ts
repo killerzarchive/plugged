@@ -2,6 +2,12 @@ import { geocodeCache } from "@/lib/geocodeCache";
 import * as Location from "expo-location";
 import { useEffect, useMemo, useState } from "react";
 
+function hasStoredCoords(b: BusinessLike): boolean {
+  const lat = b.location?.latitude;
+  const lng = b.location?.longitude;
+  return lat != null && lng != null && !(lat === 0 && lng === 0);
+}
+
 interface BusinessLike {
   id: string;
   location?: { latitude?: number | null; longitude?: number | null; address?: string | null } | null;
@@ -24,7 +30,7 @@ export function useBusinessesWithCoords<T extends BusinessLike>(businesses: T[])
 
   useEffect(() => {
     const needsGeocode = businesses.filter(
-      (h) => !!h.location?.address && !geocodeCache.has(h.id),
+      (h) => !hasStoredCoords(h) && !!h.location?.address && !geocodeCache.has(h.id),
     );
     if (!needsGeocode.length) return;
 
@@ -56,11 +62,10 @@ export function useBusinessesWithCoords<T extends BusinessLike>(businesses: T[])
       businesses
         .map((h) => {
           const geo = geocodeCache.get(h.id);
-          const rawLat = h.location?.latitude;
-          const rawLng = h.location?.longitude;
-          const hasRaw = rawLat != null && rawLng != null && !(rawLat === 0 && rawLng === 0);
-          const lat = geo?.lat ?? (hasRaw ? rawLat! : undefined);
-          const lng = geo?.lng ?? (hasRaw ? rawLng! : undefined);
+          // Stored coordinates win: the server checks distance against them.
+          const stored = hasStoredCoords(h);
+          const lat = stored ? h.location!.latitude : geo?.lat;
+          const lng = stored ? h.location!.longitude : geo?.lng;
           if (lat == null || lng == null) return null;
           return { business: h, lat, lng };
         })

@@ -8,6 +8,7 @@ import {
 import { layout } from "@/constants/layout";
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "@/constants/mapStyle";
 import { useColors } from "@/contexts/theme";
+import { LoadError } from "@/components/ui/LoadError";
 import { useBusinessesWithCoords } from "@/hooks/useBusinessesWithCoords";
 import { haversineKm } from "@/lib/geo";
 import { useQuery } from "@apollo/client/react";
@@ -83,7 +84,7 @@ export default function ExploreScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const mapRef = useRef<MapView>(null);
 
-  const { data } = useQuery<{ allBusinesses: Business[] }>(ALL_BUSINESSES);
+  const { data, error, refetch } = useQuery<{ allBusinesses: Business[] }>(ALL_BUSINESSES);
   const businesses = data?.allBusinesses ?? [];
 
   const categories = useMemo(() => deriveTopCategories(businesses, 10), [businesses]);
@@ -113,18 +114,19 @@ export default function ExploreScreen() {
     [allPins, matchingIds],
   );
 
-  // Only the pins currently inside the map's visible viewport — this is
-  // what the bottom panel showcases, sorted nearest-to-center first.
+  // The bottom panel: pins inside the visible viewport, or every match
+  // anywhere while searching. Sorted nearest-to-center first.
+  const searching = query.trim().length > 0;
   const visiblePins = useMemo(() => {
     const latMin = region.latitude - region.latitudeDelta / 2;
     const latMax = region.latitude + region.latitudeDelta / 2;
     const lngMin = region.longitude - region.longitudeDelta / 2;
     const lngMax = region.longitude + region.longitudeDelta / 2;
     return pins
-      .filter((p) => p.lat >= latMin && p.lat <= latMax && p.lng >= lngMin && p.lng <= lngMax)
+      .filter((p) => searching || (p.lat >= latMin && p.lat <= latMax && p.lng >= lngMin && p.lng <= lngMax))
       .map((p) => ({ ...p, distanceKm: haversineKm(region.latitude, region.longitude, p.lat, p.lng) }))
       .sort((a, b) => a.distanceKm - b.distanceKm);
-  }, [pins, region]);
+  }, [pins, region, searching]);
 
   useEffect(() => {
     (async () => {
@@ -265,14 +267,18 @@ export default function ExploreScreen() {
         <View style={styles.panelHeader}>
           <View style={[styles.countDot, { backgroundColor: C.accent }]} />
           <Text style={[styles.panelHeaderText, { color: C.txt }]}>
-            {visiblePins.length} {visiblePins.length === 1 ? "business" : "businesses"} in view
+            {visiblePins.length} {visiblePins.length === 1 ? "business" : "businesses"} {searching ? "found" : "in view"}
           </Text>
         </View>
 
-        {visiblePins.length === 0 ? (
+        {error && !data ? (
+          <LoadError onRetry={() => { refetch(); }} />
+        ) : visiblePins.length === 0 ? (
           <View style={styles.panelEmpty}>
             <Text style={[styles.panelEmptyText, { color: C.txt3 }]}>
-              {query.trim() || activeCategory
+              {searching
+                ? `No businesses match "${query.trim()}"`
+                : activeCategory
                 ? "No matches in view — try zooming out or clearing filters"
                 : "Pan or zoom the map to see businesses here"}
             </Text>

@@ -2,6 +2,7 @@ import { CREATE_CHECKIN, CREATE_POST } from "@/app/apollo/mutations/app";
 import { ALL_BUSINESSES } from "@/app/apollo/queries/general";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
+import { LoadError } from "@/components/ui/LoadError";
 import { useBusinessesWithCoords } from "@/hooks/useBusinessesWithCoords";
 import { haversineKm } from "@/lib/geo";
 import {
@@ -67,7 +68,7 @@ export default function CheckInScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [postedStory, setPostedStory] = useState(false);
 
-  const { data } = useQuery<{ allBusinesses: Business[] }>(ALL_BUSINESSES);
+  const { data, error, refetch } = useQuery<{ allBusinesses: Business[] }>(ALL_BUSINESSES);
   const businesses = useMemo(() => data?.allBusinesses ?? [], [data]);
   const withCoords = useBusinessesWithCoords(businesses);
 
@@ -419,7 +420,7 @@ export default function CheckInScreen() {
             </TouchableOpacity>
           );
         }}
-        ListEmptyComponent={
+        ListEmptyComponent={error && !data ? <LoadError onRetry={() => { refetch(); }} /> :
           <View style={styles.empty}>
             <Text style={[styles.emptyText, { color: C.txt3 }]}>
               {query.trim() ? `No businesses match "${query.trim()}"` : "No businesses yet"}

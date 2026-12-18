@@ -3,6 +3,7 @@ import { ProofPost, ProofPostData } from "@/components/feed/ProofPost";
 import { CauseGroupModal } from "@/components/home/CauseGroupModal";
 import { FilterItem, FilterPillsRow } from "@/components/home/FilterPillsRow";
 import { Avatar } from "@/components/ui/Avatar";
+import { LoadError } from "@/components/ui/LoadError";
 import { allCauseTagGroups, CAUSE_TAG_GROUP_LABELS, CauseTagGroup } from "@/constants/causeTagGroups";
 import { CAUSE_TAG_IMAGES } from "@/constants/causeTagImages";
 import { layout, squircle } from "@/constants/layout";
@@ -51,7 +52,7 @@ const CAUSE_PILLS: FilterItem[] = allCauseTagGroups().map((g) => ({
   Icon: Tag,
 }));
 
-const NEAR_LIMIT = 8;
+const NEAR_LIMIT = 20;
 
 /**
  * Discover — a Threads/BeReal-style feed of today's proof check-ins,
@@ -68,7 +69,7 @@ export default function DiscoverScreen() {
   const [now, setNow] = useState(() => Date.now());
 
   const { data: meData } = useQuery<{ me: { pfp?: string; name?: string } }>(ME_QUERY);
-  const { data: bizData, refetch, networkStatus } = useQuery<{ allBusinesses: Business[] }>(ALL_BUSINESSES, {
+  const { data: bizData, error: bizError, refetch, networkStatus } = useQuery<{ allBusinesses: Business[] }>(ALL_BUSINESSES, {
     notifyOnNetworkStatusChange: true,
   });
   const { data: causeData } = useQuery<{ causeTags: { id: string; group: string }[] }>(CAUSE_TAGS);
@@ -147,8 +148,13 @@ export default function DiscoverScreen() {
   const near = useMemo(() => {
     const rows = withCoords.map((b) => ({ business: b.business, meters: metersById.get(String(b.business.id)) ?? null }));
     if (coords) rows.sort((a, b) => (a.meters ?? Infinity) - (b.meters ?? Infinity));
-    return rows.slice(0, NEAR_LIMIT);
-  }, [withCoords, metersById, coords]);
+    // Businesses we can't place on the map still belong in the list.
+    const located = new Set(withCoords.map((b) => String(b.business.id)));
+    const unlocated = businesses
+      .filter((b) => !located.has(String(b.id)))
+      .map((business) => ({ business, meters: null }));
+    return [...rows.slice(0, NEAR_LIMIT), ...unlocated.slice(0, NEAR_LIMIT)];
+  }, [withCoords, businesses, metersById, coords]);
 
   const me = meData?.me;
   const firstName = me?.name?.split(" ")[0];
@@ -301,7 +307,7 @@ export default function DiscoverScreen() {
         keyExtractor={(p) => p.id}
         renderItem={({ item }) => <ProofPost post={item} now={now} />}
         ListHeaderComponent={header}
-        ListEmptyComponent={emptyFeed}
+        ListEmptyComponent={bizError && !bizData ? <LoadError onRetry={onRefresh} /> : emptyFeed}
         ListFooterComponent={footer}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
