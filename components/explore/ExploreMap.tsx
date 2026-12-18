@@ -1,6 +1,6 @@
 import { BusinessCard, CardBusiness } from "@/components/explore/BusinessCard";
 import { Avatar } from "@/components/ui/Avatar";
-import { squircle } from "@/constants/layout";
+import { squircle, tabDockHeight } from "@/constants/layout";
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "@/constants/mapStyle";
 import { useColors } from "@/contexts/theme";
 import * as Haptics from "expo-haptics";
@@ -38,8 +38,8 @@ const CARD_HEIGHT = 140;
 const CARD_GAP = 8;
 /** How much narrower a card is than the screen, so the next one peeks in. */
 const CARD_PEEK = 40;
-/** Panel height without the bottom safe area: padding, count, gap, cards. */
-const PANEL_HEIGHT = 18 + 22 + 12 + CARD_HEIGHT;
+/** Panel height above the tabs: padding, count, gap, cards, padding. */
+const PANEL_HEIGHT = 18 + 22 + 12 + CARD_HEIGHT + 6;
 
 /** Frames the nearest spots (already sorted), plus the user when they're reasonably close. */
 function regionFor(spots: MapPlace[], me: ExploreMapProps["me"]): Region | null {
@@ -90,7 +90,7 @@ function BusinessMarker({ place, active, onPress }: { place: MapPlace; active: b
 }
 
 /**
- * Full-screen Explore map with a fixed panel of spots along the bottom. The
+ * Full-screen Explore map with a fixed panel of spots just above the tabs. The
  * spot showing in the panel is the highlighted pin: swiping the spots moves the
  * map, and tapping a pin brings up its spot.
  *
@@ -138,7 +138,7 @@ export function ExploreMap({ places, me, loaded, topInset, style }: ExploreMapPr
 
   const cardWidth = width - CARD_PEEK;
   const step = cardWidth + CARD_GAP;
-  const panelBottom = Math.max(insets.bottom, 16);
+  const dock = tabDockHeight(insets.bottom);
 
   return (
     <View style={[styles.wrap, { backgroundColor: C.card2 }, style]}>
@@ -148,7 +148,7 @@ export function ExploreMap({ places, me, loaded, topInset, style }: ExploreMapPr
         initialRegion={initialRegion ?? undefined}
         userInterfaceStyle={C.dark ? "dark" : "light"}
         customMapStyle={C.dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
-        mapPadding={{ top: topInset, left: 0, right: 0, bottom: PANEL_HEIGHT + panelBottom }}
+        mapPadding={{ top: topInset, left: 0, right: 0, bottom: PANEL_HEIGHT + dock }}
         showsUserLocation
         showsMyLocationButton={false}
         showsCompass={false}
@@ -175,7 +175,7 @@ export function ExploreMap({ places, me, loaded, topInset, style }: ExploreMapPr
         })}
       </MapView>
 
-      <View style={[styles.panel, { backgroundColor: C.bg, paddingBottom: panelBottom }]}>
+      <View style={[styles.panel, { backgroundColor: C.bg, bottom: dock }]}>
         <Text style={[styles.count, { color: C.txt }]}>
           {!loaded ? "Finding spots…" : `${spots.length} ${spots.length === 1 ? "spot" : "spots"}`}
         </Text>
@@ -221,8 +221,8 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: 0,
     paddingTop: 18,
+    paddingBottom: 6,
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
   },

@@ -38,3 +38,12 @@ export const layout = {
 export function squircle(size: number): number {
   return Math.round(size * 0.32);
 }
+
+/** Height of the bottom tabs, including the safe area, without the floating button. */
+export function tabDockHeight(bottomInset: number): number {
+  return 52 + tabDockPadding(bottomInset);
+}
+
+export function tabDockPadding(bottomInset: number): number {
+  return Math.max(bottomInset - 14, 6);
+}

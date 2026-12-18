@@ -13,9 +13,9 @@ import { haversineKm } from "@/lib/geo";
 import { formatTagLabel } from "@/lib/tagName";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
-import { router, useFocusEffect, useNavigation } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { List, Map as MapIcon, Plus, Search, X } from "lucide-react-native";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
@@ -56,7 +56,9 @@ export default function ExploreScreen() {
   const { coords, refresh } = useMyLocation();
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState<string | null>(null);
-  const [view, setView] = useState<"list" | "map">("list");
+  // Kept in the route so the tab bar can tell the map is open.
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  const mapOpen = view === "map";
 
   const { data, error, refetch, networkStatus } = useQuery<{ allBusinesses: CardBusiness[] }>(ALL_BUSINESSES, {
     notifyOnNetworkStatusChange: true,
@@ -125,19 +127,14 @@ export default function ExploreScreen() {
     });
   }, [rows, withCoords]);
 
-  // The map takes the whole screen, so the tabs and check-in button step aside.
-  const showMap = view === "map" && !(error && !data);
-  const navigation = useNavigation();
-  useEffect(() => {
-    navigation.setOptions({ tabBarStyle: showMap ? { display: "none" } : undefined });
-  }, [navigation, showMap]);
+  const showMap = mapOpen && !(error && !data);
 
   // Android's back button returns to the list first.
   useFocusEffect(
     useCallback(() => {
       if (!showMap) return;
       const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-        setView("list");
+        router.setParams({ view: undefined });
         return true;
       });
       return () => sub.remove();
@@ -205,19 +202,19 @@ export default function ExploreScreen() {
           onPress={() => {
             Haptics.selectionAsync();
             Keyboard.dismiss();
-            setView((v) => (v === "list" ? "map" : "list"));
+            router.setParams({ view: mapOpen ? undefined : "map" });
           }}
           activeOpacity={0.82}
           accessibilityRole="button"
-          accessibilityLabel={view === "list" ? "Show map" : "Show list"}
+          accessibilityLabel={mapOpen ? "Show list" : "Show map"}
           style={[styles.viewBtn, { backgroundColor: C.card2 }]}
         >
-          {view === "list" ? (
-            <MapIcon size={17} color={C.txt} strokeWidth={2.2} />
-          ) : (
+          {mapOpen ? (
             <List size={17} color={C.txt} strokeWidth={2.2} />
+          ) : (
+            <MapIcon size={17} color={C.txt} strokeWidth={2.2} />
           )}
-          <Text style={[styles.viewBtnText, { color: C.txt }]}>{view === "list" ? "map" : "list"}</Text>
+          <Text style={[styles.viewBtnText, { color: C.txt }]}>{mapOpen ? "list" : "map"}</Text>
         </TouchableOpacity>
       </View>
       <ChipRow chips={chips} activeId={topic} onChange={setTopic} />

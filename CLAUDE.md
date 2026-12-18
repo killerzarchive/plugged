@@ -217,8 +217,8 @@ Use the style only: never Clubhouse's name, logo, icons or artwork.
   (top left), share and follow buttons (top right), who took it (bottom left) and a `MiniMap` of the business (bottom right,
   opens the maps app). Business name, picture, place, distance and supporter faces sit underneath.
 - **Explore** opens as a searchable card list. A list/map button beside the search field switches to `ExploreMap`; search and
-  topics apply to both. The map is full screen (tabs and check-in hidden) with the controls floating on top and a fixed
-  bottom panel of spots that swipe sideways; the spot in view is the highlighted pin. Filtered-out pins are faded, never removed. The business and user pages have a small map header.
+  topics apply to both. The map fills the screen behind the floating controls; the tabs stay, the check-in
+  button hides (route param `view=map`), and a fixed panel above the tabs lists spots that swipe sideways; the spot in view is the highlighted pin. Filtered-out pins are faded, never removed. The business and user pages have a small map header.
 - **Shapes:** pill buttons and chips, squircle avatars (`<Avatar>` or `squircle(size)`), photo cards `photoRadius`.
 - **Colour:** white with cream cards in light mode, black with warm charcoal cards in dark mode. The accent is
   black or white. Red (`C.danger`) is the only other colour.

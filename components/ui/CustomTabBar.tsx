@@ -1,5 +1,6 @@
 import { HouseIcon, TabIconProps } from "@/components/ui/TabIcons";
 import { Avatar } from "@/components/ui/Avatar";
+import { tabDockPadding } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
@@ -32,35 +33,39 @@ export interface CustomTabBarProps extends BottomTabBarProps {
  * Four icon tabs with the "check in" button floating above them. Content fades
  * out behind the button. Screens leave room with `layout.tabClearance`.
  */
-export function CustomTabBar({ state, descriptors, emitter, navigateToTab, insets, avatarUri, avatarName }: CustomTabBarProps) {
+export function CustomTabBar({ state, emitter, navigateToTab, insets, avatarUri, avatarName }: CustomTabBarProps) {
   const C = useColors();
   const activeKey = state.routes[state.index].key;
 
-  // Full-screen views, like the Explore map, hide the bar with `tabBarStyle`.
-  const barStyle = StyleSheet.flatten(descriptors[activeKey]?.options.tabBarStyle);
-  if (barStyle && "display" in barStyle && barStyle.display === "none") return null;
+  // The Explore map has its own panel where the button would float.
+  const params = state.routes[state.index].params as { view?: string } | undefined;
+  const onMap = params?.view === "map";
 
   return (
     <View style={styles.container} pointerEvents="box-none">
-      <LinearGradient colors={[`${C.bg}00`, C.bg]} style={styles.fade} pointerEvents="none" />
+      {!onMap && (
+        <>
+          <LinearGradient colors={[`${C.bg}00`, C.bg]} style={styles.fade} pointerEvents="none" />
 
-      <View style={styles.floating} pointerEvents="box-none">
-        <TouchableOpacity
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            router.push("/checkin");
-          }}
-          activeOpacity={0.82}
-          accessibilityRole="button"
-          accessibilityLabel="Check in"
-          style={[styles.addBtn, { backgroundColor: C.accent }]}
-        >
-          <Plus size={22} color={C.accentInv} strokeWidth={2.6} />
-          <Text style={[styles.addText, { color: C.accentInv }]}>check in</Text>
-        </TouchableOpacity>
-      </View>
+          <View style={styles.floating} pointerEvents="box-none">
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                router.push("/checkin");
+              }}
+              activeOpacity={0.82}
+              accessibilityRole="button"
+              accessibilityLabel="Check in"
+              style={[styles.addBtn, { backgroundColor: C.accent }]}
+            >
+              <Plus size={22} color={C.accentInv} strokeWidth={2.6} />
+              <Text style={[styles.addText, { color: C.accentInv }]}>check in</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      )}
 
-      <View style={[styles.dock, { backgroundColor: C.bg, paddingBottom: Math.max(insets.bottom - 14, 6) }]}>
+      <View style={[styles.dock, { backgroundColor: C.bg, paddingBottom: tabDockPadding(insets.bottom) }]}>
         {TABS.map(({ name, label, Icon }) => {
           const route = state.routes.find((r) => r.name === name);
           if (!route) return null;
