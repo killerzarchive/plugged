@@ -15,6 +15,8 @@ export const layout = {
   tabBarHeight:  78,
   // Scroll padding (plus the bottom inset) that clears the tabs and floating button.
   tabClearance:  140,
+  // The spots panel on the Explore map, which the floating button sits above.
+  mapPanelHeight: 198,
   dynamicIsland: { width: 108, height: 30, borderRadius: 16 },
   avatarSm:      36,
   avatarMd:      44,

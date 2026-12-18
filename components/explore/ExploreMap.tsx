@@ -1,6 +1,6 @@
 import { BusinessCard, CardBusiness } from "@/components/explore/BusinessCard";
 import { Avatar } from "@/components/ui/Avatar";
-import { squircle, tabDockHeight } from "@/constants/layout";
+import { layout, squircle, tabDockHeight } from "@/constants/layout";
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "@/constants/mapStyle";
 import { useColors } from "@/contexts/theme";
 import * as Haptics from "expo-haptics";
@@ -38,8 +38,8 @@ const CARD_HEIGHT = 140;
 const CARD_GAP = 8;
 /** How much narrower a card is than the screen, so the next one peeks in. */
 const CARD_PEEK = 40;
-/** Panel height above the tabs: padding, count, gap, cards, padding. */
-const PANEL_HEIGHT = 18 + 22 + 12 + CARD_HEIGHT + 6;
+/** Space the floating check-in button takes above the panel. */
+const BUTTON_SPACE = 70;
 
 /** Frames the nearest spots (already sorted), plus the user when they're reasonably close. */
 function regionFor(spots: MapPlace[], me: ExploreMapProps["me"]): Region | null {
@@ -148,7 +148,7 @@ export function ExploreMap({ places, me, loaded, topInset, style }: ExploreMapPr
         initialRegion={initialRegion ?? undefined}
         userInterfaceStyle={C.dark ? "dark" : "light"}
         customMapStyle={C.dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
-        mapPadding={{ top: topInset, left: 0, right: 0, bottom: PANEL_HEIGHT + dock }}
+        mapPadding={{ top: topInset, left: 0, right: 0, bottom: layout.mapPanelHeight + BUTTON_SPACE + dock }}
         showsUserLocation
         showsMyLocationButton={false}
         showsCompass={false}
@@ -221,6 +221,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
+    height: layout.mapPanelHeight,
     paddingTop: 18,
     paddingBottom: 6,
     borderTopLeftRadius: 30,
