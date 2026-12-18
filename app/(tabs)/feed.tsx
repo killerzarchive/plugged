@@ -79,6 +79,7 @@ export default function HomeScreen() {
   }, [withCoords, coords]);
 
   const feed = useMemo<ProofPostData[]>(() => {
+    const position = new Map(withCoords.map((w) => [String(w.business.id), { lat: w.lat, lng: w.lng }]));
     const posts: ProofPostData[] = [];
     for (const b of businesses) {
       for (const p of b.posts ?? []) {
@@ -90,11 +91,12 @@ export default function HomeScreen() {
           author: p.author,
           business: b,
           meters: metersById.get(String(b.id)) ?? null,
+          coords: position.get(String(b.id)) ?? null,
         });
       }
     }
     return posts.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [businesses, metersById, now]);
+  }, [businesses, withCoords, metersById, now]);
 
   // Nearest first; businesses without a known location go last, never hidden.
   const near = useMemo(
@@ -130,6 +132,9 @@ export default function HomeScreen() {
         data={feed}
         keyExtractor={(p) => p.id}
         renderItem={({ item }) => <ProofPost post={item} now={now} />}
+        // Each post holds a live map, so keep few off-screen posts mounted.
+        initialNumToRender={3}
+        windowSize={5}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: insets.bottom + layout.tabClearance }}
         refreshControl={<RefreshControl refreshing={networkStatus === 4} onRefresh={onRefresh} tintColor={C.txt2} />}

@@ -1,7 +1,8 @@
 import { FOLLOW_BUSINESS, UNFOLLOW_BUSINESS } from "@/app/apollo/mutations/app";
+import { MiniMap } from "@/components/feed/MiniMap";
 import { CardBusiness } from "@/components/explore/BusinessCard";
 import { Avatar } from "@/components/ui/Avatar";
-import { layout, squircle } from "@/constants/layout";
+import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { getCityState } from "@/lib/address";
 import { formatDistance } from "@/lib/proof";
@@ -24,6 +25,8 @@ export interface ProofPostData {
   business: CardBusiness & { isFollowingBusiness?: boolean | null };
   /** Distance from the viewer, if known. */
   meters?: number | null;
+  /** Where the business is, if known. Shows the mini map. */
+  coords?: { lat: number; lng: number } | null;
 }
 
 export interface ProofPostProps {
@@ -148,25 +151,21 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
               </Text>
             </View>
           </TouchableOpacity>
-          {business.avatar ? (
-            <TouchableOpacity
-              onPress={openBusiness}
-              activeOpacity={0.82}
-              accessibilityLabel={business.name}
-              style={[styles.inset, { backgroundColor: C.card2 }]}
-            >
-              <Image source={{ uri: business.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-            </TouchableOpacity>
-          ) : null}
+          {post.coords ? <MiniMap name={business.name} lat={post.coords.lat} lng={post.coords.lng} /> : null}
         </View>
       </View>
 
       <TouchableOpacity onPress={openBusiness} activeOpacity={0.82} style={styles.info}>
-        <Text style={[styles.name, { color: C.txt }]} numberOfLines={1}>{business.name}</Text>
-        {place ? <Text style={[styles.meta, { color: C.txt2 }]} numberOfLines={1}>{place}</Text> : null}
-        {details.length > 0 && (
-          <Text style={[styles.meta, { color: C.txt2 }]} numberOfLines={1}>{details.join("  ·  ")}</Text>
-        )}
+        <View style={styles.heading}>
+          <View style={styles.headingText}>
+            <Text style={[styles.name, { color: C.txt }]} numberOfLines={1}>{business.name}</Text>
+            {place ? <Text style={[styles.meta, { color: C.txt2 }]} numberOfLines={1}>{place}</Text> : null}
+            {details.length > 0 && (
+              <Text style={[styles.meta, { color: C.txt2 }]} numberOfLines={1}>{details.join("  ·  ")}</Text>
+            )}
+          </View>
+          {business.avatar ? <Avatar uri={business.avatar} name={business.name} size={46} /> : null}
+        </View>
         {supporters.length > 0 && (
           <View style={styles.supporters}>
             <View style={styles.faces}>
@@ -188,8 +187,6 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
     </View>
   );
 }
-
-const INSET = 64;
 
 const styles = StyleSheet.create({
   post: { marginHorizontal: 16, marginBottom: 28 },
@@ -240,15 +237,9 @@ const styles = StyleSheet.create({
   authorKicker: { fontFamily: "Roobert-Medium", fontSize: 10, letterSpacing: 0.5, color: "rgba(255,255,255,0.8)" },
   authorName: { fontFamily: "Roobert-Bold", fontSize: 17, letterSpacing: -0.3, color: ON_PHOTO_BG },
   authorTime: { fontFamily: "Roobert-Regular", fontSize: 13, letterSpacing: 0 },
-  inset: {
-    width: INSET,
-    height: INSET,
-    borderRadius: squircle(INSET),
-    borderWidth: 2,
-    borderColor: ON_PHOTO_BG,
-    overflow: "hidden",
-  },
   info: { paddingTop: 12, paddingHorizontal: 2, gap: 3 },
+  heading: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  headingText: { flex: 1, minWidth: 0, gap: 3 },
   name: { fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.4 },
   meta: { fontFamily: "Roobert-Regular", fontSize: 14 },
   supporters: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 },
