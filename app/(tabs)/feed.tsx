@@ -28,6 +28,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface Business extends CardBusiness {
+  isFollowingBusiness?: boolean | null;
   posts?: {
     id: string;
     type?: string | null;

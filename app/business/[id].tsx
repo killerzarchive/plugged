@@ -1,4 +1,4 @@
-import { ADD_BUSINESS_TAG, CREATE_REVIEW, DELETE_BUSINESS, DELETE_REVIEW, VOTE_ON_TAG } from "@/app/apollo/mutations/app";
+import { ADD_BUSINESS_TAG, CREATE_REVIEW, DELETE_BUSINESS, DELETE_REVIEW, FOLLOW_BUSINESS, UNFOLLOW_BUSINESS, VOTE_ON_TAG } from "@/app/apollo/mutations/app";
 import { CAUSE_TAGS } from "@/app/apollo/queries/general";
 import { CauseTagGroup, groupCauseTags } from "@/constants/causeTagGroups";
 import { Glass } from "@/components/ui/Glass";
@@ -70,18 +70,6 @@ const BUSINESS_QUERY = gql`
         myVote { id vote }
       }
     }
-  }
-`;
-
-const FOLLOW_BUSINESS = gql`
-  mutation FollowBusiness($businessId: Int!) {
-    followBusiness(businessId: $businessId) { id followersCount isFollowingBusiness }
-  }
-`;
-
-const UNFOLLOW_BUSINESS = gql`
-  mutation UnfollowBusiness($businessId: Int!) {
-    unfollowBusiness(businessId: $businessId) { id followersCount isFollowingBusiness }
   }
 `;
 

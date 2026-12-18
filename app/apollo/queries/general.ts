@@ -528,6 +528,7 @@ export const ALL_BUSINESSES = gql`
       visits
       points
       followersCount
+      isFollowingBusiness
       checkins {
         id
         createdAt

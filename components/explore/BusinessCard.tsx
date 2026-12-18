@@ -1,7 +1,8 @@
-import { AvatarCluster, ClusterPerson } from "@/components/explore/AvatarCluster";
+import { AvatarCluster } from "@/components/explore/AvatarCluster";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { formatDistance } from "@/lib/proof";
+import { Supporter, uniqueSupporters } from "@/lib/supporters";
 import { formatTagLabel } from "@/lib/tagName";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
@@ -16,7 +17,7 @@ export interface CardBusiness {
   type?: (string | null)[] | null;
   location?: { latitude?: number | null; longitude?: number | null; address?: string | null } | null;
   tags?: { causeTagId: string; status?: string | null; tag: { id: string; name: string } }[] | null;
-  checkins?: { id: string; createdAt: string; user?: ClusterPerson | null }[] | null;
+  checkins?: { id: string; createdAt: string; user?: Supporter | null }[] | null;
 }
 
 export interface BusinessCardProps {
@@ -35,12 +36,7 @@ export interface BusinessCardProps {
 export function BusinessCard({ business, meters, style }: BusinessCardProps) {
   const C = useColors();
 
-  const people = useMemo(() => {
-    const seen = new Map<string, ClusterPerson>();
-    const newestFirst = [...(business.checkins ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    for (const c of newestFirst) if (c.user && !seen.has(String(c.user.id))) seen.set(String(c.user.id), c.user);
-    return [...seen.values()];
-  }, [business.checkins]);
+  const people = useMemo(() => uniqueSupporters(business.checkins), [business.checkins]);
 
   const cause = (business.tags ?? []).find((t) => t.status !== "DISPUTED");
   const kicker = cause ? formatTagLabel(cause.tag.name) : business.type?.find((t) => !!t?.trim());

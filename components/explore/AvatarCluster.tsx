@@ -1,19 +1,14 @@
 import { Avatar } from "@/components/ui/Avatar";
 import { squircle } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
+import type { Supporter } from "@/lib/supporters";
 import React from "react";
 import { StyleSheet, Text, View, ViewStyle } from "react-native";
-
-export interface ClusterPerson {
-  id: string;
-  name: string;
-  pfp?: string | null;
-}
 
 export interface AvatarClusterProps {
   business: { name: string; avatar?: string | null };
   /** People who checked in, most recent first, no duplicates. */
-  people: ClusterPerson[];
+  people: Supporter[];
   style?: ViewStyle;
 }
 

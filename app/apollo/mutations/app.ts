@@ -273,3 +273,15 @@ export const DELETE_BUSINESS = gql`
     }
   }
 `;
+
+export const FOLLOW_BUSINESS = gql`
+  mutation FollowBusiness($businessId: Int!) {
+    followBusiness(businessId: $businessId) { id followersCount isFollowingBusiness }
+  }
+`;
+
+export const UNFOLLOW_BUSINESS = gql`
+  mutation UnfollowBusiness($businessId: Int!) {
+    unfollowBusiness(businessId: $businessId) { id followersCount isFollowingBusiness }
+  }
+`;
