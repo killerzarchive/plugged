@@ -6,7 +6,6 @@ import { Supporter, uniqueSupporters } from "@/lib/supporters";
 import { RankPill } from "@/components/feed/SupportersRow";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { isVerified } from "@/lib/verified";
-import { formatTagLabel } from "@/lib/tagName";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import React, { useMemo } from "react";
@@ -45,7 +44,7 @@ export function BusinessCard({ business, meters, style, rank }: BusinessCardProp
   const people = useMemo(() => uniqueSupporters(business.checkins), [business.checkins]);
 
   const cause = (business.tags ?? []).find((t) => t.status !== "DISPUTED");
-  const kicker = cause ? formatTagLabel(cause.tag.name) : business.type?.find((t) => !!t?.trim());
+  const kicker = cause ? (cause.tag.name) : business.type?.find((t) => !!t?.trim());
   const support =
     people.length === 0 ? "Be the first to check in" : `${people.length} ${people.length === 1 ? "supporter" : "supporters"}`;
 
@@ -56,14 +55,14 @@ export function BusinessCard({ business, meters, style, rank }: BusinessCardProp
         router.push(`/business/${business.id}`);
       }}
       activeOpacity={0.82}
-      style={[styles.card, { backgroundColor: C.card }, style]}
+      style={[styles.card, {  }, style]}
     >
       <View style={styles.text}>
         {kicker ? (
           <View style={styles.kickerRow}>
             {/* Home's blue dot, as on the cause pill of proof posts */}
             <View style={[styles.kickerDot, { backgroundColor: C.checkin }]} />
-            <Text style={[styles.kicker, { color: C.txt2 }]} numberOfLines={1}>{kicker}</Text>
+            <Text style={[styles.kicker, { color: 'white' }]} numberOfLines={1}># - {kicker}</Text>
           </View>
         ) : null}
         {/* The badge sits inline, right after the last word, even when the name wraps. */}
@@ -99,10 +98,10 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderRadius: layout.cardRadiusLg,
   },
-  text: { flex: 1, minWidth: 0, gap: 5 },
+  text: { flex: 1, minWidth: 0, gap: 5},
   kickerRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   kickerDot: { width: 7, height: 7, borderRadius: 4 },
-  kicker: { fontFamily: "Roobert-Medium", fontSize: 13, flexShrink: 1 },
+  kicker: { fontFamily: "Roobert-SemiBold", fontSize: 13, flexShrink: 1 },
   inlineBadge: { transform: [{ translateY: 2 }] },
   name: { flexShrink: 1, fontFamily: "Roobert-Bold", fontSize: 18, lineHeight: 23, letterSpacing: -0.4 },
   rank: { alignSelf: "flex-start", marginTop: 6 },

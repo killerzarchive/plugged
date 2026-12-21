@@ -450,7 +450,7 @@ const styles = StyleSheet.create({
   searchBtn: { height: 46, paddingHorizontal: 18, borderRadius: 23, alignItems: "center", justifyContent: "center" },
   searchBtnText: { fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.2 },
   grid: { marginTop: 10 },
-  sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 18, marginTop: 26, marginBottom: 12 },
+  sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 18, marginTop: 15, marginBottom: 12 },
   sectionDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
   section: { flexShrink: 1, fontFamily: "Roobert-Bold", fontSize: 22, letterSpacing: -0.6 },
   featureRow: { paddingHorizontal: 14, gap: 12 },

@@ -17,7 +17,7 @@ export interface LiveCheckinsProps {
 
 /** Up to this many photos, then "+N". */
 const MAX_FACES = 3;
-const SIZE = 40;
+const SIZE = 30;
 
 /**
  * Today's check-in photos as small rounded pictures stacked on a card's photo:
@@ -78,8 +78,8 @@ const styles = StyleSheet.create({
   },
   photo: { width: SIZE, height: SIZE, borderRadius: SIZE / 2 },
   more: {
-    height: 30,
-    minWidth: 30,
+    height: 20,
+    minWidth: 20,
     marginLeft: 6,
     paddingHorizontal: 9,
     alignItems: "center",
