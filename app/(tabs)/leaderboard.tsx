@@ -214,8 +214,8 @@ export default function BoardScreen() {
                   <View style={styles.nameRow}>
                     <Text style={[styles.name, { color: C.txt }]} numberOfLines={1}>{item.business.name}</Text>
                     {tag ? (
-                      <View style={[styles.tag, { backgroundColor: C.card2 }]}>
-                        <Text style={[styles.tagText, { color: C.txt2 }]} numberOfLines={1}>#{tag}</Text>
+                      <View style={[styles.tag, { backgroundColor: C.checkin }]}>
+                        <Text style={[styles.tagText, { color: C.txt }]} numberOfLines={1}>#{tag}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -233,7 +233,7 @@ export default function BoardScreen() {
                     </Text>
                   </View>
                 </View>
-                <View style={[styles.rankBadge, { backgroundColor: C.card2 }]}>
+                <View style={[styles.rankBadge, { backgroundColor: C.checkin }]}>
                   <Text style={[styles.rankText, { color: C.txt }]}>{rank}</Text>
                 </View>
               </TouchableOpacity>

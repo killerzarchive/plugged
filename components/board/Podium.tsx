@@ -24,7 +24,8 @@ const GAP = 3;
 
 /**
  * The week's top three: first in the middle, raised and crowned, second on the
- * left, third on the right. Ring, crown, number badge and points pill are all blue.
+ * left, third on the right. Rings, crown and number badges are blue; first's points sit in an
+ * outlined pill with a blue dot, and every points label is white.
  *
  * @example <Podium top={entries.slice(0, 3)} />
  */
@@ -78,11 +79,13 @@ function Place({ entry, rank }: { entry: PodiumEntry; rank: number }) {
         {business.name}
       </Text>
       {first ? (
-        <View style={[styles.pill, { backgroundColor: color }]}>
+        // Outlined, with Home's blue dot before the white text.
+        <View style={[styles.pill, { borderColor: C.border }]}>
+          <View style={[styles.pillDot, { backgroundColor: color }]} />
           <Text style={[styles.pillText, { color: C.txt }]}>{entry.periodPoints.toLocaleString()} points this week</Text>
         </View>
       ) : (
-        <Text style={[styles.points, { color: C.txt3 }]}>{entry.periodPoints.toLocaleString()} points</Text>
+        <Text style={[styles.points, { color: C.txt }]}>{entry.periodPoints.toLocaleString()} points</Text>
       )}
     </TouchableOpacity>
   );
@@ -123,7 +126,17 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingHorizontal: 4,
   },
-  pill: { marginTop: 8, height: 30, paddingHorizontal: 14, borderRadius: 15, justifyContent: "center" },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 8,
+    height: 30,
+    paddingHorizontal: 13,
+    borderRadius: 15,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+  },
+  pillDot: { width: 7, height: 7, borderRadius: 4 },
   pillText: { fontFamily: "Roobert-SemiBold", fontSize: 12, letterSpacing: -0.1 },
   points: { fontFamily: "Roobert-Medium", fontSize: 12, marginTop: 3 },
 });
