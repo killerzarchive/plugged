@@ -19,6 +19,14 @@ export const STORY_TTL_MS = 24 * 60 * 60 * 1000;
 /** Post type used for proof stories. */
 export const PROOF_POST_TYPE = "CHECK_IN";
 
+/**
+ * "Came from someone's post": checking in from a proof post (its camera button)
+ * credits that post if it's someone else's proof at the same business from the
+ * last 72 h. The server checks this (`VIA_WINDOW_MS` in proofService.ts) and
+ * quietly drops a link that doesn't qualify.
+ */
+export const VIA_WINDOW_MS = 72 * 60 * 60 * 1000;
+
 export interface StoryLike {
   type?: string | null;
   media?: string | null;

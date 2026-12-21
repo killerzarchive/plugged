@@ -50,6 +50,19 @@ and rejects anything over 200 m away, allows one check-in per business per 12 h,
 `CHECK_IN` post within 30 min of a check-in. Expired stories are hidden from every post query, and
 proof earns bonus points (`USER_PROOF` / `BUSINESS_PROOF`). Keep `lib/proof.ts` in sync with it.
 
+### Came from someone's post
+The blue camera button on a proof post opens `/checkin?businessId=&viaPostId=`. The new proof post stores `viaPostId`
+(server: someone else's `CHECK_IN` post at the same business, under 72 h old, else ignored). The original poster gets
+`USER_BROUGHT_IN` points and a `VIA_CHECKIN` notification. Posts show a "came from Ana's post" pill with the original's
+thumbnail (`Post.via`; its `media` is null once that story expired), and the business page shows `viaCheckinsCount`.
+Production adds the `Post.viaPostId` column at server start (`src/services/viaSql.ts`), since its database is only reachable from Render.
+
+### Ratings
+After a check-in, `app/checkin.tsx` offers an optional 1-5 star step (`createReview`, one review per person per business).
+A review is `verified` when its author has checked in there; verified reviews count in full and others at half
+(`lib/rating.ts`, mirrored by the server's `src/services/ratingService.ts`, which recalculates `Business.ratings`).
+Stars are never shown on proof posts, only on the business page.
+
 ---
 
 ## Tech stack
@@ -210,19 +223,23 @@ Use the style only: never Clubhouse's name, logo, icons or artwork.
 - **Tabs:** four, icons only: Home (`feed`), Explore, Board (`leaderboard`), Profile. A floating "check in" pill
   sits above them (`components/ui/CustomTabBar.tsx`). Tab screens pad their scroll content by `layout.tabClearance`.
 - **Check-in** is a full screen at `app/checkin.tsx` (route `/checkin`), not a tab.
-- **Headers:** `TabHeader`, a big lowercase title with the notification bell. Topics use `ChipRow` ("for you" first).
+- **Headers:** `TabHeader`: a big lowercase title; on the right an invite envelope, the bell, a list/map pill (Explore only, `mapToggle`)
+  and your ringed avatar (`RingAvatar`, also the Profile tab icon). The pill sets the `view=map` route param (`useMapView()`).
+  Topics use `ChipRow` ("for you" first, an icon per chip from `constants/causeIcons.ts`). Home has one row of group chips; no sub-tag row.
+- **One map only:** Explore is the only tab with a map. Home and Board are lists, so the app reads as "find and check in",
+  not a maps app. Don't add maps to other tabs.
 - **Cards:** filled with `C.card`, no outline or shadow, 10 px side margin, 8 px apart, `cardRadiusLg` (30).
   `BusinessCard` shows cause, name and distance on the left and `AvatarCluster` on the right.
   The cluster shows real check-ins only; never invent people or counts.
 - **Proof posts** (`components/feed/ProofPost.tsx`): no card behind them. A large square rounded photo carries the cause
-  (top left), share and follow buttons (top right), who took it (bottom left) and a `MiniMap` of the business (bottom right,
+  (top left, a frosted `Glass` pill with a blue dot and white text), share and blue "check in here" camera buttons (top right; the camera opens `/checkin?businessId=`), who took it (bottom left) and a `MiniMap` of the business (bottom right,
   opens the maps app). Business name, picture, place, distance and supporter faces sit underneath.
-- **Explore** opens as a searchable card list. A list/map button beside the search field switches to `ExploreMap`; search and
+- **Explore** opens as a searchable card list. The header's list/map pill switches to `ExploreMap`; search and
   topics apply to both. The map fills the screen behind the floating controls; the tabs stay, a fixed
   panel above them (`layout.mapPanelHeight`) lists spots, and the check-in button floats above that (route param `view=map`) that swipe sideways; the spot in view is the highlighted pin. Filtered-out pins are faded, never removed. The business and user pages have a small map header.
 - **Shapes:** pill buttons and chips, squircle avatars (`<Avatar>` or `squircle(size)`), photo cards `photoRadius`.
-- **Colour:** white with cream cards in light mode, black with warm charcoal cards in dark mode. The accent is
-  black or white. Red (`C.danger`) is the only other colour.
+- **Colour:** dark only (no light/dark switch; `useTheme()` is always dark): black with warm charcoal cards. The accent is
+  black or white. Red (`C.danger`) and blue (`C.checkin`, #1877F2, white text and icon) are the only other colours. Blue has one meaning, "check in, proof, live now": the check-in button, live story rings, the unread badge, the highlighted Explore map pin, the dots in the cause pill and before the location on proof posts and the dot after the Home "plugged" wordmark (`TabHeader dot`). Never use it for chips, toggles, links or decoration.
 
 **The aesthetic:** iOS 18-inspired. Pure black and white only. No color accents.
 No gradients. No shadows. No glow. Hierarchy is built entirely through opacity,

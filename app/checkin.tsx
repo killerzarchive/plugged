@@ -1,4 +1,4 @@
-import { CREATE_CHECKIN, CREATE_POST } from "@/app/apollo/mutations/app";
+import { CREATE_CHECKIN, CREATE_POST, CREATE_REVIEW } from "@/app/apollo/mutations/app";
 import { ALL_BUSINESSES } from "@/app/apollo/queries/general";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
@@ -25,6 +25,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Star,
   Store,
   X,
 } from "lucide-react-native";
@@ -34,7 +35,9 @@ import {
   Alert,
   FlatList,
   Image,
+  KeyboardAvoidingView,
   Linking,
+  Platform,
   StatusBar,
   StyleSheet,
   Text,
@@ -52,13 +55,14 @@ interface Business {
   location?: { latitude?: number | null; longitude?: number | null; address?: string | null } | null;
 }
 
-type Step = "pick" | "proof" | "done";
+type Step = "pick" | "proof" | "rate" | "done";
 type Coords = { lat: number; lng: number };
 
 export default function CheckInScreen() {
   const C = useColors();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ businessId?: string }>();
+  // viaPostId: opened from someone's proof post, which gets credit for bringing you here.
+  const params = useLocalSearchParams<{ businessId?: string; viaPostId?: string }>();
 
   const [step, setStep] = useState<Step>("pick");
   const [query, setQuery] = useState("");
@@ -68,6 +72,9 @@ export default function CheckInScreen() {
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [postedStory, setPostedStory] = useState(false);
+  const [stars, setStars] = useState(0);
+  const [review, setReview] = useState("");
+  const [savingReview, setSavingReview] = useState(false);
 
   const { data, error, refetch } = useQuery<{ allBusinesses: Business[] }>(ALL_BUSINESSES);
   const businesses = useMemo(() => data?.allBusinesses ?? [], [data]);
@@ -75,6 +82,7 @@ export default function CheckInScreen() {
 
   const [createCheckIn] = useMutation(CREATE_CHECKIN);
   const [createPost] = useMutation(CREATE_POST);
+  const [createReview] = useMutation(CREATE_REVIEW);
 
   const locate = useCallback(async () => {
     setLocState("loading");
@@ -136,8 +144,10 @@ export default function CheckInScreen() {
     setSelectedId(null);
     setPhotoUri(null);
     setPostedStory(false);
+    setStars(0);
+    setReview("");
     setQuery("");
-    router.setParams({ businessId: undefined });
+    router.setParams({ businessId: undefined, viaPostId: undefined });
   }
 
   async function handleTakePhoto() {
@@ -165,6 +175,9 @@ export default function CheckInScreen() {
     setSubmitting(true);
     try {
       const businessId = parseInt(String(selected.id), 10);
+      // Only counts for the business that post was about.
+      const viaPostId =
+        params.viaPostId && params.businessId === String(selected.id) ? parseInt(params.viaPostId, 10) : null;
       // The server re-checks the 200 m rule with these coordinates.
       await createCheckIn({ variables: { businessId, latitude: me?.lat, longitude: me?.lng } });
       if (withProof && photoUri) {
@@ -177,6 +190,7 @@ export default function CheckInScreen() {
               type: PROOF_POST_TYPE,
               media: publicUrl,
               published: true,
+              ...(viaPostId ? { viaPostId } : {}),
             },
           },
           refetchQueries: [{ query: ALL_BUSINESSES }],
@@ -184,7 +198,7 @@ export default function CheckInScreen() {
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setPostedStory(withProof && !!photoUri);
-      setStep("done");
+      setStep("rate");
     } catch (e) {
       Alert.alert("Check-in failed", e instanceof Error ? e.message : "Please try again.");
     } finally {
@@ -192,7 +206,98 @@ export default function CheckInScreen() {
     }
   }
 
-  // ── Step 3: done ────────────────────────────────────────────────────────
+  // A rating right after a check-in counts as a verified visit; it replaces
+  // any earlier rating this person gave the business.
+  async function saveReview() {
+    if (!selected || stars < 1) return;
+    setSavingReview(true);
+    try {
+      await createReview({
+        variables: {
+          businessId: parseInt(String(selected.id), 10),
+          rating: stars,
+          comment: review.trim() || null,
+        },
+      });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setStep("done");
+    } catch (e) {
+      Alert.alert("Couldn't save your rating", e instanceof Error ? e.message : "Please try again.");
+    } finally {
+      setSavingReview(false);
+    }
+  }
+
+  // ── Step 3: rate (optional) ─────────────────────────────────────────────
+  if (step === "rate" && selected) {
+    return (
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={[styles.root, styles.center, { backgroundColor: C.bg, paddingTop: insets.top }]}
+      >
+        <StatusBar barStyle={C.statusBar} />
+        <Text style={[styles.doneTitle, { color: C.txt }]}>How was {selected.name}?</Text>
+        <Text style={[styles.doneSub, { color: C.txt3 }]}>
+          You checked in, so your rating counts as a verified visit.
+        </Text>
+        <View style={styles.stars} accessibilityRole="adjustable" accessibilityLabel={`${stars} of 5 stars`}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <TouchableOpacity
+              key={n}
+              onPress={() => {
+                Haptics.selectionAsync();
+                setStars(n);
+              }}
+              activeOpacity={0.82}
+              accessibilityRole="button"
+              accessibilityLabel={`${n} ${n === 1 ? "star" : "stars"}`}
+              hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+            >
+              <Star
+                size={40}
+                color={n <= stars ? C.txt : C.txt3}
+                fill={n <= stars ? C.txt : "transparent"}
+                strokeWidth={1.6}
+              />
+            </TouchableOpacity>
+          ))}
+        </View>
+        <TextInput
+          value={review}
+          onChangeText={setReview}
+          placeholder="Add a few words (optional)"
+          placeholderTextColor={C.txt3}
+          multiline
+          maxLength={500}
+          style={[styles.reviewInput, { backgroundColor: C.input, color: C.txt }]}
+        />
+        <View style={styles.doneActions}>
+          <TouchableOpacity
+            activeOpacity={0.82}
+            onPress={saveReview}
+            disabled={stars < 1 || savingReview}
+            style={[styles.primaryBtn, { backgroundColor: C.accent, opacity: stars < 1 ? 0.4 : 1 }]}
+          >
+            {savingReview ? (
+              <ActivityIndicator color={C.accentInv} />
+            ) : (
+              <Text style={[styles.primaryBtnText, { color: C.accentInv }]}>Post rating</Text>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            activeOpacity={0.82}
+            onPress={() => setStep("done")}
+            disabled={savingReview}
+            style={[styles.secondaryBtn, { borderColor: C.border }]}
+          >
+            <Text style={[styles.secondaryBtnText, { color: C.txt }]}>Skip</Text>
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
+    );
+  }
+
+  // ── Step 4: done ────────────────────────────────────────────────────────
   if (step === "done" && selected) {
     return (
       <View style={[styles.root, styles.center, { backgroundColor: C.bg, paddingTop: insets.top }]}>
@@ -608,4 +713,17 @@ const styles = StyleSheet.create({
   },
   doneSub: { fontFamily: "Roobert-Regular", fontSize: 14, textAlign: "center", marginTop: 6, lineHeight: 20 },
   doneActions: { alignSelf: "stretch", gap: 10, marginTop: 28 },
+  stars: { flexDirection: "row", gap: 10, marginTop: 28 },
+  reviewInput: {
+    alignSelf: "stretch",
+    minHeight: 88,
+    marginTop: 24,
+    borderRadius: layout.inputRadius,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 14,
+    fontFamily: "Roobert-Regular",
+    fontSize: 15,
+    textAlignVertical: "top",
+  },
 });

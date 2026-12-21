@@ -1,19 +1,21 @@
-import { ALL_BUSINESSES, CAUSE_TAGS } from "@/app/apollo/queries/general";
+import { ALL_BUSINESSES, CAUSE_TAGS, LEADERBOARD_BUSINESSES_BY_POINTS, ME_QUERY } from "@/app/apollo/queries/general";
 import { BusinessCard, CardBusiness } from "@/components/explore/BusinessCard";
 import { ProofPost, ProofPostData } from "@/components/feed/ProofPost";
 import { ChipRow } from "@/components/ui/ChipRow";
 import { LoadError } from "@/components/ui/LoadError";
 import { TabHeader } from "@/components/ui/TabHeader";
 import { allCauseTagGroups } from "@/constants/causeTagGroups";
+import { CAUSE_GROUP_ICONS } from "@/constants/causeIcons";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { useBusinessesWithCoords } from "@/hooks/useBusinessesWithCoords";
 import { useMyLocation } from "@/hooks/useMyLocation";
+import { boardEntries, BoardEntryLike, boardRanks } from "@/lib/board";
 import { haversineKm } from "@/lib/geo";
 import { isLiveStory } from "@/lib/proof";
 import { useQuery } from "@apollo/client/react";
 import { router } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
+import { ChevronRight, MapPin } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -35,17 +37,26 @@ interface Business extends CardBusiness {
     media?: string | null;
     createdAt?: string | null;
     author?: { id: string; name: string; pfp?: string | null } | null;
+    via?: { id: string; media?: string | null; author?: { id: string; name: string } | null } | null;
   }[] | null;
 }
 
-const CAUSE_CHIPS = allCauseTagGroups().map((g) => ({ id: g.group as string, label: g.label }));
+const CAUSE_CHIPS = allCauseTagGroups().map((g) => ({
+  id: g.group as string,
+  label: g.label,
+  Icon: CAUSE_GROUP_ICONS[g.group],
+}));
 const NEAR_LIMIT = 20;
+
 
 /** Home: today's proof check-ins as cards, then businesses near you. */
 export default function HomeScreen() {
   const C = useColors();
   const insets = useSafeAreaInsets();
   const { coords, city, refresh } = useMyLocation();
+  const { data: meData } = useQuery<{ me: { id: string; name?: string | null } | null }>(ME_QUERY);
+  const firstName = meData?.me?.name?.trim().split(/\s+/)[0] ?? null;
+  const where = city ?? (coords ? "Near you" : "Location off");
   const [group, setGroup] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -60,12 +71,22 @@ export default function HomeScreen() {
     refresh();
   };
 
+  // The chosen group's tags, so the feed shows businesses with any of them.
+  const groupTagIds = useMemo(
+    () =>
+      new Set(
+        (causeData?.causeTags ?? []).filter((t) => t.group === group).map((t) => String(t.id)),
+      ),
+    [group, causeData],
+  );
+
   const businesses = useMemo(() => {
     const all = data?.allBusinesses ?? [];
     if (!group) return all;
-    const ids = new Set((causeData?.causeTags ?? []).filter((t) => t.group === group).map((t) => String(t.id)));
-    return all.filter((b) => (b.tags ?? []).some((t) => t.status !== "DISPUTED" && ids.has(String(t.causeTagId))));
-  }, [data, causeData, group]);
+    return all.filter((b) =>
+      (b.tags ?? []).some((t) => t.status !== "DISPUTED" && groupTagIds.has(String(t.causeTagId))),
+    );
+  }, [data, group, groupTagIds]);
 
   const withCoords = useBusinessesWithCoords(businesses);
   const metersById = useMemo(() => {
@@ -77,6 +98,16 @@ export default function HomeScreen() {
     }
     return m;
   }, [withCoords, coords]);
+
+  // Same query and city as the Board tab, so "placed #N" matches what the Board shows.
+  const { data: boardData } = useQuery<{ leaderboardBusinessesByPoints: BoardEntryLike[] }>(
+    LEADERBOARD_BUSINESSES_BY_POINTS,
+    { variables: { period: "7d", take: 100 } },
+  );
+  const rankById = useMemo(
+    () => boardRanks(boardEntries(boardData?.leaderboardBusinessesByPoints ?? [], city)),
+    [boardData, city],
+  );
 
   const feed = useMemo<ProofPostData[]>(() => {
     const position = new Map(withCoords.map((w) => [String(w.business.id), { lat: w.lat, lng: w.lng }]));
@@ -91,12 +122,14 @@ export default function HomeScreen() {
           author: p.author,
           business: b,
           meters: metersById.get(String(b.id)) ?? null,
+          rank: rankById.get(String(b.id)) ?? null,
+          via: p.via ?? null,
           coords: position.get(String(b.id)) ?? null,
         });
       }
     }
     return posts.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [businesses, withCoords, metersById, now]);
+  }, [businesses, withCoords, metersById, rankById, now]);
 
   // Nearest first; businesses without a known location go last, never hidden.
   const near = useMemo(
@@ -125,7 +158,23 @@ export default function HomeScreen() {
   return (
     <View style={[styles.root, { backgroundColor: C.bg }]}>
       <StatusBar barStyle={C.statusBar} />
-      <TabHeader title="plugged" />
+      <TabHeader title="plugged" dot />
+      <View style={styles.greeting}>
+        <Text style={[styles.welcome, { color: C.txt2 }]} numberOfLines={1}>
+          welcome back{firstName ? ", " : ""}
+          {firstName ? <Text style={[styles.welcomeName, { color: C.txt }]}>{firstName}</Text> : null}
+        </Text>
+        <TouchableOpacity
+          onPress={refresh}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel={`You're in ${where}. Tap to update your location.`}
+          style={styles.location}
+        >
+          <MapPin size={15} color={C.bg} fill={C.txt} strokeWidth={2} />
+          <Text style={[styles.locationText, { color: C.txt }]} numberOfLines={1}>{where}</Text>
+        </TouchableOpacity>
+      </View>
       <ChipRow chips={CAUSE_CHIPS} activeId={group} onChange={setGroup} />
 
       <FlatList
@@ -169,6 +218,19 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  greeting: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 18,
+    marginTop: -6,
+    marginBottom: 14,
+    gap: 12,
+  },
+  welcome: { flexShrink: 1, fontFamily: "Roobert-Medium", fontSize: 20, letterSpacing: -0.5 },
+  welcomeName: { fontFamily: "Roobert-Bold" },
+  location: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 0, maxWidth: "45%" },
+  locationText: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 14, letterSpacing: -0.2 },
   loader: { marginTop: 60 },
   empty: { marginHorizontal: 10, padding: 22, gap: 5, borderRadius: layout.cardRadiusLg },
   emptyTitle: { fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.4 },

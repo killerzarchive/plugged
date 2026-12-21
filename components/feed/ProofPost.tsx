@@ -1,19 +1,17 @@
-import { FOLLOW_BUSINESS, UNFOLLOW_BUSINESS } from "@/app/apollo/mutations/app";
 import { MiniMap } from "@/components/feed/MiniMap";
 import { CardBusiness } from "@/components/explore/BusinessCard";
 import { Avatar } from "@/components/ui/Avatar";
-import { layout } from "@/constants/layout";
+import { Glass } from "@/components/ui/Glass";
 import { useColors } from "@/contexts/theme";
 import { getCityState } from "@/lib/address";
 import { formatDistance } from "@/lib/proof";
 import { uniqueSupporters } from "@/lib/supporters";
 import { formatTagLabel } from "@/lib/tagName";
 import { timeAgo } from "@/lib/time";
-import { useMutation } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { Heart, Share as ShareIcon, Tag } from "lucide-react-native";
+import { BadgeCheck, Camera, Share as ShareIcon, Trophy } from "lucide-react-native";
 import React, { useMemo } from "react";
 import { Alert, Image, Share, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
 
@@ -22,11 +20,15 @@ export interface ProofPostData {
   media: string;
   createdAt: string;
   author?: { id: string; name: string; pfp?: string | null } | null;
-  business: CardBusiness & { isFollowingBusiness?: boolean | null };
+  business: CardBusiness;
   /** Distance from the viewer, if known. */
   meters?: number | null;
   /** Where the business is, if known. Shows the mini map. */
   coords?: { lat: number; lng: number } | null;
+  /** Place on this week's board, if the business is on it. */
+  rank?: number | null;
+  /** The post that brought this person here. `media` is null once that story has expired. */
+  via?: { id: string; media?: string | null; author?: { id: string; name: string } | null } | null;
 }
 
 export interface ProofPostProps {
@@ -51,12 +53,16 @@ const FACES = 3;
 export function ProofPost({ post, now, style }: ProofPostProps) {
   const C = useColors();
   const { author, business } = post;
-  const [follow, { loading: following }] = useMutation(FOLLOW_BUSINESS);
-  const [unfollow, { loading: unfollowing }] = useMutation(UNFOLLOW_BUSINESS);
   const supporters = useMemo(() => uniqueSupporters(business.checkins), [business.checkins]);
 
-  const cause = (business.tags ?? []).find((t) => t.status !== "DISPUTED");
-  const saved = !!business.isFollowingBusiness;
+  // One cause on the photo, then a "+N" bubble for the rest.
+  const causes = Array.from(
+    new Map(
+      (business.tags ?? []).filter((t) => t.status !== "DISPUTED").map((t) => [String(t.causeTagId), t]),
+    ).values(),
+  );
+  const cause = causes[0];
+  const moreCauses = causes.length - 1;
   const place = getCityState(business.location?.address ?? undefined);
   const details = [
     post.meters != null ? formatDistance(post.meters) : null,
@@ -65,14 +71,11 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
 
   const openBusiness = () => router.push(`/business/${business.id}`);
 
-  async function toggleSaved() {
-    Haptics.selectionAsync();
-    try {
-      // The response carries the new follow state, which updates the cache.
-      await (saved ? unfollow : follow)({ variables: { businessId: parseInt(String(business.id), 10) } });
-    } catch {
-      Alert.alert("Couldn't save", "Please try again.");
-    }
+  // Check in at this business yourself: the check-in screen opens with it already picked.
+  function checkInHere() {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    // Passing this post along credits it with bringing you in ("came from Ana's post").
+    router.push({ pathname: "/checkin", params: { businessId: String(business.id), viaPostId: String(post.id) } });
   }
 
   async function share() {
@@ -104,9 +107,26 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
 
         <View style={styles.top} pointerEvents="box-none">
           {cause ? (
-            <View style={styles.cause}>
-              <Tag size={13} color={ON_PHOTO_INK} strokeWidth={2.2} />
-              <Text style={styles.causeText} numberOfLines={1}>{formatTagLabel(cause.tag.name)}</Text>
+            <View
+              style={styles.causes}
+              accessible
+              accessibilityLabel={
+                moreCauses > 0
+                  ? `${formatTagLabel(cause.tag.name)} and ${moreCauses} more ${moreCauses === 1 ? "cause" : "causes"}`
+                  : formatTagLabel(cause.tag.name)
+              }
+            >
+              <Glass style={styles.cause} radius={20} intensity={40}>
+                <View style={[styles.causeDot, { backgroundColor: C.checkin }]} />
+                <Text style={styles.causeText} numberOfLines={1}>
+                  {formatTagLabel(cause.tag.name)}
+                </Text>
+              </Glass>
+              {moreCauses > 0 ? (
+                <Glass style={styles.more} radius={20} intensity={40}>
+                  <Text style={styles.causeText}>+{moreCauses}</Text>
+                </Glass>
+              ) : null}
             </View>
           ) : (
             <View />
@@ -122,27 +142,46 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
               <ShareIcon size={18} color={ON_PHOTO_INK} strokeWidth={2} />
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={toggleSaved}
-              disabled={following || unfollowing}
+              onPress={checkInHere}
               activeOpacity={0.82}
               accessibilityRole="button"
-              accessibilityLabel={saved ? `Unfollow ${business.name}` : `Follow ${business.name}`}
-              accessibilityState={{ selected: saved }}
-              style={styles.round}
+              accessibilityLabel={`Check in at ${business.name}`}
+              style={[styles.round, { backgroundColor: C.checkin }]}
             >
-              <Heart size={18} color={ON_PHOTO_INK} fill={saved ? ON_PHOTO_INK : "none"} strokeWidth={2} />
+              <Camera size={18} color={C.onCheckin} strokeWidth={2.2} />
             </TouchableOpacity>
           </View>
         </View>
 
         <View style={styles.bottom} pointerEvents="box-none">
+          <View style={styles.bottomLeft} pointerEvents="box-none">
+          {post.via ? (
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.selectionAsync();
+                router.push(post.via?.media ? `/stories/${business.id}` : `/business/${business.id}`);
+              }}
+              activeOpacity={0.82}
+              accessibilityRole="button"
+              accessibilityLabel={`Came here from ${post.via.author?.name ?? "someone"}'s post`}
+            >
+              <Glass style={styles.via} radius={14} intensity={40}>
+                {post.via.media ? (
+                  <Image source={{ uri: post.via.media }} style={styles.viaThumb} resizeMode="cover" />
+                ) : null}
+                <Text style={styles.viaText} numberOfLines={1}>
+                  came from <Text style={styles.viaName}>{post.via.author?.name?.split(" ")[0] ?? "someone"}</Text>&apos;s post
+                </Text>
+              </Glass>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             onPress={() => author && router.push(`/user/${author.id}`)}
             disabled={!author}
             activeOpacity={0.82}
             style={styles.author}
           >
-            <Avatar uri={author?.pfp} name={author?.name} size={38} />
+            <Avatar uri={author?.pfp} name={author?.name} size={40} />
             <View style={styles.authorText}>
               <Text style={styles.authorKicker}>SUPPORTED BY</Text>
               <Text style={styles.authorName} numberOfLines={1}>
@@ -151,6 +190,7 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
               </Text>
             </View>
           </TouchableOpacity>
+          </View>
           {post.coords ? <MiniMap name={business.name} lat={post.coords.lat} lng={post.coords.lng} /> : null}
         </View>
       </View>
@@ -158,29 +198,63 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
       <TouchableOpacity onPress={openBusiness} activeOpacity={0.82} style={styles.info}>
         <View style={styles.heading}>
           <View style={styles.headingText}>
-            <Text style={[styles.name, { color: C.txt }]} numberOfLines={1}>{business.name}</Text>
-            {place ? <Text style={[styles.meta, { color: C.txt2 }]} numberOfLines={1}>{place}</Text> : null}
+            <View style={styles.nameRow}>
+              <Text style={[styles.name, { color: C.txt }]} numberOfLines={1}>
+                {business.name}
+              </Text>
+              <BadgeCheck
+                size={25}
+                color={C.accentInv}
+                fill={C.accent}
+                strokeWidth={2}
+                accessibilityLabel="Checked in with photo proof"
+              />
+            </View>
+            {place ? (
+              <View style={styles.placeRow}>
+                <View style={[styles.placeDot, { backgroundColor: C.checkin }]} />
+                <Text style={[styles.meta, styles.placeText, { color: C.txt2 }]} numberOfLines={1}>
+                  {place}
+                </Text>
+              </View>
+            ) : null}
             {details.length > 0 && (
-              <Text style={[styles.meta, { color: C.txt2 }]} numberOfLines={1}>{details.join("  ·  ")}</Text>
+              <Text style={[styles.meta, { color: C.txt2 }]} numberOfLines={1}>
+                {details.join("  ·  ")}
+              </Text>
             )}
           </View>
           {business.avatar ? <Avatar uri={business.avatar} name={business.name} size={46} /> : null}
         </View>
-        {supporters.length > 0 && (
+        {(supporters.length > 0 || post.rank) && (
           <View style={styles.supporters}>
-            <View style={styles.faces}>
-              {supporters.slice(0, FACES).map((p, i) => (
-                <View
-                  key={p.id}
-                  style={[styles.face, i > 0 && styles.faceOverlap, { backgroundColor: C.bg, zIndex: FACES - i }]}
-                >
-                  <Avatar uri={p.pfp} name={p.name} size={24} />
+            {supporters.length > 0 && (
+              <View style={styles.supportersLeft}>
+                <View style={styles.faces}>
+                  {supporters.slice(0, FACES).map((p, i) => (
+                    <View
+                      key={p.id}
+                      style={[styles.face, i > 0 && styles.faceOverlap, { backgroundColor: C.bg, zIndex: FACES - i }]}
+                    >
+                      <Avatar uri={p.pfp} name={p.name} size={24} radius={12} />
+                    </View>
+                  ))}
                 </View>
-              ))}
-            </View>
-            <Text style={[styles.supportersText, { color: C.txt }]}>
-              {supporters.length} {supporters.length === 1 ? "supporter" : "supporters"}
-            </Text>
+                <Text style={[styles.supportersText, { color: C.txt }]}>
+                  {supporters.length} {supporters.length === 1 ? "supporter" : "supporters"}
+                </Text>
+              </View>
+            )}
+            {post.rank ? (
+              <View
+                style={[styles.rank, { backgroundColor: C.card }]}
+                accessible
+                accessibilityLabel={`Placed number ${post.rank} on this week's board`}
+              >
+                <Trophy size={14} color={C.txt} fill={post.rank <= 3 ? C.txt : "none"} strokeWidth={2.2} />
+                <Text style={[styles.rankText, { color: C.txt }]}>placed #{post.rank}</Text>
+              </View>
+            ) : null}
           </View>
         )}
       </TouchableOpacity>
@@ -189,8 +263,13 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
 }
 
 const styles = StyleSheet.create({
-  post: { marginHorizontal: 16, marginBottom: 28 },
-  photo: { width: "100%", aspectRatio: 1, borderRadius: layout.photoRadius, overflow: "hidden" },
+  post: { marginHorizontal: 16, marginBottom: 48 },
+  photo: {
+    width: "100%",
+    aspectRatio: 1,
+    borderRadius: 32,
+    overflow: "hidden",
+  },
   scrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: "42%" },
   top: {
     position: "absolute",
@@ -206,13 +285,25 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    height: 36,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: ON_PHOTO_BG,
+    height: 37,
+    paddingHorizontal: 14,
     flexShrink: 1,
   },
-  causeText: { fontFamily: "Roobert-SemiBold", fontSize: 13, color: ON_PHOTO_INK, flexShrink: 1 },
+  causeDot: { width: 7, height: 7, borderRadius: 4 },
+  causes: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
+  more: {
+    height: 37,
+    minWidth: 37,
+    paddingHorizontal: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  causeText: {
+    fontFamily: "Roobert-Bold",
+    fontSize: 12,
+    color: ON_PHOTO_BG,
+    flexShrink: 1,
+  },
   actions: { flexDirection: "row", gap: 8 },
   round: {
     width: 40,
@@ -232,19 +323,75 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12,
   },
-  author: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
+  author: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flexShrink: 1,
+  },
   authorText: { flexShrink: 1 },
-  authorKicker: { fontFamily: "Roobert-Medium", fontSize: 10, letterSpacing: 0.5, color: "rgba(255,255,255,0.8)" },
-  authorName: { fontFamily: "Roobert-Bold", fontSize: 17, letterSpacing: -0.3, color: ON_PHOTO_BG },
+  bottomLeft: { flexShrink: 1, gap: 10, alignItems: "flex-start" },
+  via: { flexDirection: "row", alignItems: "center", gap: 7, height: 30, paddingLeft: 4, paddingRight: 11 },
+  viaThumb: { width: 22, height: 22, borderRadius: 8 },
+  viaText: { flexShrink: 1, fontFamily: "Roobert-Medium", fontSize: 12, color: ON_PHOTO_BG },
+  viaName: { fontFamily: "Roobert-Bold" },
+  authorKicker: {
+    fontFamily: "Roobert-Medium",
+    fontSize: 10,
+    letterSpacing: 0.5,
+    color: "rgba(255,255,255,0.8)",
+  },
+  authorName: {
+    fontFamily: "Roobert-Bold",
+    fontSize: 17,
+    letterSpacing: -0.3,
+    color: ON_PHOTO_BG,
+  },
   authorTime: { fontFamily: "Roobert-Regular", fontSize: 13, letterSpacing: 0 },
   info: { paddingTop: 12, paddingHorizontal: 2, gap: 3 },
   heading: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   headingText: { flex: 1, minWidth: 0, gap: 3 },
-  name: { fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.4 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  name: {
+    flexShrink: 1,
+    fontFamily: "Roobert-Bold",
+    fontSize: 18,
+    letterSpacing: -0.4,
+  },
   meta: { fontFamily: "Roobert-Regular", fontSize: 14 },
-  supporters: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 },
+  placeRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  placeDot: { width: 7, height: 7, borderRadius: 4 },
+  placeText: { flexShrink: 1 },
+  supporters: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 6,
+  },
+  supportersLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 1,
+  },
+  rank: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    height: 28,
+    paddingHorizontal: 14,
+    backgroundColor: ON_PHOTO_BG,
+    
+    borderRadius: 10,
+    marginLeft: "auto",
+  },
+  rankText: {
+    fontFamily: "Roobert-SemiBold",
+    fontSize: 13,
+    letterSpacing: -0.2,
+  },
   faces: { flexDirection: "row" },
-  face: { padding: 2, borderRadius: 10 },
+  face: { padding: 2, borderRadius: 14 },
   faceOverlap: { marginLeft: -10 },
   supportersText: { fontFamily: "Roobert-SemiBold", fontSize: 14 },
 });

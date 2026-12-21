@@ -8,6 +8,8 @@ export interface AvatarProps {
   name?: string;
   size?: number;
   style?: ViewStyle;
+  /** Corner radius; defaults to the squircle for `size`. */
+  radius?: number;
   /** Draws a ring around the avatar (e.g. someone with a live proof story). */
   active?: boolean;
 }
@@ -17,9 +19,9 @@ export interface AvatarProps {
  *
  * @example <Avatar uri={user.pfp} name={user.name} size={40} active />
  */
-export function Avatar({ uri, name, size = layout.avatarSm, style, active = false }: AvatarProps) {
+export function Avatar({ uri, name, size = layout.avatarSm, style, active = false, radius: radiusProp }: AvatarProps) {
   const C = useColors();
-  const radius = squircle(size);
+  const radius = radiusProp ?? squircle(size);
   const ringGap = 3;
 
   return (
@@ -61,5 +63,5 @@ export function Avatar({ uri, name, size = layout.avatarSm, style, active = fals
 const styles = StyleSheet.create({
   fallback: { alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth },
   initial: { fontFamily: "Roobert-Bold" },
-  ring: { position: "absolute", borderWidth: 1.5 },
+  ring: { position: "absolute" },
 });

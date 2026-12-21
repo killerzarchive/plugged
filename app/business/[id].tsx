@@ -5,6 +5,7 @@ import { Glass } from "@/components/ui/Glass";
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "@/constants/mapStyle";
 import { useColors } from "@/contexts/theme";
 import { isLiveStory } from "@/lib/proof";
+import { weightedRating } from "@/lib/rating";
 import { formatTagLabel } from "@/lib/tagName";
 import { gql } from "@apollo/client";
 import { useMutation, useQuery } from "@apollo/client/react";
@@ -12,7 +13,7 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import * as ExpoLocation from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowLeft, Camera, Check, Plus, ShieldCheck, Star, Trash2, X } from "lucide-react-native";
+import { ArrowLeft, BadgeCheck, Camera, Check, Footprints, Plus, ShieldCheck, Star, Trash2, X } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -74,14 +75,31 @@ const BUSINESS_QUERY = gql`
   }
 `;
 
-const UPDATE_BUSINESS_RATING = gql`
-  mutation UpdateBusinessRating($businessId: Int!, $rating: Float!) {
-    updateBusinessRating(businessId: $businessId, rating: $rating) { id ratings }
+// Asked for on its own, so the page still loads on a server that doesn't know `verified` yet.
+const REVIEWS_VERIFIED = gql`
+  query businessReviewsVerified($businessId: Int!) {
+    business(businessId: $businessId) {
+      id
+      reviews { id verified }
+    }
+  }
+`;
+
+// Word of mouth: proof posts here that came from someone else's post. Asked for
+// separately (errors ignored) so the page still loads on a server without it.
+const VIA_COUNT = gql`
+  query businessViaCount($businessId: Int!) {
+    business(businessId: $businessId) {
+      id
+      viaCheckinsCount
+    }
   }
 `;
 
 interface Review {
   id: string; rating: number; comment?: string; createdAt: string;
+  /** Written by someone who has checked in here; counts in full towards the rating. */
+  verified?: boolean;
   user: { id: string; name: string; pfp?: string };
 }
 interface CauseTagOption {
@@ -168,7 +186,6 @@ export default function BusinessPage() {
   const [followBusiness, { loading: followLoading }] = useMutation(FOLLOW_BUSINESS);
   const [unfollowBusiness, { loading: unfollowLoading }] = useMutation(UNFOLLOW_BUSINESS);
   const [createReview, { loading: reviewLoading }] = useMutation(CREATE_REVIEW);
-  const [updateBusinessRating] = useMutation(UPDATE_BUSINESS_RATING);
   const [deleteReview, { loading: deletingReview }] = useMutation(DELETE_REVIEW);
   const [deleteBusiness, { loading: deletingBusiness }] = useMutation(DELETE_BUSINESS);
   const [voteOnTag] = useMutation(VOTE_ON_TAG);
@@ -178,7 +195,28 @@ export default function BusinessPage() {
   const [now] = useState(() => Date.now());
   const { data: causeTagsData } = useQuery<{ causeTags: CauseTagOption[] }>(CAUSE_TAGS, { skip: !showTagPicker });
 
-  const business = data?.business;
+  const { data: verifiedData, refetch: refetchVerified } = useQuery<{ business: { reviews: { id: string; verified: boolean }[] } | null }>(
+    REVIEWS_VERIFIED,
+    { variables: { businessId: id ? parseInt(id, 10) : 0 }, skip: !id, errorPolicy: "ignore" },
+  );
+  const { data: viaData } = useQuery<{ business: { id: string; viaCheckinsCount: number } | null }>(VIA_COUNT, {
+    variables: { businessId: id ? parseInt(id, 10) : 0 },
+    skip: !id,
+    errorPolicy: "ignore",
+  });
+  const viaCount = viaData?.business?.viaCheckinsCount ?? 0;
+  const verifiedIds = React.useMemo(
+    () => new Set((verifiedData?.business?.reviews ?? []).filter((r) => r.verified).map((r) => String(r.id))),
+    [verifiedData],
+  );
+  const business = React.useMemo(
+    () =>
+      data?.business && {
+        ...data.business,
+        reviews: data.business.reviews?.map((r) => ({ ...r, verified: verifiedIds.has(String(r.id)) })),
+      },
+    [data, verifiedIds],
+  );
 
   useEffect(() => {
     if (!business) return;
@@ -194,10 +232,12 @@ export default function BusinessPage() {
     }
   }, [business?.location]);
 
-  const averageRating = React.useMemo(() => {
-    if (!business?.reviews?.length) return business?.ratings ?? 0;
-    return business.reviews.reduce((a, r) => a + r.rating, 0) / business.reviews.length;
-  }, [business?.reviews, business?.ratings]);
+  const reviewList = business?.reviews;
+  const storedRating = business?.ratings;
+  const averageRating = React.useMemo(
+    () => (reviewList?.length ? weightedRating(reviewList) : storedRating ?? 0),
+    [reviewList, storedRating],
+  );
 
   const handleFollowToggle = async () => {
     if (!id) return;
@@ -242,13 +282,9 @@ export default function BusinessPage() {
   const handleSubmitReview = async () => {
     if (!id || !comment.trim()) return;
     try {
+      // The server recalculates the business's rating.
       await createReview({ variables: { businessId: parseInt(id, 10), rating, comment: comment.trim() } });
-      const { data: updated } = await refetch();
-      if (updated?.business?.reviews?.length) {
-        const sum = updated.business.reviews.reduce((a, r) => a + r.rating, 0);
-        await updateBusinessRating({ variables: { businessId: parseInt(id, 10), rating: sum / updated.business.reviews.length } });
-      }
-      await refetch();
+      await Promise.all([refetch(), refetchVerified().catch(() => undefined)]);
       setComment(""); setRating(5); setShowReviewForm(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {}
@@ -264,13 +300,7 @@ export default function BusinessPage() {
         onPress: async () => {
           try {
             await deleteReview({ variables: { reviewId: parseInt(reviewId, 10) } });
-            const { data: updated } = await refetch();
-            if (updated?.business?.reviews) {
-              const revs = updated.business.reviews;
-              const avg = revs.length ? revs.reduce((a, r) => a + r.rating, 0) / revs.length : 0;
-              await updateBusinessRating({ variables: { businessId: parseInt(id!, 10), rating: avg } });
-              await refetch();
-            }
+            await Promise.all([refetch(), refetchVerified().catch(() => undefined)]);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           } catch (e: any) {
             alert(e?.message || "Failed to delete review");
@@ -495,6 +525,15 @@ export default function BusinessPage() {
               <Text style={styles.address} numberOfLines={2}>{business.location.address}</Text>
             ) : null}
 
+            {viaCount > 0 ? (
+              <View style={styles.viaRow}>
+                <Footprints size={13} color={C.checkin} strokeWidth={2.2} />
+                <Text style={styles.viaText}>
+                  {viaCount} {viaCount === 1 ? "person" : "people"} came here from someone&apos;s post
+                </Text>
+              </View>
+            ) : null}
+
             {business.claimed ? (
               <View style={styles.claimedPill}>
                 <ShieldCheck size={12} color={C.txt} strokeWidth={2} />
@@ -695,7 +734,15 @@ export default function BusinessPage() {
                       )}
                       <View style={{ flex: 1 }}>
                         <Text style={styles.reviewUser}>{review.user.name}</Text>
-                        <Text style={styles.reviewTime}>{timeAgo(review.createdAt)} ago</Text>
+                        <View style={styles.reviewMeta}>
+                          <Text style={styles.reviewTime}>{timeAgo(review.createdAt)} ago</Text>
+                          {review.verified ? (
+                            <View style={styles.verified} accessibilityLabel="Verified visit">
+                              <BadgeCheck size={12} color={C.bg} fill={C.txt} strokeWidth={2} />
+                              <Text style={styles.verifiedText}>verified visit</Text>
+                            </View>
+                          ) : null}
+                        </View>
                       </View>
                       <View style={styles.ratingPill}>
                         {Array.from({ length: stars }).map((_, i) => (
@@ -739,7 +786,7 @@ function createStyles(C: ReturnType<typeof useColors>) {
   storyRow: { gap: 12 },
   storyItem: { alignItems: "center", gap: 5, width: 60 },
   storyRing: {
-    width: 58, height: 58, borderRadius: 19, borderWidth: 2, borderColor: C.accent,
+    width: 58, height: 58, borderRadius: 19, borderWidth: 2, borderColor: C.checkin,
     alignItems: "center", justifyContent: "center",
   },
   storyAvatar: {
@@ -848,6 +895,10 @@ function createStyles(C: ReturnType<typeof useColors>) {
     color: C.txt3, fontFamily: "Roobert-Regular",
     fontSize: 11, textAlign: "center", paddingHorizontal: 28, marginTop: 10,
   },
+  viaRow: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, marginTop: 8,
+  },
+  viaText: { color: C.txt2, fontFamily: "Roobert-Medium", fontSize: 12 },
   claimedPill: {
     flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "center",
     marginTop: 12, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 18,
@@ -938,6 +989,9 @@ function createStyles(C: ReturnType<typeof useColors>) {
   reviewUser: {
     color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 13, letterSpacing: -0.2,
   },
+  reviewMeta: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  verified: { flexDirection: "row", alignItems: "center", gap: 3 },
+  verifiedText: { color: C.txt, fontFamily: "Roobert-SemiBold", fontSize: 11 },
   reviewTime: {
     color: C.txt3, fontFamily: "Roobert-Regular", fontSize: 11, marginTop: 1,
   },

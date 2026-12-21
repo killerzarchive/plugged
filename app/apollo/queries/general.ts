@@ -556,6 +556,14 @@ export const ALL_BUSINESSES = gql`
           name
           pfp
         }
+        via {
+          id
+          media
+          author {
+            id
+            name
+          }
+        }
       }
     }
   }

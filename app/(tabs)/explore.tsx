@@ -1,20 +1,24 @@
-import { ALL_BUSINESSES, ME_QUERY } from "@/app/apollo/queries/general";
+import { ALL_BUSINESSES, CAUSE_TAGS, ME_QUERY } from "@/app/apollo/queries/general";
 import { BusinessCard, CardBusiness } from "@/components/explore/BusinessCard";
+import { CategoryGrid, CategoryItem } from "@/components/explore/CategoryGrid";
 import { ExploreMap, MapPlace } from "@/components/explore/ExploreMap";
-import { Chip, ChipRow } from "@/components/ui/ChipRow";
+import { FeatureBadge, FeatureCard } from "@/components/explore/FeatureCard";
+import { ChipRow } from "@/components/ui/ChipRow";
 import { LoadError } from "@/components/ui/LoadError";
-import { TabHeader } from "@/components/ui/TabHeader";
-import { businessMatchesCategory, deriveTopCategories, titleCase } from "@/constants/businessCategories";
+import { TabHeader, tabHeaderHeight } from "@/components/ui/TabHeader";
+import { businessMatchesCategory, deriveTopCategories, getCategoryIcon, titleCase } from "@/constants/businessCategories";
+import type { CauseTagGroup } from "@/constants/causeTagGroups";
+import { causeTagIcon } from "@/constants/causeIcons";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { useBusinessesWithCoords } from "@/hooks/useBusinessesWithCoords";
 import { useMyLocation } from "@/hooks/useMyLocation";
 import { haversineKm } from "@/lib/geo";
+import type { StoryLike } from "@/lib/proof";
 import { formatTagLabel } from "@/lib/tagName";
 import { useQuery } from "@apollo/client/react";
-import * as Haptics from "expo-haptics";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { List, Map as MapIcon, Plus, Search, X } from "lucide-react-native";
+import { LayoutGrid, MapPin, Plus, Search, X } from "lucide-react-native";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -27,14 +31,24 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const MAX_CAUSE_CHIPS = 8;
-const MAX_CATEGORY_CHIPS = 6;
-/** Search row and topic chips, as they float over the map. */
-const CONTROLS_HEIGHT = 8 + 46 + 12 + 38 + 12;
+interface ExploreBusiness extends CardBusiness {
+  ratings?: number | null;
+  posts?: StoryLike[] | null;
+}
+
+const MAX_CAUSES = 8;
+const MAX_CATEGORIES = 6;
+const MAX_RECOMMENDED = 10;
+/** Top this many by check-ins this week get the "Top this week" badge. */
+const TOP_BADGES = 3;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+/** Search row and topic chips, as they float over the map below the header. */
+const CONTROLS_HEIGHT = 46 + 12 + 38 + 12;
 
 const liveTags = (b: CardBusiness) => (b.tags ?? []).filter((t) => t.status !== "DISPUTED");
 
@@ -49,26 +63,34 @@ function matchesQuery(b: CardBusiness, needle: string): boolean {
   ].some((v) => (v ?? "").toLowerCase().includes(needle));
 }
 
-/** Explore: every business as a list of cards or on a map, filtered by cause, category or search. */
+/**
+ * Explore: where you are, a search, cause and category tiles, then a row of
+ * recommended spots and every business near you. The header's list/map pill
+ * shows the same results on a map.
+ */
 export default function ExploreScreen() {
   const C = useColors();
   const insets = useSafeAreaInsets();
-  const { coords, refresh } = useMyLocation();
+  const { width } = useWindowDimensions();
+  const { coords, city, refresh } = useMyLocation();
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState<string | null>(null);
   // Kept in the route so the tab bar can tell the map is open.
   const { view } = useLocalSearchParams<{ view?: string }>();
   const mapOpen = view === "map";
+  const [now] = useState(() => Date.now());
 
-  const { data, error, refetch, networkStatus } = useQuery<{ allBusinesses: CardBusiness[] }>(ALL_BUSINESSES, {
+  const { data, error, refetch, networkStatus } = useQuery<{ allBusinesses: ExploreBusiness[] }>(ALL_BUSINESSES, {
     notifyOnNetworkStatusChange: true,
   });
   const { data: meData } = useQuery<{ me: { followingCauses?: { id: string }[] | null } | null }>(ME_QUERY);
+  const { data: causeData } = useQuery<{ causeTags: { id: string; group: CauseTagGroup }[] }>(CAUSE_TAGS);
   const businesses = useMemo(() => data?.allBusinesses ?? [], [data]);
   const withCoords = useBusinessesWithCoords(businesses);
 
-  // Most-used causes first, then business categories.
-  const chips = useMemo<Chip[]>(() => {
+  // "All", then the most-used causes, then business categories.
+  const categories = useMemo<CategoryItem[]>(() => {
+    const groupOf = new Map((causeData?.causeTags ?? []).map((t) => [String(t.id), t.group]));
     const causes = new Map<string, { label: string; count: number }>();
     for (const b of businesses) {
       for (const t of liveTags(b)) {
@@ -77,17 +99,25 @@ export default function ExploreScreen() {
         else causes.set(String(t.causeTagId), { label: formatTagLabel(t.tag.name), count: 1 });
       }
     }
-    const causeChips = [...causes.entries()]
+    const causeItems = [...causes.entries()]
       .sort((a, b) => b[1].count - a[1].count)
-      .slice(0, MAX_CAUSE_CHIPS)
-      .map(([id, c]) => ({ id: `cause:${id}`, label: c.label }));
+      .slice(0, MAX_CAUSES)
+      .map(([id, c]) => {
+        const group = groupOf.get(id);
+        return { id: `cause:${id}`, label: titleCase(c.label), Icon: causeTagIcon(c.label, group) };
+      });
     const asTyped = businesses.map((b) => ({ type: b.type ?? undefined }));
-    const categoryChips = deriveTopCategories(asTyped, MAX_CATEGORY_CHIPS).map((c) => ({
+    const categoryItems = deriveTopCategories(asTyped, MAX_CATEGORIES).map((c) => ({
       id: `type:${c.value}`,
       label: titleCase(c.value),
+      Icon: getCategoryIcon(c.value),
     }));
-    return [...causeChips, ...categoryChips];
-  }, [businesses]);
+    return [{ id: null, label: "All", Icon: LayoutGrid }, ...causeItems, ...categoryItems];
+  }, [businesses, causeData]);
+  const chips = useMemo(
+    () => categories.filter((c) => c.id !== null).map((c) => ({ id: c.id as string, label: c.label, Icon: c.Icon })),
+    [categories],
+  );
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -109,15 +139,42 @@ export default function ExploreScreen() {
           business,
           meters: coords && at ? haversineKm(coords.lat, coords.lng, at.lat, at.lng) * 1000 : null,
           forYou: liveTags(business).some((t) => followed.has(String(t.causeTagId))),
+          week: (business.checkins ?? []).filter((c) => now - new Date(c.createdAt).getTime() < WEEK_MS).length,
         };
       })
-      // "for you" puts causes you follow first; everything else is nearest first.
+      // Causes you follow first; everything else is nearest first.
       .sort(
         (a, b) =>
           (topic ? 0 : Number(b.forYou) - Number(a.forYou)) ||
           (a.meters ?? Number.MAX_VALUE) - (b.meters ?? Number.MAX_VALUE),
       );
-  }, [businesses, withCoords, coords, meData, query, topic]);
+  }, [businesses, withCoords, coords, meData, query, topic, now]);
+
+  const filtering = !!query.trim() || !!topic;
+
+  // Causes you follow, then the most supported this week, then nearest.
+  const recommended = useMemo(() => {
+    if (filtering) return [];
+    const topIds = new Set(
+      [...rows]
+        .filter((r) => r.week > 0)
+        .sort((a, b) => b.week - a.week)
+        .slice(0, TOP_BADGES)
+        .map((r) => String(r.business.id)),
+    );
+    return [...rows]
+      .sort(
+        (a, b) =>
+          Number(b.forYou) - Number(a.forYou) ||
+          b.week - a.week ||
+          (a.meters ?? Number.MAX_VALUE) - (b.meters ?? Number.MAX_VALUE),
+      )
+      .slice(0, MAX_RECOMMENDED)
+      .map((r) => ({
+        ...r,
+        badge: (topIds.has(String(r.business.id)) ? "top" : r.forYou ? "causes" : null) as FeatureBadge | null,
+      }));
+  }, [rows, filtering]);
 
   const places = useMemo<MapPlace[]>(() => {
     const matching = new Map(rows.map((r) => [String(r.business.id), r]));
@@ -146,6 +203,41 @@ export default function ExploreScreen() {
     refresh();
   };
 
+  const searchField = (withButton: boolean) => (
+    <View style={[styles.search, withButton && styles.searchLarge, { backgroundColor: C.card }]}>
+      <Search size={19} color={C.txt2} strokeWidth={2.2} />
+      <TextInput
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search businesses, causes"
+        placeholderTextColor={C.txt3}
+        returnKeyType="search"
+        autoCorrect={false}
+        style={[styles.searchInput, { color: C.txt }]}
+      />
+      {query.length > 0 && (
+        <TouchableOpacity
+          onPress={() => setQuery("")}
+          activeOpacity={0.82}
+          accessibilityLabel="Clear search"
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+        >
+          <X size={17} color={C.txt2} strokeWidth={2.2} />
+        </TouchableOpacity>
+      )}
+      {withButton ? (
+        <TouchableOpacity
+          onPress={() => Keyboard.dismiss()}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          style={[styles.searchBtn, { backgroundColor: C.accent }]}
+        >
+          <Text style={[styles.searchBtnText, { color: C.accentInv }]}>Search</Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+
   const empty =
     error && !data ? (
       <LoadError onRetry={onRefresh} />
@@ -160,6 +252,49 @@ export default function ExploreScreen() {
       </View>
     );
 
+  const cardWidth = Math.round(width * 0.74);
+  const listHeader = (
+    <View>
+      <View style={styles.location} accessibilityLabel={city ? `Near ${city}` : "Near you"}>
+        <MapPin size={17} color={C.bg} fill={C.txt} strokeWidth={2} />
+        <Text style={[styles.locationText, { color: C.txt }]} numberOfLines={1}>{city ?? "Near you"}</Text>
+      </View>
+      <View style={styles.searchRow}>{searchField(true)}</View>
+      <CategoryGrid items={categories} activeId={topic} onChange={setTopic} style={styles.grid} />
+
+      {recommended.length > 0 ? (
+        <>
+          <Text style={[styles.section, { color: C.txt }]}>Recommended</Text>
+          <FlatList
+            horizontal
+            data={recommended}
+            keyExtractor={(r) => String(r.business.id)}
+            renderItem={({ item }) => (
+              <FeatureCard
+                business={item.business}
+                rating={item.business.ratings}
+                meters={item.meters}
+                checkinsThisWeek={item.week}
+                badge={item.badge}
+                width={cardWidth}
+              />
+            )}
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={cardWidth + 12}
+            decelerationRate="fast"
+            contentContainerStyle={styles.featureRow}
+          />
+        </>
+      ) : null}
+
+      {data && rows.length > 0 ? (
+        <Text style={[styles.section, { color: C.txt }]}>
+          {filtering ? `${rows.length} ${rows.length === 1 ? "result" : "results"}` : "Near you"}
+        </Text>
+      ) : null}
+    </View>
+  );
+
   return (
     <View style={[styles.root, { backgroundColor: C.bg }]}>
       <StatusBar barStyle={C.statusBar} />
@@ -168,62 +303,24 @@ export default function ExploreScreen() {
           places={places}
           me={coords}
           loaded={!!data}
-          topInset={insets.top + CONTROLS_HEIGHT}
+          topInset={tabHeaderHeight(insets.top) + CONTROLS_HEIGHT}
           style={StyleSheet.absoluteFill}
         />
+      ) : null}
+      {/* Solid over the map, so the header reads the same on every tab. */}
+      <TabHeader title="explore" mapToggle style={showMap ? { backgroundColor: C.bg } : undefined} />
+
+      {showMap ? (
+        <>
+          <View style={styles.searchRow}>{searchField(false)}</View>
+          <ChipRow chips={chips} activeId={topic} onChange={setTopic} />
+        </>
       ) : (
-        <TabHeader title="explore" />
-      )}
-
-      <View style={[styles.searchRow, showMap && { marginTop: insets.top + 8 }]}>
-        <View style={[styles.search, { backgroundColor: C.card }]}>
-          <Search size={18} color={C.txt2} strokeWidth={2.2} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search"
-            placeholderTextColor={C.txt3}
-            returnKeyType="search"
-            autoCorrect={false}
-            style={[styles.searchInput, { color: C.txt }]}
-          />
-          {query.length > 0 && (
-            <TouchableOpacity
-              onPress={() => setQuery("")}
-              activeOpacity={0.82}
-              accessibilityLabel="Clear search"
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <X size={17} color={C.txt2} strokeWidth={2.2} />
-            </TouchableOpacity>
-          )}
-        </View>
-        <TouchableOpacity
-          onPress={() => {
-            Haptics.selectionAsync();
-            Keyboard.dismiss();
-            router.setParams({ view: mapOpen ? undefined : "map" });
-          }}
-          activeOpacity={0.82}
-          accessibilityRole="button"
-          accessibilityLabel={mapOpen ? "Show list" : "Show map"}
-          style={[styles.viewBtn, { backgroundColor: C.card2 }]}
-        >
-          {mapOpen ? (
-            <List size={17} color={C.txt} strokeWidth={2.2} />
-          ) : (
-            <MapIcon size={17} color={C.txt} strokeWidth={2.2} />
-          )}
-          <Text style={[styles.viewBtnText, { color: C.txt }]}>{mapOpen ? "list" : "map"}</Text>
-        </TouchableOpacity>
-      </View>
-      <ChipRow chips={chips} activeId={topic} onChange={setTopic} />
-
-      {!showMap && (
         <FlatList
           data={rows}
           keyExtractor={(r) => String(r.business.id)}
           renderItem={({ item }) => <BusinessCard business={item.business} meters={item.meters} />}
+          ListHeaderComponent={listHeader}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
@@ -250,16 +347,9 @@ export default function ExploreScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  location: { flexDirection: "row", alignItems: "center", gap: 6, marginHorizontal: 18, marginBottom: 14 },
+  locationText: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.2 },
   searchRow: { flexDirection: "row", gap: 8, marginHorizontal: 14, marginBottom: 12 },
-  viewBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    height: 46,
-    paddingHorizontal: 16,
-    borderRadius: 23,
-  },
-  viewBtnText: { fontFamily: "Roobert-Bold", fontSize: 15, letterSpacing: -0.2 },
   search: {
     flexDirection: "row",
     alignItems: "center",
@@ -269,7 +359,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 23,
   },
+  searchLarge: { height: 58, borderRadius: 29, paddingLeft: 20, paddingRight: 6 },
   searchInput: { flex: 1, height: "100%", fontFamily: "Roobert-Regular", fontSize: 15 },
+  searchBtn: { height: 46, paddingHorizontal: 18, borderRadius: 23, alignItems: "center", justifyContent: "center" },
+  searchBtnText: { fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.2 },
+  grid: { marginTop: 10 },
+  section: {
+    fontFamily: "Roobert-Bold",
+    fontSize: 22,
+    letterSpacing: -0.6,
+    marginHorizontal: 18,
+    marginTop: 26,
+    marginBottom: 12,
+  },
+  featureRow: { paddingHorizontal: 14, gap: 12 },
   loader: { marginTop: 60 },
   empty: { alignItems: "center", paddingHorizontal: 40, paddingVertical: 48, gap: 6 },
   emptyTitle: { fontFamily: "Roobert-Bold", fontSize: 18, letterSpacing: -0.4, textAlign: "center" },

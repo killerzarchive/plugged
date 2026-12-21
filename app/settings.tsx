@@ -1,11 +1,10 @@
 import { UPDATE_PUSH_TOKEN } from "@/app/apollo/mutations/app";
 import { useAuth } from "@/contexts/auth";
-import { useColors, useTheme } from "@/contexts/theme";
+import { useColors } from "@/contexts/theme";
 import { layout } from "@/constants/layout";
 import { type } from "@/constants/typography";
 import { registerForPushNotificationsAsync } from "@/lib/pushNotifications";
 import { useMutation } from "@apollo/client/react";
-import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
@@ -14,7 +13,6 @@ import {
   ChevronRight,
   LogOut,
   MapPin,
-  Moon,
   User,
 } from "lucide-react-native";
 import React from "react";
@@ -112,7 +110,6 @@ const NOTIF_PREF_KEY = "notif_pref";
 export default function SettingsScreen() {
   const C = useColors();
   const { signOut } = useAuth();
-  const { isDark, mode, setMode } = useTheme();
 
   const [notifications, setNotifications] = React.useState(true);
   const [notifBusy, setNotifBusy] = React.useState(false);
@@ -212,39 +209,6 @@ export default function SettingsScreen() {
           />
         </View>
 
-        {/* ── Appearance ── */}
-        <SectionLabel label="Appearance" />
-        <View style={styles.cardGroup}>
-          <Row
-            first
-            last
-            icon={<Moon size={18} color={C.txt2} />}
-            title="Appearance"
-            subtitle={mode === "auto" ? `Following system · ${isDark ? "dark" : "light"}` : isDark ? "Dark" : "Light"}
-            showChevron={false}
-          />
-        </View>
-        <View style={[styles.segment, { backgroundColor: C.card, borderColor: C.border }]}>
-          {(["auto", "light", "dark"] as const).map((m) => {
-            const active = mode === m;
-            return (
-              <TouchableOpacity
-                key={m}
-                activeOpacity={0.82}
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  setMode(m);
-                }}
-                style={[styles.segmentItem, active && { backgroundColor: C.accent }]}
-              >
-                <Text style={[styles.segmentText, { color: active ? C.accentInv : C.txt3 }]}>
-                  {m === "auto" ? "System" : m === "light" ? "Light" : "Dark"}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
         {/* ── Preferences ── */}
         <SectionLabel label="Preferences" />
         <View style={styles.cardGroup}>
@@ -332,18 +296,4 @@ const styles = StyleSheet.create({
   rowTitle: { ...type.body, fontFamily: "Roobert-Medium" },
   rowSubtitle: { ...type.caption, marginTop: 1 },
   divider: { height: StyleSheet.hairlineWidth },
-  segment: {
-    flexDirection: "row",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 10,
-    padding: 3,
-    marginTop: 8,
-  },
-  segmentItem: {
-    flex: 1,
-    borderRadius: 7,
-    paddingVertical: 7,
-    alignItems: "center",
-  },
-  segmentText: { fontFamily: "Roobert-SemiBold", fontSize: 12 },
 });

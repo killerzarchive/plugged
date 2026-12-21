@@ -1,75 +1,22 @@
-import { dark as darkTokens, light as lightTokens, type Theme } from "@/constants/colors";
-import * as SecureStore from "expo-secure-store";
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-import { useColorScheme } from "react-native";
+import { dark as darkTokens, type Theme } from "@/constants/colors";
+import React, { createContext, useContext } from "react";
 
 // ─── Context ──────────────────────────────────────────────────────────────────
-export type ThemeMode = "auto" | "light" | "dark";
-
-const STORAGE_KEY = "theme_mode";
-
+// Plugged is dark only: there is no light/dark switch. The light tokens stay in
+// constants/colors.ts in case a light theme comes back.
 interface ThemeContextValue {
-  isDark: boolean;
-  mode: ThemeMode;
+  isDark: true;
   tokens: Theme;
-  setMode: (mode: ThemeMode) => void;
-  toggleTheme: () => void;
 }
 
-const ThemeContext = createContext<ThemeContextValue>({
-  isDark: true,
-  mode: "auto",
-  tokens: darkTokens,
-  setMode: () => {},
-  toggleTheme: () => {},
-});
+const VALUE: ThemeContextValue = { isDark: true, tokens: darkTokens };
+const ThemeContext = createContext<ThemeContextValue>(VALUE);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  // "auto" (the default) follows the device's system appearance; a manual
-  // toggle pins it to light/dark and remembers that choice across launches.
-  const systemScheme = useColorScheme();
-  const [mode, setModeState] = useState<ThemeMode>("auto");
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const stored = await SecureStore.getItemAsync(STORAGE_KEY);
-        if (stored === "light" || stored === "dark" || stored === "auto") {
-          setModeState(stored);
-        }
-      } catch {}
-    })();
-  }, []);
-
-  const setMode = useCallback((next: ThemeMode) => {
-    setModeState(next);
-    SecureStore.setItemAsync(STORAGE_KEY, next).catch(() => {});
-  }, []);
-
-  const isDark = mode === "auto" ? systemScheme !== "light" : mode === "dark";
-
-  const toggleTheme = useCallback(() => {
-    setMode(isDark ? "light" : "dark");
-  }, [isDark, setMode]);
-
-  const tokens = isDark ? darkTokens : lightTokens;
-
-  const value = useMemo(
-    () => ({ isDark, mode, tokens, setMode, toggleTheme }),
-    [isDark, mode, tokens, setMode, toggleTheme],
-  );
-
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  return <ThemeContext.Provider value={VALUE}>{children}</ThemeContext.Provider>;
 }
 
-/** Access theme mode + the raw switching controls (for a settings toggle etc). */
+/** The theme itself; Plugged is always dark. */
 export function useTheme() {
   return useContext(ThemeContext);
 }
@@ -98,6 +45,8 @@ export function useColors() {
     pillBorder:  tokens.pillBorder,
     blue:        tokens.accent,
     danger:      tokens.danger,
+    checkin:     tokens.checkin,
+    onCheckin:   tokens.onCheckin,
     success:     tokens.success,
     shadow:      tokens.shadow,
     dark:        isDark,

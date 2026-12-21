@@ -2,6 +2,7 @@ import { LEADERBOARD_BUSINESSES_BY_POINTS } from "@/app/apollo/queries/general";
 import { TabHeader } from "@/components/ui/TabHeader";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
+import { boardEntries } from "@/lib/board";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
@@ -36,6 +37,7 @@ interface Entry {
 type Scope = "city" | "everywhere";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
 
 function firstType(t: Entry["business"]["type"]): string | null {
   if (!t) return null;
@@ -75,12 +77,7 @@ export default function BoardScreen() {
   }, []);
 
   const entries = useMemo(() => {
-    const all = data?.leaderboardBusinessesByPoints ?? [];
-    const scoped =
-      scope === "city" && city
-        ? all.filter((e) => (e.business.location?.address ?? "").toLowerCase().includes(city.toLowerCase()))
-        : all;
-    return scoped.filter((e) => e.periodPoints > 0);
+    return boardEntries(data?.leaderboardBusinessesByPoints ?? [], scope === "city" ? city : null);
   }, [data, scope, city]);
 
   const weekCheckins = (e: Entry) =>

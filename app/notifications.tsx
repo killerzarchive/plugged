@@ -11,6 +11,7 @@ import {
   Megaphone,
   ShieldCheck,
   UserPlus,
+  Footprints,
   XCircle,
 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
@@ -33,6 +34,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 type NotifType =
   | "NEW_FOLLOWER"
   | "CHECKIN"
+  | "VIA_CHECKIN"
   | "PSA"
   | "NEW_POST"
   | "TRENDING"
@@ -62,7 +64,7 @@ type FilterKey = "All" | "Check-ins" | "Followers" | "Alerts";
 
 const FILTERS: { key: FilterKey; types?: NotifType[] }[] = [
   { key: "All" },
-  { key: "Check-ins", types: ["CHECKIN"] },
+  { key: "Check-ins", types: ["CHECKIN", "VIA_CHECKIN"] },
   { key: "Followers", types: ["NEW_FOLLOWER"] },
   { key: "Alerts", types: ["PSA", "TRENDING", "TAG_CONFIRMED", "CLAIM_APPROVED", "CLAIM_REJECTED"] },
 ];
@@ -94,6 +96,8 @@ function notifIcon(type: NotifType) {
       return UserPlus;
     case "CHECKIN":
       return MapPin;
+    case "VIA_CHECKIN":
+      return Footprints;
     case "PSA":
       return Megaphone;
     case "NEW_POST":

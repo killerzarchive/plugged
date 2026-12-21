@@ -23,6 +23,8 @@ export const dark = {
   pillBorder:  'rgba(120,120,128,0.32)', // secondarySystemFill-ish
   secondary:   '#FF375F',              // systemPink (dark) — reserved, not used as UI accent
   danger:      '#FF453A',              // systemRed (dark)
+  checkin:     '#1877F2',              // check-in button
+  onCheckin:   '#FFFFFF',
   success:     '#32D74B',              // systemGreen (dark)
   shadow:      'rgba(0,0,0,0.55)',
 }
@@ -48,6 +50,8 @@ export const light = {
   pillBorder:  'rgba(120,120,128,0.28)',
   secondary:   '#FF2D55',              // systemPink (light) — reserved, not used as UI accent
   danger:      '#FF3B30',              // systemRed (light)
+  checkin:     '#1877F2',              // check-in button
+  onCheckin:   '#FFFFFF',
   success:     '#34C759',              // systemGreen (light)
   shadow:      'rgba(0,0,0,0.12)',
 }
