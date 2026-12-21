@@ -6,7 +6,6 @@ import { Supporter, uniqueSupporters } from "@/lib/supporters";
 import { formatTagLabel } from "@/lib/tagName";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { Tag } from "lucide-react-native";
 import React, { useMemo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
 
@@ -55,9 +54,8 @@ export function BusinessCard({ business, meters, style }: BusinessCardProps) {
       <View style={styles.text}>
         {kicker ? (
           <View style={styles.kickerRow}>
-            <View style={[styles.kickerIcon, { backgroundColor: C.card2 }]}>
-              <Tag size={10} color={C.txt} strokeWidth={2.4} />
-            </View>
+            {/* Home's blue dot, as on the cause pill of proof posts */}
+            <View style={[styles.kickerDot, { backgroundColor: C.checkin }]} />
             <Text style={[styles.kicker, { color: C.txt2 }]} numberOfLines={1}>{kicker}</Text>
           </View>
         ) : null}
@@ -86,7 +84,7 @@ const styles = StyleSheet.create({
   },
   text: { flex: 1, minWidth: 0, gap: 5 },
   kickerRow: { flexDirection: "row", alignItems: "center", gap: 7 },
-  kickerIcon: { width: 18, height: 18, borderRadius: 5, alignItems: "center", justifyContent: "center" },
+  kickerDot: { width: 7, height: 7, borderRadius: 4 },
   kicker: { fontFamily: "Roobert-Medium", fontSize: 13, flexShrink: 1 },
   name: { fontFamily: "Roobert-Bold", fontSize: 18, lineHeight: 23, letterSpacing: -0.4 },
   meta: { fontFamily: "Roobert-Regular", fontSize: 13 },

@@ -252,7 +252,7 @@ Use the style only: never Clubhouse's name, logo, icons or artwork.
   panel above them (`layout.mapPanelHeight`) lists spots, and the check-in button floats above that (route param `view=map`) that swipe sideways; the spot in view is the highlighted pin. Filtered-out pins are faded, never removed. The business and user pages have a small map header.
 - **Shapes:** pill buttons and chips, squircle avatars (`<Avatar>` or `squircle(size)`), photo cards `photoRadius`.
 - **Colour:** dark only (no light/dark switch; `useTheme()` is always dark): black with warm charcoal cards. The accent is
-  black or white. Red (`C.danger`) and blue (`C.checkin`, #1877F2, white text and icon) are the only other colours. Blue has one meaning, "check in, proof, live now": the check-in button, live story rings, the unread badge, the highlighted Explore map pin, the dots in the cause pill and before the location on proof posts and the dot after the Home "plugged" wordmark (`TabHeader dot`). Never use it for chips, toggles, links or decoration.
+  black or white. Red (`C.danger`) and blue (`C.checkin`, #1877F2, white text and icon) are the only other colours. Blue has one meaning, "check in, proof, live now": the check-in button, live story rings, the unread badge, the highlighted Explore map pin, the dots in the cause pill and before the location on proof posts the dots after the Home and Explore titles (`TabHeader dot`), before "welcome back" and Explore's section titles, and on the glass badge of Explore's Recommended cards. Never use it for chips, toggles, links or decoration.
 
 **The aesthetic:** iOS 18-inspired. Pure black and white only. No color accents.
 No gradients. No shadows. No glow. Hierarchy is built entirely through opacity,

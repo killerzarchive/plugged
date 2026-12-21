@@ -1,4 +1,5 @@
 import type { CardBusiness } from "@/components/explore/BusinessCard";
+import { Glass } from "@/components/ui/Glass";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { getAvatarColor } from "@/lib/avatarColor";
@@ -62,10 +63,10 @@ export function FeatureCard({ business, rating, meters, checkinsThisWeek, badge,
           <Text style={[styles.initial, { color: C.accentInv }]}>{business.name.trim()[0]?.toUpperCase() ?? "?"}</Text>
         )}
         {b ? (
-          <View style={[styles.badge, { backgroundColor: C.accent }]}>
-            <b.Icon size={13} color={C.accentInv} fill={C.accentInv} strokeWidth={2} />
-            <Text style={[styles.badgeText, { color: C.accentInv }]}>{b.label}</Text>
-          </View>
+          <Glass edgeHighlight={false} radius={15} intensity={10} style={styles.badge}>
+            <View style={[styles.badgeDot, { backgroundColor: C.checkin }]} />
+            <Text style={styles.badgeText}>{b.label}</Text>
+          </Glass>
         ) : null}
       </View>
 
@@ -104,9 +105,10 @@ const styles = StyleSheet.create({
     gap: 5,
     height: 30,
     paddingHorizontal: 11,
-    borderRadius: 15,
   },
-  badgeText: { fontFamily: "Roobert-SemiBold", fontSize: 12, letterSpacing: -0.1 },
+  badgeDot: { width: 7, height: 7, borderRadius: 4 },
+  // On the photo, so white in every theme (like the cause pill on proof posts).
+  badgeText: { fontFamily: "Roobert-SemiBold", fontSize: 12, letterSpacing: -0.1, color: "#FFFFFF" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10 },
   name: { flex: 1, fontFamily: "Roobert-Bold", fontSize: 17, letterSpacing: -0.4 },
   rating: { flexDirection: "row", alignItems: "center", gap: 4 },

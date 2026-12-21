@@ -68,6 +68,17 @@ function matchesQuery(b: CardBusiness, needle: string): boolean {
  * recommended spots and every business near you. The header's list/map pill
  * shows the same results on a map.
  */
+/** A section title with Home's blue dot in front, like "• welcome back". */
+function SectionTitle({ title }: { title: string }) {
+  const C = useColors();
+  return (
+    <View style={styles.sectionRow}>
+      <View style={[styles.sectionDot, { backgroundColor: C.checkin }]} />
+      <Text style={[styles.section, { color: C.txt }]} numberOfLines={1}>{title}</Text>
+    </View>
+  );
+}
+
 export default function ExploreScreen() {
   const C = useColors();
   const insets = useSafeAreaInsets();
@@ -264,7 +275,7 @@ export default function ExploreScreen() {
 
       {recommended.length > 0 ? (
         <>
-          <Text style={[styles.section, { color: C.txt }]}>Recommended</Text>
+          <SectionTitle title="Recommended" />
           <FlatList
             horizontal
             data={recommended}
@@ -288,9 +299,7 @@ export default function ExploreScreen() {
       ) : null}
 
       {data && rows.length > 0 ? (
-        <Text style={[styles.section, { color: C.txt }]}>
-          {filtering ? `${rows.length} ${rows.length === 1 ? "result" : "results"}` : "Near you"}
-        </Text>
+        <SectionTitle title={filtering ? `${rows.length} ${rows.length === 1 ? "result" : "results"}` : "Near you"} />
       ) : null}
     </View>
   );
@@ -308,7 +317,7 @@ export default function ExploreScreen() {
         />
       ) : null}
       {/* Solid over the map, so the header reads the same on every tab. */}
-      <TabHeader title="explore" mapToggle style={showMap ? { backgroundColor: C.bg } : undefined} />
+      <TabHeader title="explore" dot mapToggle style={showMap ? { backgroundColor: C.bg } : undefined} />
 
       {showMap ? (
         <>
@@ -364,14 +373,9 @@ const styles = StyleSheet.create({
   searchBtn: { height: 46, paddingHorizontal: 18, borderRadius: 23, alignItems: "center", justifyContent: "center" },
   searchBtnText: { fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.2 },
   grid: { marginTop: 10 },
-  section: {
-    fontFamily: "Roobert-Bold",
-    fontSize: 22,
-    letterSpacing: -0.6,
-    marginHorizontal: 18,
-    marginTop: 26,
-    marginBottom: 12,
-  },
+  sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 18, marginTop: 26, marginBottom: 12 },
+  sectionDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
+  section: { flexShrink: 1, fontFamily: "Roobert-Bold", fontSize: 22, letterSpacing: -0.6 },
   featureRow: { paddingHorizontal: 14, gap: 12 },
   loader: { marginTop: 60 },
   empty: { alignItems: "center", paddingHorizontal: 40, paddingVertical: 48, gap: 6 },
