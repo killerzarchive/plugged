@@ -233,8 +233,8 @@ export default function BoardScreen() {
                     </Text>
                   </View>
                 </View>
-                <View style={[styles.rankBadge, { backgroundColor: C.checkin }]}>
-                  <Text style={[styles.rankText, { color: C.txt }]}>{rank}</Text>
+                <View style={[styles.rankBadge, { backgroundColor: C.accent }]}>
+                  <Text style={[styles.rankText, { color: C.accentInv }]}>{rank}</Text>
                 </View>
               </TouchableOpacity>
             );
