@@ -83,11 +83,9 @@ Recommended cards show today's check-in photos on the image (`LiveCheckins`: up 
 then "+N"; tap opens the stories; nothing when no one checked in today). They end with `SupportersRow` (faces, "N supporters", "placed #N"); Near you cards show `RankPill`. No business-type tiles; search covers types.
 
 ### Board
-`app/(tabs)/leaderboard.tsx`: a podium for the top three (`components/board/Podium.tsx`): first in the middle, raised,
-with a gold crown (`C.gold`), a blue ring and badge and an outlined "N points" pill with a blue dot; second (left) and
-third (right) have white rings and badges and their points in a small dark pill on the top edge of the picture.
-Then "Still climbing" rows from #4: a blue #tag (plus an outlined "+N" for more), the place in a white circle.
-Colour rule here: blue = first place, tags, live; white = every other place; gold = the crown only.
+`app/(tabs)/leaderboard.tsx`: a podium for the top three (`components/board/Podium.tsx`: first in the middle, raised,
+crowned, with an "N points" pill (weekly, as the title says); second left, third right; blue rings and number badges, a gold crown (`C.gold`); first's points in an outlined
+pill with a blue dot; second and third show their points in a small pill floating on the top edge of their picture), then rounded rows from #4 with a blue #tag (plus an outlined "+N" for any other tags) and the place in a white circle (black number) on the right. Chips: "Near you" (your city) / "Everywhere"; your city always shows beside the title.
 Businesses without a photo use `getAvatarColor(id)`. No chart and no decoration.
 Same blue as Home and Explore: `TabHeader dot`, "• most supported this week" with the place on the right, a blue-dot
 "Still climbing" title, and a blue dot in a row's details when someone checked in there today.
