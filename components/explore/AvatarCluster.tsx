@@ -1,5 +1,4 @@
 import { Avatar } from "@/components/ui/Avatar";
-import { squircle } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import type { Supporter } from "@/lib/supporters";
 import React from "react";
@@ -27,7 +26,7 @@ const MORE = { x: 82, y: 60, size: 38 };
 
 /**
  * The business in the middle with the people who support it gathered around.
- * Only real check-ins appear; with none, the business stands alone.
+ * Only real check-ins appear; with none, the business stands alone. Everything is a full circle.
  */
 export function AvatarCluster({ business, people, style }: AvatarClusterProps) {
   const C = useColors();
@@ -35,7 +34,7 @@ export function AvatarCluster({ business, people, style }: AvatarClusterProps) {
   if (people.length === 0) {
     return (
       <View style={[styles.wrap, styles.solo, style]}>
-        <Avatar uri={business.avatar} name={business.name} size={72} />
+        <Avatar uri={business.avatar} name={business.name} size={72} radius={36} />
       </View>
     );
   }
@@ -46,7 +45,7 @@ export function AvatarCluster({ business, people, style }: AvatarClusterProps) {
     left: x - RING,
     top: y - RING,
     padding: RING,
-    borderRadius: squircle(size) + RING,
+    borderRadius: size / 2 + RING,
     backgroundColor: C.card,
   });
 
@@ -54,7 +53,7 @@ export function AvatarCluster({ business, people, style }: AvatarClusterProps) {
     <View style={[styles.wrap, style]}>
       {shown.map((p, i) => (
         <View key={p.id} style={[styles.item, ring(SLOTS[i].x, SLOTS[i].y, FACE)]}>
-          <Avatar uri={p.pfp} name={p.name} size={FACE} />
+          <Avatar uri={p.pfp} name={p.name} size={FACE} radius={FACE / 2} />
         </View>
       ))}
       {extra > 0 && (
@@ -65,7 +64,7 @@ export function AvatarCluster({ business, people, style }: AvatarClusterProps) {
         </View>
       )}
       <View style={[styles.item, ring(CENTER.x, CENTER.y, CENTER.size)]}>
-        <Avatar uri={business.avatar} name={business.name} size={CENTER.size} />
+        <Avatar uri={business.avatar} name={business.name} size={CENTER.size} radius={CENTER.size / 2} />
       </View>
     </View>
   );
@@ -78,7 +77,7 @@ const styles = StyleSheet.create({
   more: {
     width: MORE.size,
     height: MORE.size,
-    borderRadius: squircle(MORE.size),
+    borderRadius: MORE.size / 2,
     alignItems: "center",
     justifyContent: "center",
   },
