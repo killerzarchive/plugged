@@ -75,9 +75,9 @@ Stories play videos with sound for 10 s. The server deletes expired videos from 
 checked in there and one cause tag is CONFIRMED. `<VerifiedBadge business>` (white check) shows after the name on proof
 posts, Recommended cards and business cards, and nowhere when the rule isn't met.
 
-### Explore tiles
-Two fixed rows (`CategoryGrid rows`): the five cause groups (`group:OWNERSHIP`…; no "All" tile, tapping the chosen tile
-again shows everything), then lists: Top this week (board rank, same query as Board), New (added in 30 days), Verified,
+### Explore chips
+Two chip rows (`ChipRow noLead`, same chips as Home): the five cause groups (`group:OWNERSHIP`…; no "all" chip, tapping
+the chosen chip again shows everything), then smaller (`compact`) list chips, then lists: Top this week (board rank, same query as Board), New (added in 30 days), Verified,
 Following. Above the search: "• let's explore, Ana" on the left, the location on the right (like Home).
 Recommended cards end with `SupportersRow` (faces, "N supporters", "placed #N"); Near you cards show `RankPill`. No business-type tiles; search covers types.
 

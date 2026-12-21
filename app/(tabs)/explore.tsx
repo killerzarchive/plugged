@@ -1,9 +1,8 @@
 import { ALL_BUSINESSES, CAUSE_TAGS, LEADERBOARD_BUSINESSES_BY_POINTS, ME_QUERY } from "@/app/apollo/queries/general";
 import { BusinessCard, CardBusiness } from "@/components/explore/BusinessCard";
-import { CategoryGrid, CategoryItem } from "@/components/explore/CategoryGrid";
 import { ExploreMap, MapPlace } from "@/components/explore/ExploreMap";
 import { FeatureBadge, FeatureCard } from "@/components/explore/FeatureCard";
-import { ChipRow } from "@/components/ui/ChipRow";
+import { Chip, ChipRow } from "@/components/ui/ChipRow";
 import { LoadError } from "@/components/ui/LoadError";
 import { TabHeader, tabHeaderHeight } from "@/components/ui/TabHeader";
 import { allCauseTagGroups, type CauseTagGroup } from "@/constants/causeTagGroups";
@@ -44,8 +43,8 @@ interface ExploreBusiness extends CardBusiness {
   isFollowingBusiness?: boolean | null;
 }
 
-/** The bottom row of tiles: ways to browse, after the causes. */
-const LIST_TILES: CategoryItem[] = [
+/** The second chip row: ways to browse, after the causes. */
+const LIST_TILES: Chip[] = [
   { id: "list:top", label: "Top this week", Icon: Trophy },
   { id: "list:new", label: "New", Icon: Sparkle },
   { id: "list:verified", label: "Verified", Icon: BadgeCheck },
@@ -154,26 +153,17 @@ export default function ExploreScreen() {
     [causeData],
   );
 
-  // Top row: every cause group. Bottom row: lists (the board, new, verified, following).
-  const tileRows = useMemo<CategoryItem[][]>(
-    () => [
-      // No "All" tile: tapping the chosen tile again shows everything.
-      [
-        ...allCauseTagGroups().map((g) => ({
-          id: `group:${g.group}`,
-          label: g.label,
-          Icon: CAUSE_GROUP_ICONS[g.group],
-        })),
-      ],
-      LIST_TILES,
-    ],
+  // First chip row: every cause group. Second: lists (the board, new, verified, following).
+  const groupChips = useMemo<Chip[]>(
+    () =>
+      allCauseTagGroups().map((g) => ({
+        id: `group:${g.group}`,
+        label: g.label,
+        Icon: CAUSE_GROUP_ICONS[g.group],
+      })),
     [],
   );
-  const chips = useMemo(
-    () =>
-      tileRows.flat().filter((c) => c.id !== null).map((c) => ({ id: c.id as string, label: c.label, Icon: c.Icon })),
-    [tileRows],
-  );
+  const chips = useMemo(() => [...groupChips, ...LIST_TILES], [groupChips]);
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -334,7 +324,9 @@ export default function ExploreScreen() {
         </TouchableOpacity>
       </View>
       <View style={styles.searchRow}>{searchField(true)}</View>
-      <CategoryGrid rows={tileRows} activeId={topic} onChange={setTopic} style={styles.grid} />
+      {/* No "all" chip: tapping the chosen chip again shows everything. */}
+      <ChipRow chips={groupChips} activeId={topic} onChange={setTopic} noLead style={styles.grid} />
+      <ChipRow chips={LIST_TILES} activeId={topic} onChange={setTopic} noLead compact />
 
       {recommended.length > 0 ? (
         <>

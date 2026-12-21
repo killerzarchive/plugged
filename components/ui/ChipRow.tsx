@@ -20,6 +20,8 @@ export interface ChipRowProps {
   allLabel?: string;
   /** Smaller chips, for a second row of sub-topics. */
   compact?: boolean;
+  /** No leading chip: tapping the chosen chip again clears it. */
+  noLead?: boolean;
   onChange: (id: string | null) => void;
   style?: ViewStyle;
 }
@@ -29,8 +31,9 @@ export interface ChipRowProps {
  *
  * @example <ChipRow chips={topics} activeId={topic} onChange={setTopic} />
  * @example <ChipRow chips={tags} activeId={tag} onChange={setTag} allLabel="all ownership" compact />
+ * @example <ChipRow chips={lists} activeId={topic} onChange={setTopic} noLead />
  */
-export function ChipRow({ chips, activeId, onChange, allLabel, compact = false, style }: ChipRowProps) {
+export function ChipRow({ chips, activeId, onChange, allLabel, compact = false, noLead = false, style }: ChipRowProps) {
   const C = useColors();
   return (
     <ScrollView
@@ -40,7 +43,7 @@ export function ChipRow({ chips, activeId, onChange, allLabel, compact = false, 
       style={[styles.scroll, style]}
       contentContainerStyle={styles.row}
     >
-      {[null, ...chips].map((chip) => {
+      {(noLead ? chips : [null, ...chips]).map((chip) => {
         const id = chip?.id ?? null;
         const active = id === activeId;
         return (
