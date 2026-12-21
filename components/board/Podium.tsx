@@ -24,7 +24,7 @@ const GAP = 3;
 
 /**
  * The week's top three: first in the middle, raised and crowned, second on the
- * left, third on the right. Each place has its own colour on the ring and badge.
+ * left, third on the right, each in a blue ring. Each place has its own colour on its badge.
  *
  * @example <Podium top={entries.slice(0, 3)} />
  */
@@ -61,7 +61,7 @@ function Place({ entry, rank }: { entry: PodiumEntry; rank: number }) {
       style={[styles.col, first ? styles.colFirst : styles.lower]}
     >
       {first ? <Crown size={26} color={color} fill={color} strokeWidth={1.5} style={styles.crown} /> : null}
-      <View style={[styles.ring, { borderColor: color, borderRadius: size / 2 + GAP * 2 }]}>
+      <View style={[styles.ring, { borderColor: C.checkin, borderRadius: size / 2 + GAP * 2 }]}>
         <Avatar
           uri={business.avatar}
           name={business.name}

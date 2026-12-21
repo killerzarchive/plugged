@@ -84,7 +84,7 @@ then "+N"; tap opens the stories; nothing when no one checked in today). They en
 
 ### Board
 `app/(tabs)/leaderboard.tsx`: a podium for the top three (`components/board/Podium.tsx`: first in the middle, raised,
-crowned, with a "N pts this week" pill; second left, third right), then rounded rows from #4 with the place in a
+crowned, with a "N pts this week" pill; second left, third right; blue rings, place colours on the badges), then rounded rows from #4 with the place in a
 coloured circle on the right. Place colours come from `rankColor()` in `lib/avatarColor.ts` (1 light yellow, 2 light purple,
 3 light orange, …); businesses without a photo use `getAvatarColor(id)`. No chart and no decoration.
 Same blue as Home and Explore: `TabHeader dot`, "• most supported this week" with the place on the right, a blue-dot
