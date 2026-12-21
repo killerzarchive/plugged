@@ -71,6 +71,17 @@ function Place({ entry, rank }: { entry: PodiumEntry; rank: number }) {
           radius={size / 2}
           color={getAvatarColor(String(business.id))}
         />
+        {/* Second and third: their points float on the top of the picture. */}
+        {!first ? (
+          <View style={styles.hover} pointerEvents="none">
+            <View style={[styles.hoverPill, { backgroundColor: C.bg, borderColor: C.border }]}>
+              <View style={[styles.hoverDot, { backgroundColor: color }]} />
+              <Text style={[styles.hoverText, { color: C.txt }]} numberOfLines={1}>
+                {entry.periodPoints.toLocaleString()} points
+              </Text>
+            </View>
+          </View>
+        ) : null}
       </View>
       <View style={[styles.badge, { backgroundColor: color, borderColor: C.bg }]}>
         <Text style={[styles.badgeText, { color: C.txt }]}>{rank}</Text>
@@ -84,9 +95,7 @@ function Place({ entry, rank }: { entry: PodiumEntry; rank: number }) {
           <View style={[styles.pillDot, { backgroundColor: color }]} />
           <Text style={[styles.pillText, { color: C.txt }]}>{entry.periodPoints.toLocaleString()} points</Text>
         </View>
-      ) : (
-        <Text style={[styles.points, { color: C.txt }]}>{entry.periodPoints.toLocaleString()} points</Text>
-      )}
+      ) : null}
     </TouchableOpacity>
   );
 }
@@ -138,5 +147,17 @@ const styles = StyleSheet.create({
   },
   pillDot: { width: 7, height: 7, borderRadius: 4 },
   pillText: { fontFamily: "Roobert-SemiBold", fontSize: 12, letterSpacing: -0.1 },
-  points: { fontFamily: "Roobert-Medium", fontSize: 12, marginTop: 3 },
+  // Centred over the top edge of the picture, overlapping it.
+  hover: { position: "absolute", top: -9, left: -20, right: -20, alignItems: "center" },
+  hoverPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    height: 22,
+    paddingHorizontal: 8,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+  },
+  hoverDot: { width: 5, height: 5, borderRadius: 3 },
+  hoverText: { fontFamily: "Roobert-SemiBold", fontSize: 10.5, letterSpacing: -0.1 },
 });
