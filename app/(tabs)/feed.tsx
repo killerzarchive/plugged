@@ -14,6 +14,7 @@ import { boardEntries, BoardEntryLike, boardRanks } from "@/lib/board";
 import { haversineKm } from "@/lib/geo";
 import { isLiveStory } from "@/lib/proof";
 import { useQuery } from "@apollo/client/react";
+import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { ChevronRight, MapPin } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
@@ -177,47 +178,53 @@ export default function HomeScreen() {
       </View>
       <ChipRow chips={CAUSE_CHIPS} activeId={group} onChange={setGroup} />
 
-      <FlatList
-        data={feed}
-        keyExtractor={(p) => p.id}
-        renderItem={({ item }) => <ProofPost post={item} now={now} />}
-        // Each post holds a live map, so keep few off-screen posts mounted.
-        initialNumToRender={3}
-        windowSize={5}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: insets.bottom + layout.tabClearance }}
-        refreshControl={<RefreshControl refreshing={networkStatus === 4} onRefresh={onRefresh} tintColor={C.txt2} />}
-        ListEmptyComponent={empty}
-        ListFooterComponent={
-          near.length > 0 ? (
-            <View>
-              <View style={styles.sectionHead}>
-                <Text style={[styles.sectionTitle, { color: C.txt }]} numberOfLines={1}>
-                  {city ? `near ${city}` : coords ? "near you" : "businesses"}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => router.push("/(tabs)/explore")}
-                  activeOpacity={0.82}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  style={styles.seeAll}
-                >
-                  <Text style={[styles.seeAllText, { color: C.txt2 }]}>See all</Text>
-                  <ChevronRight size={15} color={C.txt2} strokeWidth={2.2} />
-                </TouchableOpacity>
+      <View style={styles.listWrap}>
+        <FlatList
+          data={feed}
+          keyExtractor={(p) => p.id}
+          renderItem={({ item }) => <ProofPost post={item} now={now} />}
+          // Each post holds a live map, so keep few off-screen posts mounted.
+          initialNumToRender={3}
+          windowSize={5}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: insets.bottom + layout.tabClearance }}
+          refreshControl={<RefreshControl refreshing={networkStatus === 4} onRefresh={onRefresh} tintColor={C.txt2} />}
+          ListEmptyComponent={empty}
+          ListFooterComponent={
+            near.length > 0 ? (
+              <View>
+                <View style={styles.sectionHead}>
+                  <Text style={[styles.sectionTitle, { color: C.txt }]} numberOfLines={1}>
+                    {city ? `near ${city}` : coords ? "near you" : "businesses"}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => router.push("/(tabs)/explore")}
+                    activeOpacity={0.82}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    style={styles.seeAll}
+                  >
+                    <Text style={[styles.seeAllText, { color: C.txt2 }]}>See all</Text>
+                    <ChevronRight size={15} color={C.txt2} strokeWidth={2.2} />
+                  </TouchableOpacity>
+                </View>
+                {near.map(({ business, meters }) => (
+                  <BusinessCard key={business.id} business={business} meters={meters} />
+                ))}
               </View>
-              {near.map(({ business, meters }) => (
-                <BusinessCard key={business.id} business={business} meters={meters} />
-              ))}
-            </View>
-          ) : undefined
-        }
-      />
+            ) : undefined
+          }
+        />
+        {/* Posts fade into black as they scroll up under the chips. */}
+        <LinearGradient colors={[C.bg, `${C.bg}00`]} style={styles.topFade} pointerEvents="none" />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  listWrap: { flex: 1 },
+  topFade: { position: "absolute", left: 0, right: 0, top: 0, height: 28 },
   greeting: {
     flexDirection: "row",
     alignItems: "center",
