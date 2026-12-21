@@ -1,6 +1,6 @@
 import { Avatar } from "@/components/ui/Avatar";
 import { useColors } from "@/contexts/theme";
-import { getAvatarColor, rankColor } from "@/lib/avatarColor";
+import { getAvatarColor } from "@/lib/avatarColor";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { Crown } from "lucide-react-native";
@@ -24,7 +24,7 @@ const GAP = 3;
 
 /**
  * The week's top three: first in the middle, raised and crowned, second on the
- * left, third on the right, each in a blue ring. Each place has its own colour on its badge.
+ * left, third on the right. Ring, crown, number badge and points pill are all blue.
  *
  * @example <Podium top={entries.slice(0, 3)} />
  */
@@ -46,7 +46,8 @@ function Place({ entry, rank }: { entry: PodiumEntry; rank: number }) {
   const C = useColors();
   const first = rank === 1;
   const size = first ? FIRST : OTHER;
-  const color = rankColor(rank);
+  // Everything on the podium is blue with white text: ring, crown, badge and pill.
+  const color = C.checkin;
   const { business } = entry;
 
   return (
@@ -61,7 +62,7 @@ function Place({ entry, rank }: { entry: PodiumEntry; rank: number }) {
       style={[styles.col, first ? styles.colFirst : styles.lower]}
     >
       {first ? <Crown size={26} color={color} fill={color} strokeWidth={1.5} style={styles.crown} /> : null}
-      <View style={[styles.ring, { borderColor: C.checkin, borderRadius: size / 2 + GAP * 2 }]}>
+      <View style={[styles.ring, { borderColor: color, borderRadius: size / 2 + GAP * 2 }]}>
         <Avatar
           uri={business.avatar}
           name={business.name}
@@ -71,14 +72,14 @@ function Place({ entry, rank }: { entry: PodiumEntry; rank: number }) {
         />
       </View>
       <View style={[styles.badge, { backgroundColor: color, borderColor: C.bg }]}>
-        <Text style={[styles.badgeText, { color: C.accentInv }]}>{rank}</Text>
+        <Text style={[styles.badgeText, { color: C.txt }]}>{rank}</Text>
       </View>
       <Text style={[first ? styles.nameFirst : styles.name, { color: C.txt }]} numberOfLines={2}>
         {business.name}
       </Text>
       {first ? (
         <View style={[styles.pill, { backgroundColor: color }]}>
-          <Text style={[styles.pillText, { color: C.accentInv }]}>{entry.periodPoints.toLocaleString()} pts this week</Text>
+          <Text style={[styles.pillText, { color: C.txt }]}>{entry.periodPoints.toLocaleString()} pts this week</Text>
         </View>
       ) : (
         <Text style={[styles.points, { color: C.txt3 }]}>{entry.periodPoints.toLocaleString()} pts</Text>
