@@ -46,6 +46,7 @@ export function useColors() {
     blue:        tokens.accent,
     danger:      tokens.danger,
     checkin:     tokens.checkin,
+    gold:        tokens.gold,
     onCheckin:   tokens.onCheckin,
     success:     tokens.success,
     shadow:      tokens.shadow,

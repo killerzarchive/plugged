@@ -24,7 +24,7 @@ const GAP = 3;
 
 /**
  * The week's top three: first in the middle, raised and crowned, second on the
- * left, third on the right. Rings, crown and number badges are blue; first's points sit in an
+ * left, third on the right. Rings and number badges are blue, the crown gold; first's points sit in an
  * outlined pill with a blue dot, and every points label is white.
  *
  * @example <Podium top={entries.slice(0, 3)} />
@@ -62,7 +62,7 @@ function Place({ entry, rank }: { entry: PodiumEntry; rank: number }) {
       accessibilityLabel={`Number ${rank}, ${business.name}, ${entry.periodPoints} points this week`}
       style={[styles.col, first ? styles.colFirst : styles.lower]}
     >
-      {first ? <Crown size={26} color={color} fill={color} strokeWidth={1.5} style={styles.crown} /> : null}
+      {first ? <Crown size={26} color={C.gold} fill={C.gold} strokeWidth={1.5} style={styles.crown} /> : null}
       <View style={[styles.ring, { borderColor: color, borderRadius: size / 2 + GAP * 2 }]}>
         <Avatar
           uri={business.avatar}

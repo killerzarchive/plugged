@@ -24,6 +24,7 @@ export const dark = {
   secondary:   '#FF375F',              // systemPink (dark) — reserved, not used as UI accent
   danger:      '#FF453A',              // systemRed (dark)
   checkin:     '#1877F2',              // check-in button
+  gold:        '#F5C542',              // the crown on the Board's first place
   onCheckin:   '#FFFFFF',
   success:     '#32D74B',              // systemGreen (dark)
   shadow:      'rgba(0,0,0,0.55)',
@@ -51,6 +52,7 @@ export const light = {
   secondary:   '#FF2D55',              // systemPink (light) — reserved, not used as UI accent
   danger:      '#FF3B30',              // systemRed (light)
   checkin:     '#1877F2',              // check-in button
+  gold:        '#F5C542',              // the crown on the Board's first place
   onCheckin:   '#FFFFFF',
   success:     '#34C759',              // systemGreen (light)
   shadow:      'rgba(0,0,0,0.12)',
