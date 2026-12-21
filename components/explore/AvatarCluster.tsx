@@ -11,18 +11,20 @@ export interface AvatarClusterProps {
   style?: ViewStyle;
 }
 
-const WIDTH = 122;
-const HEIGHT = 104;
+// Tight on purpose: the faces tuck behind the business and each other,
+// separated by a black ring.
+const WIDTH = 102;
+const HEIGHT = 88;
 const RING = 3;
-const FACE = 36;
-const CENTER = { x: 35, y: 28, size: 52 };
+const FACE = 34;
+const CENTER = { x: 28, y: 20, size: 50 };
 const SLOTS = [
-  { x: 84, y: 14 },
-  { x: 2, y: 12 },
-  { x: 6, y: 62 },
-  { x: 44, y: -4 },
+  { x: 66, y: 6 },
+  { x: 0, y: 8 },
+  { x: 4, y: 52 },
+  { x: 36, y: -6 },
 ];
-const MORE = { x: 82, y: 60, size: 38 };
+const MORE = { x: 64, y: 50, size: 34 };
 
 /**
  * The business in the middle with the people who support it gathered around.
@@ -46,7 +48,7 @@ export function AvatarCluster({ business, people, style }: AvatarClusterProps) {
     top: y - RING,
     padding: RING,
     borderRadius: size / 2 + RING,
-    backgroundColor: C.card,
+    backgroundColor: C.bg,
   });
 
   return (
