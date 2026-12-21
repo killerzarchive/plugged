@@ -452,6 +452,15 @@ export const LEADERBOARD_BUSINESSES_BY_POINTS = gql`
           longitude
           address
         }
+        tags {
+          id
+          status
+          causeTagId
+          tag {
+            id
+            name
+          }
+        }
         checkins {
           id
           createdAt
