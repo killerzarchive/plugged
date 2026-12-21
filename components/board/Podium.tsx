@@ -79,10 +79,10 @@ function Place({ entry, rank }: { entry: PodiumEntry; rank: number }) {
       </Text>
       {first ? (
         <View style={[styles.pill, { backgroundColor: color }]}>
-          <Text style={[styles.pillText, { color: C.txt }]}>{entry.periodPoints.toLocaleString()} pts this week</Text>
+          <Text style={[styles.pillText, { color: C.txt }]}>{entry.periodPoints.toLocaleString()} points this week</Text>
         </View>
       ) : (
-        <Text style={[styles.points, { color: C.txt3 }]}>{entry.periodPoints.toLocaleString()} pts</Text>
+        <Text style={[styles.points, { color: C.txt3 }]}>{entry.periodPoints.toLocaleString()} points</Text>
       )}
     </TouchableOpacity>
   );

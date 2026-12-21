@@ -95,7 +95,8 @@ export default function BoardScreen() {
   const weekCheckins = (e: Entry) =>
     (e.business.checkins ?? []).filter((c) => now - new Date(c.createdAt).getTime() < WEEK_MS).length;
 
-  const scopeLabel = scope === "city" && city ? city : "Everywhere";
+  // Your city always sits beside the title; the chips say "Near you" / "Everywhere".
+  const placeLabel = city ?? "Everywhere";
   // First three on the podium, everyone else in the list below it.
   const podium = entries.slice(0, 3);
   const rest = entries.slice(3);
@@ -114,9 +115,9 @@ export default function BoardScreen() {
               most supported <Text style={[styles.greetingStrong, { color: C.txt }]}>this week</Text>
             </Text>
           </View>
-          <View style={styles.location} accessibilityLabel={`Showing ${scopeLabel}`}>
+          <View style={styles.location} accessibilityLabel={`You're in ${placeLabel}`}>
             <MapPin size={15} color={C.bg} fill={C.txt} strokeWidth={2} />
-            <Text style={[styles.locationText, { color: C.txt }]} numberOfLines={1}>{scopeLabel}</Text>
+            <Text style={[styles.locationText, { color: C.txt }]} numberOfLines={1}>{placeLabel}</Text>
           </View>
         </View>
         {city && (
@@ -145,7 +146,7 @@ export default function BoardScreen() {
                       active && styles.segmentTextActive,
                     ]}
                   >
-                    {s === "city" ? city : "Everywhere"}
+                    {s === "city" ? "Near you" : "Everywhere"}
                   </Text>
                 </TouchableOpacity>
               );
@@ -213,8 +214,8 @@ export default function BoardScreen() {
                   <View style={styles.nameRow}>
                     <Text style={[styles.name, { color: C.txt }]} numberOfLines={1}>{item.business.name}</Text>
                     {tag ? (
-                      <View style={[styles.tag, { backgroundColor: C.checkin }]}>
-                        <Text style={[styles.tagText, { color: 'white' }]} numberOfLines={1}>#{tag}</Text>
+                      <View style={[styles.tag, { backgroundColor: C.card2 }]}>
+                        <Text style={[styles.tagText, { color: C.txt2 }]} numberOfLines={1}>#{tag}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -223,7 +224,7 @@ export default function BoardScreen() {
                     {today ? <View style={[styles.liveDot, { backgroundColor: C.checkin }]} /> : null}
                     <Text style={[styles.meta, { color: C.txt3 }]} numberOfLines={1}>
                     {[
-                      `${item.periodPoints.toLocaleString()} pts`,
+                      `${item.periodPoints.toLocaleString()} points`,
                       `${checkins} check-in${checkins === 1 ? "" : "s"}`,
                       type,
                     ]
@@ -232,7 +233,7 @@ export default function BoardScreen() {
                     </Text>
                   </View>
                 </View>
-                <View style={[styles.rankBadge, { backgroundColor: C.checkin }]}>
+                <View style={[styles.rankBadge, { backgroundColor: C.card2 }]}>
                   <Text style={[styles.rankText, { color: C.txt }]}>{rank}</Text>
                 </View>
               </TouchableOpacity>
