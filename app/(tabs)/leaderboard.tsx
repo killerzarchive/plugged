@@ -43,9 +43,9 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 
-/** The business's first cause tag people haven't disputed, as Explore's cards pick it. */
-function firstTag(b: Entry["business"]): string | null {
-  return (b.tags ?? []).find((t) => t.status !== "DISPUTED")?.tag.name ?? null;
+/** The business's cause tags people haven't disputed, in order, as Explore's cards pick them. */
+function liveTags(b: Entry["business"]): string[] {
+  return (b.tags ?? []).filter((t) => t.status !== "DISPUTED").map((t) => t.tag.name);
 }
 
 function firstType(t: Entry["business"]["type"]): string | null {
@@ -191,7 +191,9 @@ export default function BoardScreen() {
             const checkins = weekCheckins(item);
             const type = firstType(item.business.type);
             const today = checkedInToday(item);
-            const tag = firstTag(item.business);
+            const tags = liveTags(item.business);
+            const tag = tags[0] ?? null;
+            const moreTags = tags.length - 1;
             return (
               <TouchableOpacity
                 onPress={() => {
@@ -216,6 +218,15 @@ export default function BoardScreen() {
                     {tag ? (
                       <View style={[styles.tag, { backgroundColor: C.checkin }]}>
                         <Text style={[styles.tagText, { color: C.txt }]} numberOfLines={1}>#{tag}</Text>
+                      </View>
+                    ) : null}
+                    {/* Any other tags as a count, outlined so the row keeps one blue item. */}
+                    {moreTags > 0 ? (
+                      <View
+                        style={[styles.moreTags, { borderColor: C.border }]}
+                        accessibilityLabel={`${moreTags} more cause${moreTags === 1 ? "" : "s"}`}
+                      >
+                        <Text style={[styles.tagText, { color: C.txt }]}>+{moreTags}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -278,9 +289,19 @@ const styles = StyleSheet.create({
   sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 18, marginBottom: 12 },
   sectionDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
   section: { fontFamily: "Roobert-Bold", fontSize: 22, letterSpacing: -0.6 },
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   // The name gives way first, so the tag stays readable.
   tag: { flexShrink: 0, maxWidth: "50%", height: 22, paddingHorizontal: 9, borderRadius: 6, justifyContent: "center" },
+  moreTags: {
+    flexShrink: 0,
+    height: 22,
+    minWidth: 22,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   tagText: { fontFamily: "Roobert-SemiBold", fontSize: 11, letterSpacing: -0.1 },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
   liveDot: { width: 7, height: 7, borderRadius: 4 },
@@ -309,7 +330,7 @@ const styles = StyleSheet.create({
   rankBadge: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   rankText: { fontFamily: "Roobert-Bold", fontSize: 13 },
   name: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.3 },
-  meta: { flexShrink: 1, fontFamily: "Roobert-Regular", fontSize: 12 },
+  meta: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 12 },
   empty: { alignItems: "center", paddingTop: 60, paddingHorizontal: 40, gap: 8 },
   emptyTitle: { fontFamily: "Roobert-Bold", fontSize: 17, marginTop: 6 },
   emptySub: { fontFamily: "Roobert-Regular", fontSize: 13, textAlign: "center", lineHeight: 19 },

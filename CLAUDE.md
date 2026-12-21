@@ -85,7 +85,7 @@ then "+N"; tap opens the stories; nothing when no one checked in today). They en
 ### Board
 `app/(tabs)/leaderboard.tsx`: a podium for the top three (`components/board/Podium.tsx`: first in the middle, raised,
 crowned, with an "N points" pill (weekly, as the title says); second left, third right; blue rings and number badges, a gold crown (`C.gold`); first's points in an outlined
-pill with a blue dot; white points text), then rounded rows from #4 with a blue #tag and the place in a white circle (black number) on the right. Chips: "Near you" (your city) / "Everywhere"; your city always shows beside the title.
+pill with a blue dot; white points text), then rounded rows from #4 with a blue #tag (plus an outlined "+N" for any other tags) and the place in a white circle (black number) on the right. Chips: "Near you" (your city) / "Everywhere"; your city always shows beside the title.
 Businesses without a photo use `getAvatarColor(id)`. No chart and no decoration.
 Same blue as Home and Explore: `TabHeader dot`, "• most supported this week" with the place on the right, a blue-dot
 "Still climbing" title, and a blue dot in a row's details when someone checked in there today.
