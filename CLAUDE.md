@@ -93,11 +93,12 @@ Same blue as Home and Explore: `TabHeader dot`, "• most supported this week" w
 "Still climbing" title, and a blue dot in a row's details when someone checked in there today.
 
 ### Profile
-`app/(tabs)/profile.tsx`: `TabHeader title="profile" dot`; a round avatar (blue ring and tap-to-watch while your proof
-story is live, found from `ALL_BUSINESSES` posts), name, city, an "Edit profile" pill and a settings button. Two big
+`app/(tabs)/profile.tsx`: `TabHeader title="profile" dot settings` (a gear before the envelope); a round avatar (blue ring and tap-to-watch while your proof
+story is live, found from `ALL_BUSINESSES` posts) with a white pencil button floating on its bottom right (Edit profile), name, city. Two big
 stats (points, plugged in) and one line for check-ins, businesses and streak. Blue-dot section titles; causes you
 supported as blue #tags with counts, causes you follow outlined. Business rows: round avatar, name, a blue #tag with
-the details, and "placed #N" when on this week's board (same ranking as Board and Explore).
+the details, and "placed #N" when on this week's board (same ranking as Board and Explore). "Businesses you added" uses
+Explore's `BusinessCard` (the Near you look).
 
 ### Ratings
 After a check-in, `app/checkin.tsx` offers an optional 1-5 star step (`createReview`, one review per person per business).

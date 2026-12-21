@@ -4,7 +4,7 @@ import { useColors } from "@/contexts/theme";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
-import { Bell, List, MailPlus, Map as MapIcon } from "lucide-react-native";
+import { Bell, List, MailPlus, Map as MapIcon, Settings } from "lucide-react-native";
 import React, { useEffect } from "react";
 import { Keyboard, Share, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -16,6 +16,8 @@ export interface TabHeaderProps {
   mapToggle?: boolean;
   /** A blue dot after the title (the Home wordmark). */
   dot?: boolean;
+  /** A settings gear before the invite envelope (Profile only). */
+  settings?: boolean;
   style?: ViewStyle;
 }
 
@@ -53,7 +55,7 @@ export function useMapView(): boolean {
   return view === "map";
 }
 
-export function TabHeader({ title, mapToggle = false, dot = false, style }: TabHeaderProps) {
+export function TabHeader({ title, mapToggle = false, dot = false, settings = false, style }: TabHeaderProps) {
   const C = useColors();
   const mapOpen = useMapView();
   const insets = useSafeAreaInsets();
@@ -86,6 +88,21 @@ export function TabHeader({ title, mapToggle = false, dot = false, style }: TabH
         {dot && <View style={[styles.titleDot, { backgroundColor: C.checkin }]} />}
       </View>
       <View style={styles.actions}>
+        {settings && (
+          <TouchableOpacity
+            onPress={() => {
+              Haptics.selectionAsync();
+              router.push("/settings");
+            }}
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            hitSlop={HIT}
+          >
+            <Settings size={25} color={C.txt} strokeWidth={2.2} />
+          </TouchableOpacity>
+        )}
+
         <TouchableOpacity
           onPress={invite}
           activeOpacity={0.82}

@@ -1,5 +1,5 @@
 import { ALL_BUSINESSES, LEADERBOARD_BUSINESSES_BY_POINTS, ME_QUERY } from "@/app/apollo/queries/general";
-import { RankPill } from "@/components/feed/SupportersRow";
+import { BusinessCard, CardBusiness } from "@/components/explore/BusinessCard";
 import { Avatar } from "@/components/ui/Avatar";
 import { TabHeader } from "@/components/ui/TabHeader";
 import { layout } from "@/constants/layout";
@@ -8,12 +8,13 @@ import { useMyLocation } from "@/hooks/useMyLocation";
 import { getCityState } from "@/lib/address";
 import { getAvatarColor } from "@/lib/avatarColor";
 import { boardEntries, boardRanks } from "@/lib/board";
+import { haversineKm } from "@/lib/geo";
 import { isLiveStory, StoryLike } from "@/lib/proof";
 import { gql } from "@apollo/client";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { ChevronRight, MapPin, Pencil, Settings } from "lucide-react-native";
+import { ChevronRight, MapPin, Pencil } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -58,11 +59,9 @@ interface MeData {
 }
 
 interface BizTags {
-  allBusinesses: {
-    id: string;
-    tags?: { status?: string | null; tag: { id: string; name: string } }[] | null;
+  allBusinesses: (CardBusiness & {
     posts?: (StoryLike & { author?: { id: string } | null })[] | null;
-  }[];
+  })[];
 }
 
 interface BoardData {
@@ -153,7 +152,7 @@ export default function ProfileScreen() {
   );
 
   // This week's board places, the same as the Board and Explore.
-  const { city: hereCity } = useMyLocation();
+  const { city: hereCity, coords } = useMyLocation();
   const { data: boardData } = useQuery<BoardData>(LEADERBOARD_BUSINESSES_BY_POINTS, {
     variables: { period: "7d", take: 100 },
   });
@@ -173,6 +172,7 @@ export default function ProfileScreen() {
   const city = getCityState(me?.location?.address ?? undefined);
   const followed = me?.followingCauses ?? [];
   const added = me?.businesses ?? [];
+  const bizById = new Map((bizData?.allBusinesses ?? []).map((b) => [String(b.id), b]));
 
   const businessRow = (
     b: { id: string; name: string; avatar?: string | null },
@@ -189,7 +189,7 @@ export default function ProfileScreen() {
         }}
         activeOpacity={0.82}
         accessibilityRole="button"
-        style={[styles.row, { backgroundColor: C.card }]}
+        style={[styles.row]}
       >
         <Avatar uri={b.avatar} name={b.name} size={44} radius={22} color={getAvatarColor(String(b.id))} />
         <View style={styles.flex}>
@@ -202,11 +202,18 @@ export default function ProfileScreen() {
                   <Text style={[styles.tagText, { color: C.txt }]} numberOfLines={1}>#{tags[0]}</Text>
                 </View>
               ) : null}
-              {meta ? <Text style={[styles.rowMeta, { color: C.txt3 }]} numberOfLines={1}>{meta}</Text> : null}
+              {meta ? <Text style={[styles.rowMeta, { color: 'white' }]} numberOfLines={1}>{meta}</Text> : null}
             </View>
           ) : null}
         </View>
-        {rank ? <RankPill rank={rank} style={{ backgroundColor: C.card2 }} /> : <ChevronRight size={16} color={C.txt3} strokeWidth={2} />}
+        {rank ? (
+          // Outlined like first place's points pill on the Board.
+          <View style={[styles.rankPill]}>
+            <Text style={[styles.rankText, { color: C.checkin }]}>#{rank} on Leaderboard</Text>
+          </View>
+        ) : (
+          <ChevronRight size={16} color={C.txt3} strokeWidth={2} />
+        )}
       </TouchableOpacity>
     );
   };
@@ -214,7 +221,7 @@ export default function ProfileScreen() {
   return (
     <View style={[styles.root, { backgroundColor: C.bg }]}>
       <StatusBar barStyle={C.statusBar} />
-      <TabHeader title="profile" dot />
+      <TabHeader title="profile" dot settings />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: insets.bottom + layout.tabClearance }}
@@ -231,18 +238,34 @@ export default function ProfileScreen() {
       >
         {/* Identity: a round avatar, blue-ringed while your proof story is live (tap to watch it). */}
         <View style={styles.identity}>
-          <TouchableOpacity
-            disabled={!liveStoryBusinessId}
-            onPress={() => {
-              Haptics.selectionAsync();
-              router.push(`/stories/${liveStoryBusinessId}`);
-            }}
-            activeOpacity={0.82}
-            accessibilityLabel={liveStoryBusinessId ? "Watch your live story" : undefined}
-            style={[styles.avatarRing, { borderColor: liveStoryBusinessId ? C.checkin : C.border }]}
-          >
-            <Avatar uri={me?.pfp} name={me?.name} size={AVATAR_SIZE} radius={AVATAR_SIZE / 2} color={getAvatarColor(me?.id)} />
-          </TouchableOpacity>
+          <View>
+            <TouchableOpacity
+              disabled={!liveStoryBusinessId}
+              onPress={() => {
+                Haptics.selectionAsync();
+                router.push(`/stories/${liveStoryBusinessId}`);
+              }}
+              activeOpacity={0.82}
+              accessibilityLabel={liveStoryBusinessId ? "Watch your live story" : undefined}
+              style={[styles.avatarRing, { borderColor: liveStoryBusinessId ? C.checkin : C.border }]}
+            >
+              <Avatar uri={me?.pfp} name={me?.name} size={AVATAR_SIZE} radius={AVATAR_SIZE / 2} color={getAvatarColor(me?.id)} />
+            </TouchableOpacity>
+            {/* Edit profile, floating on the avatar's bottom right. */}
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.selectionAsync();
+                router.push("/edit-profile");
+              }}
+              activeOpacity={0.82}
+              accessibilityRole="button"
+              accessibilityLabel="Edit profile"
+              hitSlop={8}
+              style={[styles.editFab, { backgroundColor: C.accent, borderColor: C.bg }]}
+            >
+              <Pencil size={14} color={C.accentInv} strokeWidth={2.4} />
+            </TouchableOpacity>
+          </View>
           <Text style={[styles.name, { color: C.txt }]}>{me?.name ?? ""}</Text>
           {city ? (
             <View style={styles.cityRow}>
@@ -251,33 +274,15 @@ export default function ProfileScreen() {
             </View>
           ) : null}
           {me?.bio ? <Text style={[styles.bio, { color: C.txt2 }]}>{me.bio}</Text> : null}
-          <View style={styles.actions}>
-            <TouchableOpacity
-              onPress={() => router.push("/edit-profile")}
-              activeOpacity={0.82}
-              style={[styles.editBtn, { backgroundColor: C.accent }]}
-            >
-              <Pencil size={14} color={C.accentInv} strokeWidth={2.2} />
-              <Text style={[styles.editText, { color: C.accentInv }]}>Edit profile</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => router.push("/settings")}
-              activeOpacity={0.82}
-              accessibilityLabel="Settings"
-              style={[styles.settingsBtn, { borderColor: C.border }]}
-            >
-              <Settings size={16} color={C.txt} strokeWidth={2} />
-            </TouchableOpacity>
-          </View>
         </View>
 
         {/* Impact: the two numbers that matter big, the rest in one line. */}
         <View style={styles.stats}>
-          <View style={[styles.stat, { backgroundColor: C.card }]}>
+          <View style={[styles.stat, { borderColor: C.border, borderWidth: 1 }]}>
             <Text style={[styles.statNum, { color: C.txt }]}>{(me?.points ?? 0).toLocaleString()}</Text>
             <Text style={[styles.statLabel, { color: C.txt2 }]}>points</Text>
           </View>
-          <View style={[styles.stat, { backgroundColor: C.card }]}>
+          <View style={[styles.stat, { borderColor: C.border, borderWidth: 1 }]}>
             <Text style={[styles.statNum, { color: C.txt }]}>{plugs.toLocaleString()}</Text>
             <View style={styles.statLabelRow}>
               <View style={[styles.statDot, { backgroundColor: C.checkin }]} />
@@ -360,7 +365,15 @@ export default function ProfileScreen() {
         {added.length > 0 && (
           <>
             <SectionTitle title="Businesses you added" />
-            {added.map((b) => businessRow(b, null))}
+            {/* Same cards as Explore's "Near you" list. */}
+            {added.map((b) => {
+              const full = bizById.get(String(b.id));
+              if (!full) return businessRow(b, null);
+              const lat = full.location?.latitude;
+              const lng = full.location?.longitude;
+              const meters = coords && lat != null && lng != null ? haversineKm(coords.lat, coords.lng, lat, lng) * 1000 : null;
+              return <BusinessCard key={b.id} business={full} meters={meters} rank={rankById.get(String(b.id)) ?? null} />;
+            })}
           </>
         )}
       </ScrollView>
@@ -397,21 +410,14 @@ const styles = StyleSheet.create({
   cityRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
   city: { fontFamily: "Roobert-Medium", fontSize: 14 },
   bio: { fontFamily: "Roobert-Regular", fontSize: 14, lineHeight: 20, textAlign: "center", marginTop: 8 },
-  actions: { flexDirection: "row", gap: 8, marginTop: 16 },
-  editBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    height: 40,
-    paddingHorizontal: 20,
-    borderRadius: 20,
-  },
-  editText: { fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.2 },
-  settingsBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth * 2,
+  editFab: {
+    position: "absolute",
+    right: 2,
+    bottom: 2,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 3,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -464,5 +470,16 @@ const styles = StyleSheet.create({
   rowName: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.3 },
   tag: { flexShrink: 0, maxWidth: "60%", height: 22, paddingHorizontal: 8, borderRadius: 6, justifyContent: "center" },
   tagText: { fontFamily: "Roobert-SemiBold", fontSize: 11, letterSpacing: -0.1 },
-  rowMeta: { flexShrink: 1, fontFamily: "Roobert-Regular", fontSize: 12 },
+  rowMeta: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 12 },
+  rankPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 28,
+    paddingHorizontal: 11,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+  },
+  rankDot: { width: 7, height: 7, borderRadius: 4 },
+  rankText: { fontFamily: "Roobert-SemiBold", fontSize: 12, letterSpacing: -0.1 },
 });
