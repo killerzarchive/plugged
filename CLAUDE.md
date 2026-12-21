@@ -79,7 +79,8 @@ posts, Recommended cards and business cards, and nowhere when the rule isn't met
 Two chip rows (`ChipRow noLead`, same chips as Home): the five cause groups (`group:OWNERSHIP`…; no "all" chip, tapping
 the chosen chip again shows everything), then smaller (`compact`) list chips, then lists: Top this week (board rank, same query as Board), New (added in 30 days), Verified,
 Following. Above the search: "• let's explore, Ana" on the left, the location on the right (like Home).
-Recommended cards end with `SupportersRow` (faces, "N supporters", "placed #N"); Near you cards show `RankPill`. No business-type tiles; search covers types.
+Recommended cards show today's check-in photos on the image (`LiveCheckins`: up to 3 rounded photos with blue live rings,
+then "+N"; tap opens the stories; nothing when no one checked in today). They end with `SupportersRow` (faces, "N supporters", "placed #N"); Near you cards show `RankPill`. No business-type tiles; search covers types.
 
 ### Ratings
 After a check-in, `app/checkin.tsx` offers an optional 1-5 star step (`createReview`, one review per person per business).

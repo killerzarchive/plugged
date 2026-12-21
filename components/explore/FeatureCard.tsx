@@ -1,11 +1,12 @@
 import type { CardBusiness } from "@/components/explore/BusinessCard";
+import { LiveCheckins } from "@/components/explore/LiveCheckins";
 import { SupportersRow } from "@/components/feed/SupportersRow";
 import { Glass } from "@/components/ui/Glass";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { getAvatarColor } from "@/lib/avatarColor";
-import { formatDistance } from "@/lib/proof";
+import { formatDistance, StoryLike } from "@/lib/proof";
 import { uniqueSupporters } from "@/lib/supporters";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
@@ -24,6 +25,10 @@ export interface FeatureCardProps {
   badge?: FeatureBadge | null;
   /** Place on this week's board, if the business is on it. */
   rank?: number | null;
+  /** The business's posts, for today's check-in photos on the card. */
+  posts?: StoryLike[] | null;
+  /** When the list was last refreshed. */
+  now: number;
   width: number;
   style?: ViewStyle;
 }
@@ -40,7 +45,7 @@ const BADGES: Record<FeatureBadge, { label: string; Icon: typeof Trophy }> = {
  *
  * @example <FeatureCard business={b} rating={4} meters={120} checkinsThisWeek={3} badge="top" width={280} />
  */
-export function FeatureCard({ business, rating, meters, checkinsThisWeek, badge, rank, width, style }: FeatureCardProps) {
+export function FeatureCard({ business, rating, meters, checkinsThisWeek, badge, rank, posts, now, width, style }: FeatureCardProps) {
   const C = useColors();
   const supporters = useMemo(() => uniqueSupporters(business.checkins), [business.checkins]);
   const type = (business.type ?? []).find((t) => !!t?.trim());
@@ -74,6 +79,7 @@ export function FeatureCard({ business, rating, meters, checkinsThisWeek, badge,
             <Text style={styles.badgeText}>{b.label}</Text>
           </Glass>
         ) : null}
+        <LiveCheckins businessId={business.id} posts={posts} now={now} style={styles.live} />
       </View>
 
       <View style={styles.titleRow}>
@@ -114,6 +120,7 @@ const styles = StyleSheet.create({
     height: 30,
     paddingHorizontal: 11,
   },
+  live: { position: "absolute", right: 10, bottom: 10 },
   badgeDot: { width: 7, height: 7, borderRadius: 4 },
   // On the photo, so white in every theme (like the cause pill on proof posts).
   badgeText: { fontFamily: "Roobert-SemiBold", fontSize: 12, letterSpacing: -0.1, color: "#FFFFFF" },

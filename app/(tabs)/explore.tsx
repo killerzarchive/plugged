@@ -343,6 +343,8 @@ export default function ExploreScreen() {
                 checkinsThisWeek={item.week}
                 badge={item.badge}
                 rank={rankById.get(String(item.business.id)) ?? null}
+                posts={item.business.posts}
+                now={now}
                 width={cardWidth}
               />
             )}
