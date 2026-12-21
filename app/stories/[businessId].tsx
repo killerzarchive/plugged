@@ -1,4 +1,5 @@
-import { allCheckinSlides, photoSlides } from "@/lib/checkinSlides";
+import { ViaPill } from "@/components/feed/ViaPill";
+import { allCheckinSlides, photoSlides, ProofPostVia } from "@/lib/checkinSlides";
 import { storyHoursLeft } from "@/lib/proof";
 import { layout, squircle } from "@/constants/layout";
 import { timeAgo } from "@/lib/time";
@@ -49,6 +50,7 @@ const STORIES_QUERY = gql`
         type
         createdAt
         author { id name pfp }
+        via { id media author { id name } }
       }
       checkins { id createdAt user { id name pfp } }
     }
@@ -61,6 +63,7 @@ interface StoryPost {
   type?: string | null;
   createdAt?: string | null;
   author?: { id: string; name: string; pfp?: string | null } | null;
+  via?: ProofPostVia | null;
 }
 
 interface StoriesData {
@@ -221,6 +224,9 @@ export default function StoryViewer() {
           <Pressable style={styles.tapPrev} onPress={prev} />
           <Pressable style={styles.tapNext} onPress={next} />
         </View>
+        {story.via ? (
+          <ViaPill name={story.via.author?.name} media={story.via.media} style={styles.via} />
+        ) : null}
         <View style={styles.inset} pointerEvents="none">
           {data.business.avatar ? (
             <Image source={{ uri: data.business.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
@@ -312,6 +318,7 @@ const styles = StyleSheet.create({
   noPhotoTitle: { color: INK, fontFamily: "Roobert-Bold", fontSize: 24, letterSpacing: -0.6, textAlign: "center" },
   noPhotoDate: { color: INK_DIM, fontFamily: "Roobert-Regular", fontSize: 15, marginTop: 6 },
   tapRow: { ...StyleSheet.absoluteFill, flexDirection: "row" },
+  via: { position: "absolute", left: 14, bottom: 14, maxWidth: "80%" },
   tapPrev: { flex: 1 },
   tapNext: { flex: 2 },
   inset: {

@@ -55,6 +55,8 @@ The blue camera button on a proof post opens `/checkin?businessId=&viaPostId=`. 
 (server: someone else's `CHECK_IN` post at the same business, under 72 h old, else ignored). The original poster gets
 `USER_BROUGHT_IN` points and a `VIA_CHECKIN` notification. Posts show a "came from Ana's post" pill with the original's
 thumbnail (`Post.via`; its `media` is null once that story expired), and the business page shows `viaCheckinsCount`.
+The pill (`components/feed/ViaPill.tsx`) also shows in the story viewer and on your photo in `/checkin`, which gets
+`viaName`/`viaMedia` params and a "Checking in from Ana's post" card. Only a check-in with a photo credits the post.
 Production adds the `Post.viaPostId` column at server start (`src/services/viaSql.ts`), since its database is only reachable from Render.
 
 ### Ratings

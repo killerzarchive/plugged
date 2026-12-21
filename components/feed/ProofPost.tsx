@@ -1,4 +1,5 @@
 import { MiniMap } from "@/components/feed/MiniMap";
+import { ViaPill } from "@/components/feed/ViaPill";
 import { CardBusiness } from "@/components/explore/BusinessCard";
 import { Avatar } from "@/components/ui/Avatar";
 import { Glass } from "@/components/ui/Glass";
@@ -75,7 +76,16 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
   function checkInHere() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     // Passing this post along credits it with bringing you in ("came from Ana's post").
-    router.push({ pathname: "/checkin", params: { businessId: String(business.id), viaPostId: String(post.id) } });
+    router.push({
+      pathname: "/checkin",
+      params: {
+        businessId: String(business.id),
+        viaPostId: String(post.id),
+        // Shown on the check-in screen ("checking in from Ana's post").
+        viaName: author?.name ?? "",
+        viaMedia: post.media,
+      },
+    });
   }
 
   async function share() {
@@ -165,14 +175,7 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
               accessibilityRole="button"
               accessibilityLabel={`Came here from ${post.via.author?.name ?? "someone"}'s post`}
             >
-              <Glass style={styles.via} radius={14} intensity={40}>
-                {post.via.media ? (
-                  <Image source={{ uri: post.via.media }} style={styles.viaThumb} resizeMode="cover" />
-                ) : null}
-                <Text style={styles.viaText} numberOfLines={1}>
-                  came from <Text style={styles.viaName}>{post.via.author?.name?.split(" ")[0] ?? "someone"}</Text>&apos;s post
-                </Text>
-              </Glass>
+              <ViaPill name={post.via.author?.name} media={post.via.media} />
             </TouchableOpacity>
           ) : null}
           <TouchableOpacity
@@ -331,10 +334,6 @@ const styles = StyleSheet.create({
   },
   authorText: { flexShrink: 1 },
   bottomLeft: { flexShrink: 1, gap: 10, alignItems: "flex-start" },
-  via: { flexDirection: "row", alignItems: "center", gap: 7, height: 30, paddingLeft: 4, paddingRight: 11 },
-  viaThumb: { width: 22, height: 22, borderRadius: 8 },
-  viaText: { flexShrink: 1, fontFamily: "Roobert-Medium", fontSize: 12, color: ON_PHOTO_BG },
-  viaName: { fontFamily: "Roobert-Bold" },
   authorKicker: {
     fontFamily: "Roobert-Medium",
     fontSize: 10,

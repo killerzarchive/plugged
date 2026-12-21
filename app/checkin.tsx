@@ -2,6 +2,7 @@ import { CREATE_CHECKIN, CREATE_POST, CREATE_REVIEW } from "@/app/apollo/mutatio
 import { ALL_BUSINESSES } from "@/app/apollo/queries/general";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
+import { ViaPill } from "@/components/feed/ViaPill";
 import { LoadError } from "@/components/ui/LoadError";
 import { useBusinessesWithCoords } from "@/hooks/useBusinessesWithCoords";
 import { haversineKm } from "@/lib/geo";
@@ -62,13 +63,21 @@ export default function CheckInScreen() {
   const C = useColors();
   const insets = useSafeAreaInsets();
   // viaPostId: opened from someone's proof post, which gets credit for bringing you here.
-  const params = useLocalSearchParams<{ businessId?: string; viaPostId?: string }>();
+  const params = useLocalSearchParams<{
+    businessId?: string;
+    viaPostId?: string;
+    viaName?: string;
+    viaMedia?: string;
+  }>();
 
   const [step, setStep] = useState<Step>("pick");
   const [query, setQuery] = useState("");
   const [me, setMe] = useState<Coords | null>(null);
   const [locState, setLocState] = useState<"loading" | "ok" | "denied" | "error">("loading");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Checking in at the business of the post you came from.
+  const fromPost = !!params.viaPostId && !!params.businessId && params.businessId === selectedId;
+  const viaFirst = params.viaName?.trim().split(/\s+/)[0] || "someone";
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [postedStory, setPostedStory] = useState(false);
@@ -147,7 +156,7 @@ export default function CheckInScreen() {
     setStars(0);
     setReview("");
     setQuery("");
-    router.setParams({ businessId: undefined, viaPostId: undefined });
+    router.setParams({ businessId: undefined, viaPostId: undefined, viaName: undefined, viaMedia: undefined });
   }
 
   async function handleTakePhoto() {
@@ -372,6 +381,22 @@ export default function CheckInScreen() {
                 </View>
               </View>
 
+              {fromPost ? (
+                <View style={[styles.viaCard, { backgroundColor: C.card }]}>
+                  {params.viaMedia ? (
+                    <Image source={{ uri: params.viaMedia }} style={styles.viaThumb} resizeMode="cover" />
+                  ) : null}
+                  <View style={styles.flex}>
+                    <Text style={[styles.viaTitle, { color: C.txt }]} numberOfLines={1}>
+                      Checking in from {viaFirst}&apos;s post
+                    </Text>
+                    <Text style={[styles.viaSub, { color: C.txt3 }]} numberOfLines={2}>
+                      Post a proof photo and {viaFirst} gets points for bringing you here
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
+
               <View
                 style={[
                   styles.rangePill,
@@ -407,6 +432,9 @@ export default function CheckInScreen() {
                 {photoUri ? (
                   <>
                     <Image source={{ uri: photoUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    {fromPost ? (
+                      <ViaPill name={params.viaName} media={params.viaMedia} style={styles.photoVia} />
+                    ) : null}
                     <View style={[styles.retake, { backgroundColor: C.bg }]}>
                       <RotateCcw size={13} color={C.txt} strokeWidth={2} />
                       <Text style={[styles.retakeText, { color: C.txt }]}>Retake</Text>
@@ -663,6 +691,17 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   rangeText: { fontFamily: "Roobert-SemiBold", fontSize: 12, flexShrink: 1 },
+  viaCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 10,
+    borderRadius: layout.cardRadius,
+  },
+  viaThumb: { width: 44, height: 44, borderRadius: 12 },
+  viaTitle: { fontFamily: "Roobert-SemiBold", fontSize: 14, letterSpacing: -0.2 },
+  viaSub: { fontFamily: "Roobert-Regular", fontSize: 12, marginTop: 2 },
+  photoVia: { position: "absolute", left: 12, bottom: 12, maxWidth: "70%" },
   photoBox: {
     height: 300,
     borderRadius: layout.cardRadiusLg,
