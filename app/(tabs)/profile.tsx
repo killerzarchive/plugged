@@ -1,18 +1,22 @@
-import { ALL_BUSINESSES, ME_QUERY } from "@/app/apollo/queries/general";
+import { ALL_BUSINESSES, LEADERBOARD_BUSINESSES_BY_POINTS, ME_QUERY } from "@/app/apollo/queries/general";
+import { RankPill } from "@/components/feed/SupportersRow";
 import { Avatar } from "@/components/ui/Avatar";
+import { TabHeader } from "@/components/ui/TabHeader";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
+import { useMyLocation } from "@/hooks/useMyLocation";
 import { getCityState } from "@/lib/address";
-import { formatTagLabel } from "@/lib/tagName";
+import { getAvatarColor } from "@/lib/avatarColor";
+import { boardEntries, boardRanks } from "@/lib/board";
+import { isLiveStory, StoryLike } from "@/lib/proof";
 import { gql } from "@apollo/client";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { ChevronRight, Pencil, Settings, Store } from "lucide-react-native";
+import { ChevronRight, MapPin, Pencil, Settings } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   RefreshControl,
   ScrollView,
   StatusBar,
@@ -54,7 +58,15 @@ interface MeData {
 }
 
 interface BizTags {
-  allBusinesses: { id: string; tags?: { status?: string | null; tag: { id: string; name: string } }[] | null }[];
+  allBusinesses: {
+    id: string;
+    tags?: { status?: string | null; tag: { id: string; name: string } }[] | null;
+    posts?: (StoryLike & { author?: { id: string } | null })[] | null;
+  }[];
+}
+
+interface BoardData {
+  leaderboardBusinessesByPoints: { periodPoints: number; business: { id: string; location?: { address?: string | null } | null } }[];
 }
 
 const DAY_MS = 86_400_000;
@@ -120,6 +132,36 @@ export default function ProfileScreen() {
     return [...counts.values()].sort((a, b) => b.count - a.count).slice(0, 8);
   }, [supported, bizData]);
 
+  // Your live proof story, if you posted one in the last 24 h: the avatar gets a blue ring and opens it.
+  const liveStoryBusinessId = useMemo(() => {
+    if (!me) return null;
+    for (const b of bizData?.allBusinesses ?? []) {
+      if ((b.posts ?? []).some((p) => p.author?.id === me.id && isLiveStory(p, now))) return String(b.id);
+    }
+    return null;
+  }, [bizData, me, now]);
+
+  const tagsByBiz = useMemo(
+    () =>
+      new Map(
+        (bizData?.allBusinesses ?? []).map((b) => [
+          String(b.id),
+          (b.tags ?? []).filter((t) => t.status !== "DISPUTED").map((t) => t.tag.name),
+        ]),
+      ),
+    [bizData],
+  );
+
+  // This week's board places, the same as the Board and Explore.
+  const { city: hereCity } = useMyLocation();
+  const { data: boardData } = useQuery<BoardData>(LEADERBOARD_BUSINESSES_BY_POINTS, {
+    variables: { period: "7d", take: 100 },
+  });
+  const rankById = useMemo(
+    () => boardRanks(boardEntries(boardData?.leaderboardBusinessesByPoints ?? [], hereCity)),
+    [boardData, hereCity],
+  );
+
   if (loading && !me) {
     return (
       <View style={[styles.root, styles.center, { backgroundColor: C.bg }]}>
@@ -132,12 +174,50 @@ export default function ProfileScreen() {
   const followed = me?.followingCauses ?? [];
   const added = me?.businesses ?? [];
 
+  const businessRow = (
+    b: { id: string; name: string; avatar?: string | null },
+    meta: string | null,
+  ) => {
+    const tags = tagsByBiz.get(String(b.id)) ?? [];
+    const rank = rankById.get(String(b.id));
+    return (
+      <TouchableOpacity
+        key={b.id}
+        onPress={() => {
+          Haptics.selectionAsync();
+          router.push(`/business/${b.id}`);
+        }}
+        activeOpacity={0.82}
+        accessibilityRole="button"
+        style={[styles.row, { backgroundColor: C.card }]}
+      >
+        <Avatar uri={b.avatar} name={b.name} size={44} radius={22} color={getAvatarColor(String(b.id))} />
+        <View style={styles.flex}>
+          <Text style={[styles.rowName, { color: C.txt }]} numberOfLines={1}>{b.name}</Text>
+          {/* The tag sits on the second line so the name keeps the full width. */}
+          {tags[0] || meta ? (
+            <View style={styles.metaRow}>
+              {tags[0] ? (
+                <View style={[styles.tag, { backgroundColor: C.checkin }]}>
+                  <Text style={[styles.tagText, { color: C.txt }]} numberOfLines={1}>#{tags[0]}</Text>
+                </View>
+              ) : null}
+              {meta ? <Text style={[styles.rowMeta, { color: C.txt3 }]} numberOfLines={1}>{meta}</Text> : null}
+            </View>
+          ) : null}
+        </View>
+        {rank ? <RankPill rank={rank} style={{ backgroundColor: C.card2 }} /> : <ChevronRight size={16} color={C.txt3} strokeWidth={2} />}
+      </TouchableOpacity>
+    );
+  };
+
   return (
     <View style={[styles.root, { backgroundColor: C.bg }]}>
       <StatusBar barStyle={C.statusBar} />
+      <TabHeader title="profile" dot />
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + layout.tabClearance }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + layout.tabClearance }}
         refreshControl={
           <RefreshControl
             refreshing={networkStatus === 4}
@@ -149,50 +229,72 @@ export default function ProfileScreen() {
           />
         }
       >
-        {/* Top actions */}
-        <View style={styles.topBar}>
-          <TouchableOpacity
-            onPress={() => router.push("/edit-profile")}
-            activeOpacity={0.82}
-            style={[styles.iconBtn, { backgroundColor: C.card, borderColor: C.border }]}
-          >
-            <Pencil size={15} color={C.txt} strokeWidth={1.8} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => router.push("/settings")}
-            activeOpacity={0.82}
-            style={[styles.iconBtn, { backgroundColor: C.card, borderColor: C.border }]}
-          >
-            <Settings size={15} color={C.txt} strokeWidth={1.8} />
-          </TouchableOpacity>
-        </View>
-
-        {/* Identity */}
+        {/* Identity: a round avatar, blue-ringed while your proof story is live (tap to watch it). */}
         <View style={styles.identity}>
-          <Avatar uri={me?.pfp} name={me?.name} size={72} />
+          <TouchableOpacity
+            disabled={!liveStoryBusinessId}
+            onPress={() => {
+              Haptics.selectionAsync();
+              router.push(`/stories/${liveStoryBusinessId}`);
+            }}
+            activeOpacity={0.82}
+            accessibilityLabel={liveStoryBusinessId ? "Watch your live story" : undefined}
+            style={[styles.avatarRing, { borderColor: liveStoryBusinessId ? C.checkin : C.border }]}
+          >
+            <Avatar uri={me?.pfp} name={me?.name} size={AVATAR_SIZE} radius={AVATAR_SIZE / 2} color={getAvatarColor(me?.id)} />
+          </TouchableOpacity>
           <Text style={[styles.name, { color: C.txt }]}>{me?.name ?? ""}</Text>
-          {city ? <Text style={[styles.city, { color: C.txt3 }]}>{city}</Text> : null}
+          {city ? (
+            <View style={styles.cityRow}>
+              <MapPin size={13} color={C.bg} fill={C.txt2} strokeWidth={2} />
+              <Text style={[styles.city, { color: C.txt2 }]}>{city}</Text>
+            </View>
+          ) : null}
           {me?.bio ? <Text style={[styles.bio, { color: C.txt2 }]}>{me.bio}</Text> : null}
+          <View style={styles.actions}>
+            <TouchableOpacity
+              onPress={() => router.push("/edit-profile")}
+              activeOpacity={0.82}
+              style={[styles.editBtn, { backgroundColor: C.accent }]}
+            >
+              <Pencil size={14} color={C.accentInv} strokeWidth={2.2} />
+              <Text style={[styles.editText, { color: C.accentInv }]}>Edit profile</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => router.push("/settings")}
+              activeOpacity={0.82}
+              accessibilityLabel="Settings"
+              style={[styles.settingsBtn, { borderColor: C.border }]}
+            >
+              <Settings size={16} color={C.txt} strokeWidth={2} />
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {/* Impact stats */}
+        {/* Impact: the two numbers that matter big, the rest in one line. */}
         <View style={styles.stats}>
-          {[
-            { n: (me?.points ?? 0).toLocaleString(), label: "Points" },
-            { n: String(plugs), label: "Plugs" },
-            { n: String(checkins.length), label: "Check-ins" },
-            { n: String(supported.length), label: "Businesses" },
-            { n: String(streak), label: "Day streak" },
-          ].map((s) => (
-            <View key={s.label} style={[styles.stat, { backgroundColor: C.card, borderColor: C.border }]}>
-              <Text style={[styles.statNum, { color: C.txt }]}>{s.n}</Text>
-              <Text style={[styles.statLabel, { color: C.txt3 }]}>{s.label.toUpperCase()}</Text>
+          <View style={[styles.stat, { backgroundColor: C.card }]}>
+            <Text style={[styles.statNum, { color: C.txt }]}>{(me?.points ?? 0).toLocaleString()}</Text>
+            <Text style={[styles.statLabel, { color: C.txt2 }]}>points</Text>
+          </View>
+          <View style={[styles.stat, { backgroundColor: C.card }]}>
+            <Text style={[styles.statNum, { color: C.txt }]}>{plugs.toLocaleString()}</Text>
+            <View style={styles.statLabelRow}>
+              <View style={[styles.statDot, { backgroundColor: C.checkin }]} />
+              <Text style={[styles.statLabel, { color: C.txt2 }]}>plugged in</Text>
             </View>
-          ))}
+          </View>
         </View>
+        <Text style={[styles.statLine, { color: C.txt2 }]}>
+          <Text style={[styles.statLineNum, { color: C.txt }]}>{checkins.length}</Text> check-in{checkins.length === 1 ? "" : "s"}
+          {"  ·  "}
+          <Text style={[styles.statLineNum, { color: C.txt }]}>{supported.length}</Text> business{supported.length === 1 ? "" : "es"}
+          {"  ·  "}
+          <Text style={[styles.statLineNum, { color: C.txt }]}>{streak}</Text>-day streak
+        </Text>
 
         {/* Causes you've supported */}
-        <Text style={[styles.sectionTitle, { color: C.txt }]}>Causes you&apos;ve supported</Text>
+        <SectionTitle title="Causes you've supported" />
         {causes.length === 0 ? (
           <Text style={[styles.empty, { color: C.txt3 }]}>
             Check in at businesses to see the causes your support goes to.
@@ -200,22 +302,20 @@ export default function ProfileScreen() {
         ) : (
           <View style={styles.chips}>
             {causes.map((c) => (
-              <View key={c.name} style={[styles.chip, { backgroundColor: C.card, borderColor: C.border }]}>
-                <Text style={[styles.chipText, { color: C.txt }]}>{formatTagLabel(c.name)}</Text>
-                <Text style={[styles.chipCount, { color: C.txt3 }]}>{c.count}</Text>
+              <View key={c.name} style={[styles.causeTag, { backgroundColor: C.checkin }]}>
+                <Text style={[styles.causeText, { color: C.txt }]}>#{c.name}</Text>
+                <Text style={[styles.causeCount, { color: C.txt2 }]}>{c.count}</Text>
               </View>
             ))}
           </View>
         )}
 
         {/* Causes you follow */}
-        <View style={styles.sectionHead}>
-          <Text style={[styles.sectionTitleInline, { color: C.txt }]}>Causes you follow</Text>
-          <TouchableOpacity onPress={() => router.push("/causes")} activeOpacity={0.82} style={styles.seeAll}>
-            <Text style={[styles.seeAllText, { color: C.txt3 }]}>{followed.length ? "Manage" : "Follow"}</Text>
-            <ChevronRight size={13} color={C.txt3} strokeWidth={2} />
-          </TouchableOpacity>
-        </View>
+        <SectionTitle
+          title="Causes you follow"
+          action={followed.length ? "Manage" : "Follow"}
+          onAction={() => router.push("/causes")}
+        />
         {followed.length === 0 ? (
           <Text style={[styles.empty, { color: C.txt3 }]}>
             Follow causes to get alerts when new businesses join near you.
@@ -223,15 +323,15 @@ export default function ProfileScreen() {
         ) : (
           <View style={styles.chips}>
             {followed.map((c) => (
-              <View key={c.id} style={[styles.chip, { backgroundColor: C.accent, borderColor: C.accent }]}>
-                <Text style={[styles.chipText, { color: C.accentInv }]}>{formatTagLabel(c.name)}</Text>
+              <View key={c.id} style={[styles.followChip, { borderColor: C.border }]}>
+                <Text style={[styles.causeText, { color: C.txt }]}>#{c.name}</Text>
               </View>
             ))}
           </View>
         )}
 
         {/* Businesses you've supported */}
-        <Text style={[styles.sectionTitle, { color: C.txt }]}>Businesses you&apos;ve supported</Text>
+        <SectionTitle title="Businesses you've supported" />
         {supported.length === 0 ? (
           <TouchableOpacity
             onPress={() => router.push("/checkin")}
@@ -241,58 +341,26 @@ export default function ProfileScreen() {
             <Text style={[styles.ctaText, { color: C.txt }]}>Make your first check-in</Text>
           </TouchableOpacity>
         ) : (
-          supported.slice(0, 20).map(({ business, count }) => (
-            <TouchableOpacity
-              key={business.id}
-              onPress={() => {
-                Haptics.selectionAsync();
-                router.push(`/business/${business.id}`);
-              }}
-              activeOpacity={0.82}
-              style={[styles.row, { backgroundColor: C.card }]}
-            >
-              <View style={[styles.rowAvatar, { backgroundColor: C.card2 }]}>
-                {business.avatar ? (
-                  <Image source={{ uri: business.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                ) : (
-                  <Store size={16} color={C.txt3} strokeWidth={1.8} />
-                )}
-              </View>
-              <View style={styles.flex}>
-                <Text style={[styles.rowName, { color: C.txt }]} numberOfLines={1}>{business.name}</Text>
-                <Text style={[styles.rowMeta, { color: C.txt3 }]} numberOfLines={1}>
-                  {getCityState(business.location?.address ?? undefined) ?? ""}
-                </Text>
-              </View>
-              <Text style={[styles.rowCount, { color: C.txt2 }]}>
-                {count} visit{count === 1 ? "" : "s"}
-              </Text>
-            </TouchableOpacity>
-          ))
+          supported
+            .slice(0, 20)
+            .map(({ business, count }) =>
+              businessRow(
+                business,
+                [
+                  `${count} check-in${count === 1 ? "" : "s"}`,
+                  getCityState(business.location?.address ?? undefined),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              ),
+            )
         )}
 
         {/* Businesses you added */}
         {added.length > 0 && (
           <>
-            <Text style={[styles.sectionTitle, { color: C.txt }]}>Businesses you added</Text>
-            {added.map((b) => (
-              <TouchableOpacity
-                key={b.id}
-                onPress={() => router.push(`/business/${b.id}`)}
-                activeOpacity={0.82}
-                style={[styles.row, { backgroundColor: C.card }]}
-              >
-                <View style={[styles.rowAvatar, { backgroundColor: C.card2 }]}>
-                  {b.avatar ? (
-                    <Image source={{ uri: b.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                  ) : (
-                    <Store size={16} color={C.txt3} strokeWidth={1.8} />
-                  )}
-                </View>
-                <Text style={[styles.rowName, styles.flex, { color: C.txt }]} numberOfLines={1}>{b.name}</Text>
-                <ChevronRight size={15} color={C.txt3} strokeWidth={2} />
-              </TouchableOpacity>
-            ))}
+            <SectionTitle title="Businesses you added" />
+            {added.map((b) => businessRow(b, null))}
           </>
         )}
       </ScrollView>
@@ -300,85 +368,83 @@ export default function ProfileScreen() {
   );
 }
 
+/** A section title with the blue dot, as on Explore and the Board, and an optional link on the right. */
+function SectionTitle({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+  const C = useColors();
+  return (
+    <View style={styles.sectionRow}>
+      <View style={[styles.sectionDot, { backgroundColor: C.checkin }]} />
+      <Text style={[styles.section, { color: C.txt }]} numberOfLines={1}>{title}</Text>
+      {action && onAction ? (
+        <TouchableOpacity onPress={onAction} activeOpacity={0.82} hitSlop={8} style={styles.seeAll}>
+          <Text style={[styles.seeAllText, { color: C.txt2 }]}>{action}</Text>
+          <ChevronRight size={14} color={C.txt2} strokeWidth={2} />
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+}
+
+const AVATAR_SIZE = 96;
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   center: { alignItems: "center", justifyContent: "center" },
-  topBar: {
+  identity: { alignItems: "center", paddingHorizontal: 18, paddingTop: 4 },
+  avatarRing: { padding: 4, borderRadius: AVATAR_SIZE / 2 + 7, borderWidth: 3 },
+  name: { fontFamily: "Roobert-Bold", fontSize: 26, letterSpacing: -0.8, marginTop: 12 },
+  cityRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
+  city: { fontFamily: "Roobert-Medium", fontSize: 14 },
+  bio: { fontFamily: "Roobert-Regular", fontSize: 14, lineHeight: 20, textAlign: "center", marginTop: 8 },
+  actions: { flexDirection: "row", gap: 8, marginTop: 16 },
+  editBtn: {
     flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: 8,
-    paddingHorizontal: 18,
+    alignItems: "center",
+    gap: 7,
+    height: 40,
+    paddingHorizontal: 20,
+    borderRadius: 20,
   },
-  iconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    borderWidth: layout.borderWidth,
+  editText: { fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.2 },
+  settingsBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth * 2,
     alignItems: "center",
     justifyContent: "center",
   },
-  identity: { alignItems: "center", paddingHorizontal: 18, gap: 4 },
-  name: { fontFamily: "Roobert-Bold", fontSize: 22, letterSpacing: -0.6, marginTop: 10 },
-  city: { fontFamily: "Roobert-Regular", fontSize: 13 },
-  bio: { fontFamily: "Roobert-Regular", fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 4 },
-  stats: {
-    flexDirection: "row",
-    gap: 6,
-    paddingHorizontal: 18,
-    marginTop: 20,
-  },
-  stat: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: 12,
-    borderRadius: 18,
-    borderWidth: layout.borderWidth,
-  },
-  statNum: { fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.6 },
-  statLabel: { fontFamily: "Roobert-SemiBold", fontSize: 8, letterSpacing: 0.5, marginTop: 2 },
-  sectionTitle: {
-    fontFamily: "Roobert-Bold",
-    fontSize: 17,
-    letterSpacing: -0.4,
-    paddingHorizontal: 18,
-    paddingTop: 26,
-    paddingBottom: 10,
-  },
-  sectionHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 18,
-    paddingTop: 26,
-    paddingBottom: 10,
-  },
-  sectionTitleInline: { fontFamily: "Roobert-Bold", fontSize: 17, letterSpacing: -0.4 },
-  seeAll: { flexDirection: "row", alignItems: "center", gap: 2 },
-  seeAllText: { fontFamily: "Roobert-Medium", fontSize: 12 },
-  empty: {
-    fontFamily: "Roobert-Regular",
-    fontSize: 13,
-    lineHeight: 19,
-    paddingHorizontal: 18,
-  },
+  stats: { flexDirection: "row", gap: 8, paddingHorizontal: 10, marginTop: 22 },
+  stat: { flex: 1, paddingVertical: 18, paddingHorizontal: 18, borderRadius: 24 },
+  statNum: { fontFamily: "Roobert-Bold", fontSize: 34, letterSpacing: -1.4 },
+  statLabelRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  statDot: { width: 7, height: 7, borderRadius: 4 },
+  statLabel: { fontFamily: "Roobert-SemiBold", fontSize: 14, letterSpacing: -0.2 },
+  statLine: { fontFamily: "Roobert-Medium", fontSize: 13, textAlign: "center", marginTop: 14 },
+  statLineNum: { fontFamily: "Roobert-Bold" },
+  sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 18, marginTop: 28, marginBottom: 12 },
+  sectionDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
+  section: { flexShrink: 1, fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.6 },
+  seeAll: { flexDirection: "row", alignItems: "center", gap: 2, marginLeft: "auto" },
+  seeAllText: { fontFamily: "Roobert-SemiBold", fontSize: 13 },
+  empty: { fontFamily: "Roobert-Regular", fontSize: 13, lineHeight: 19, paddingHorizontal: 18 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 18 },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 17,
-    borderWidth: layout.borderWidth,
+  causeTag: { flexDirection: "row", alignItems: "center", gap: 6, height: 30, paddingHorizontal: 11, borderRadius: 8 },
+  followChip: {
+    height: 30,
+    paddingHorizontal: 11,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    justifyContent: "center",
   },
-  chipText: { fontFamily: "Roobert-SemiBold", fontSize: 12 },
-  chipCount: { fontFamily: "Roobert-Medium", fontSize: 11 },
+  causeText: { fontFamily: "Roobert-SemiBold", fontSize: 13, letterSpacing: -0.1 },
+  causeCount: { fontFamily: "Roobert-Bold", fontSize: 12 },
   cta: {
-    marginHorizontal: layout.screenPadding,
-    height: 48,
-    borderRadius: layout.btnRadius,
-    borderWidth: layout.borderWidth,
+    marginHorizontal: 10,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: StyleSheet.hairlineWidth * 2,
     borderStyle: "dashed",
     alignItems: "center",
     justifyContent: "center",
@@ -388,20 +454,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    padding: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     marginHorizontal: 10,
     marginBottom: 8,
-    borderRadius: layout.cardRadius,
+    borderRadius: 22,
   },
-  rowAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rowName: { fontFamily: "Roobert-SemiBold", fontSize: 14, letterSpacing: -0.2 },
-  rowMeta: { fontFamily: "Roobert-Regular", fontSize: 11, marginTop: 2 },
-  rowCount: { fontFamily: "Roobert-Medium", fontSize: 12 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
+  rowName: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.3 },
+  tag: { flexShrink: 0, maxWidth: "60%", height: 22, paddingHorizontal: 8, borderRadius: 6, justifyContent: "center" },
+  tagText: { fontFamily: "Roobert-SemiBold", fontSize: 11, letterSpacing: -0.1 },
+  rowMeta: { flexShrink: 1, fontFamily: "Roobert-Regular", fontSize: 12 },
 });

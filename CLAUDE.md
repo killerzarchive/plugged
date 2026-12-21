@@ -90,6 +90,13 @@ Businesses without a photo use `getAvatarColor(id)`. No chart and no decoration.
 Same blue as Home and Explore: `TabHeader dot`, "• most supported this week" with the place on the right, a blue-dot
 "Still climbing" title, and a blue dot in a row's details when someone checked in there today.
 
+### Profile
+`app/(tabs)/profile.tsx`: `TabHeader title="profile" dot`; a round avatar (blue ring and tap-to-watch while your proof
+story is live, found from `ALL_BUSINESSES` posts), name, city, an "Edit profile" pill and a settings button. Two big
+stats (points, plugged in) and one line for check-ins, businesses and streak. Blue-dot section titles; causes you
+supported as blue #tags with counts, causes you follow outlined. Business rows: round avatar, name, a blue #tag with
+the details, and "placed #N" when on this week's board (same ranking as Board and Explore).
+
 ### Ratings
 After a check-in, `app/checkin.tsx` offers an optional 1-5 star step (`createReview`, one review per person per business).
 A review is `verified` when its author has checked in there; verified reviews count in full and others at half
