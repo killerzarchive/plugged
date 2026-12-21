@@ -173,7 +173,7 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
               }}
               activeOpacity={0.82}
               accessibilityRole="button"
-              accessibilityLabel={`Came here from ${post.via.author?.name ?? "someone"}'s post`}
+              accessibilityLabel={`Plugged in by ${post.via.author?.name ?? "someone"}`}
             >
               <ViaPill name={post.via.author?.name} media={post.via.media} />
             </TouchableOpacity>

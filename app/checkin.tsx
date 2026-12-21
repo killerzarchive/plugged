@@ -388,10 +388,10 @@ export default function CheckInScreen() {
                   ) : null}
                   <View style={styles.flex}>
                     <Text style={[styles.viaTitle, { color: C.txt }]} numberOfLines={1}>
-                      Checking in from {viaFirst}&apos;s post
+                      {viaFirst} plugged you in
                     </Text>
                     <Text style={[styles.viaSub, { color: C.txt3 }]} numberOfLines={2}>
-                      Post a proof photo and {viaFirst} gets points for bringing you here
+                      Post a proof photo so {viaFirst} gets the credit
                     </Text>
                   </View>
                 </View>

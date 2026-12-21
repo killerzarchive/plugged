@@ -529,7 +529,7 @@ export default function BusinessPage() {
               <View style={styles.viaRow}>
                 <Footprints size={13} color={C.checkin} strokeWidth={2.2} />
                 <Text style={styles.viaText}>
-                  {viaCount} {viaCount === 1 ? "person" : "people"} came here from someone&apos;s post
+                  {viaCount} {viaCount === 1 ? "person" : "people"} plugged in by the community
                 </Text>
               </View>
             ) : null}

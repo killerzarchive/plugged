@@ -14,7 +14,7 @@ export interface ViaPillProps {
 const INK = "#FFFFFF";
 
 /**
- * Frosted "came from Ana's post" pill, laid over a proof photo: on proof posts,
+ * Frosted "plugged in by Ana" pill (this person checked in from Ana's post), laid over a proof photo: on proof posts,
  * in the story viewer and on the photo you're about to post.
  *
  * @example <ViaPill name={via.author?.name} media={via.media} />
@@ -25,7 +25,7 @@ export function ViaPill({ name, media, style }: ViaPillProps) {
     <Glass style={[styles.pill, ...(media ? [] : [styles.pillNoThumb]), ...(style ? [style] : [])]} radius={14} intensity={40}>
       {media ? <Image source={{ uri: media }} style={styles.thumb} resizeMode="cover" /> : null}
       <Text style={styles.text} numberOfLines={1}>
-        came from <Text style={styles.name}>{first}</Text>&apos;s post
+        plugged in by <Text style={styles.name}>{first}</Text>
       </Text>
     </Glass>
   );

@@ -50,7 +50,9 @@ and rejects anything over 200 m away, allows one check-in per business per 12 h,
 `CHECK_IN` post within 30 min of a check-in. Expired stories are hidden from every post query, and
 proof earns bonus points (`USER_PROOF` / `BUSINESS_PROOF`). Keep `lib/proof.ts` in sync with it.
 
-### Came from someone's post
+### Plugs ("came from someone's post")
+In the UI this is **plugging someone in**: "plugged in by Ana", "Ana plugged you in", "You plugged Jay into Sample Coffee",
+and a **Plugs** stat on the profile (`User.plugsCount`, its own tolerant query).
 The blue camera button on a proof post opens `/checkin?businessId=&viaPostId=`. The new proof post stores `viaPostId`
 (server: someone else's `CHECK_IN` post at the same business, under 72 h old, else ignored). The original poster gets
 `USER_BROUGHT_IN` points and a `VIA_CHECKIN` notification. Posts show a "came from Ana's post" pill with the original's

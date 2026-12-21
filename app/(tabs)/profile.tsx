@@ -4,6 +4,7 @@ import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { getCityState } from "@/lib/address";
 import { formatTagLabel } from "@/lib/tagName";
+import { gql } from "@apollo/client";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
@@ -21,6 +22,17 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+// People you "plugged in": they checked in from one of your proof posts.
+// Its own query (errors ignored), so the profile still loads on a server without it.
+const MY_PLUGS = gql`
+  query MyPlugs {
+    me {
+      id
+      plugsCount
+    }
+  }
+`;
 
 interface MeData {
   me: {
@@ -66,6 +78,11 @@ export default function ProfileScreen() {
   const [now] = useState(() => Date.now());
 
   const { data, loading, refetch, networkStatus } = useQuery<MeData>(ME_QUERY, { notifyOnNetworkStatusChange: true });
+  const { data: plugsData, refetch: refetchPlugs } = useQuery<{ me: { id: string; plugsCount: number } | null }>(
+    MY_PLUGS,
+    { errorPolicy: "ignore" },
+  );
+  const plugs = plugsData?.me?.plugsCount ?? 0;
   const { data: bizData } = useQuery<BizTags>(ALL_BUSINESSES);
   const me = data?.me;
 
@@ -126,6 +143,7 @@ export default function ProfileScreen() {
             refreshing={networkStatus === 4}
             onRefresh={() => {
               refetch();
+              refetchPlugs();
             }}
             tintColor={C.txt3}
           />
@@ -161,6 +179,7 @@ export default function ProfileScreen() {
         <View style={styles.stats}>
           {[
             { n: (me?.points ?? 0).toLocaleString(), label: "Points" },
+            { n: String(plugs), label: "Plugs" },
             { n: String(checkins.length), label: "Check-ins" },
             { n: String(supported.length), label: "Businesses" },
             { n: String(streak), label: "Day streak" },
