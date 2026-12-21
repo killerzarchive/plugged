@@ -114,7 +114,7 @@ export default function BoardScreen() {
           </View>
         </View>
         {city && (
-          <View style={[styles.segment, { backgroundColor: C.card, borderColor: C.border }]}>
+          <View style={styles.segment}>
             {(["city", "everywhere"] as const).map((s) => {
               const active = scope === s;
               return (
@@ -125,12 +125,17 @@ export default function BoardScreen() {
                     setScope(s);
                   }}
                   activeOpacity={0.82}
-                  style={[styles.segmentItem, active && { backgroundColor: C.accent }]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={[
+                    styles.segmentItem,
+                    { backgroundColor: active ? C.accent : C.bg, borderColor: active ? C.accent : C.border },
+                  ]}
                 >
                   <Text
                     style={[
                       styles.segmentText,
-                      { color: active ? C.accentInv : C.txt3 },
+                      { color: active ? C.accentInv : 'white' },
                       active && styles.segmentTextActive,
                     ]}
                   >
@@ -260,16 +265,17 @@ const styles = StyleSheet.create({
   section: { fontFamily: "Roobert-Bold", fontSize: 22, letterSpacing: -0.6 },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
   liveDot: { width: 7, height: 7, borderRadius: 4 },
-  segment: {
-    flexDirection: "row",
-    borderWidth: layout.borderWidth,
-    borderRadius: 20,
-    padding: 4,
-    marginTop: 12,
+  // Two separate chips, like ChipRow: the chosen one white, the other outlined.
+  segment: { flexDirection: "row", gap: 8, marginTop: 12 },
+  segmentItem: {
+    flex: 1,
+    borderRadius: 24,
+    borderWidth: layout.borderWidth * 2,
+    paddingVertical: 10,
+    alignItems: "center",
   },
-  segmentItem: { flex: 1, borderRadius: 16, paddingVertical: 8, alignItems: "center" },
-  segmentText: { fontFamily: "Roobert-Medium", fontSize: 12 },
-  segmentTextActive: { fontFamily: "Roobert-SemiBold" },
+  segmentText: { fontFamily: "Roobert-Bold", fontSize: 14 },
+  segmentTextActive: { fontFamily: "Roobert-Bold" },
   podium: { marginTop: 6, marginBottom: 22 },
   row: {
     flexDirection: "row",
