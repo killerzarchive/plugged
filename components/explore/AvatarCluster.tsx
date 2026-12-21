@@ -1,11 +1,12 @@
 import { Avatar } from "@/components/ui/Avatar";
 import { useColors } from "@/contexts/theme";
+import { getAvatarColor } from "@/lib/avatarColor";
 import type { Supporter } from "@/lib/supporters";
 import React from "react";
 import { StyleSheet, Text, View, ViewStyle } from "react-native";
 
 export interface AvatarClusterProps {
-  business: { name: string; avatar?: string | null };
+  business: { id?: string | number; name: string; avatar?: string | null };
   /** People who checked in, most recent first, no duplicates. */
   people: Supporter[];
   style?: ViewStyle;
@@ -28,15 +29,18 @@ const MORE = { x: 64, y: 50, size: 34 };
 
 /**
  * The business in the middle with the people who support it gathered around.
- * Only real check-ins appear; with none, the business stands alone. Everything is a full circle.
+ * Only real check-ins appear; with none, the business stands alone. Everything is a full circle;
+ * faces without a photo get their own light colour (`getAvatarColor`).
  */
 export function AvatarCluster({ business, people, style }: AvatarClusterProps) {
   const C = useColors();
+  // Same colour as the business's Recommended card when it has no photo.
+  const bizColor = getAvatarColor(String(business.id ?? business.name));
 
   if (people.length === 0) {
     return (
       <View style={[styles.wrap, styles.solo, style]}>
-        <Avatar uri={business.avatar} name={business.name} size={72} radius={36} />
+        <Avatar uri={business.avatar} name={business.name} size={72} radius={36} color={bizColor} />
       </View>
     );
   }
@@ -55,7 +59,7 @@ export function AvatarCluster({ business, people, style }: AvatarClusterProps) {
     <View style={[styles.wrap, style]}>
       {shown.map((p, i) => (
         <View key={p.id} style={[styles.item, ring(SLOTS[i].x, SLOTS[i].y, FACE)]}>
-          <Avatar uri={p.pfp} name={p.name} size={FACE} radius={FACE / 2} />
+          <Avatar uri={p.pfp} name={p.name} size={FACE} radius={FACE / 2} color={getAvatarColor(String(p.id))} />
         </View>
       ))}
       {extra > 0 && (
@@ -66,7 +70,7 @@ export function AvatarCluster({ business, people, style }: AvatarClusterProps) {
         </View>
       )}
       <View style={[styles.item, ring(CENTER.x, CENTER.y, CENTER.size)]}>
-        <Avatar uri={business.avatar} name={business.name} size={CENTER.size} radius={CENTER.size / 2} />
+        <Avatar uri={business.avatar} name={business.name} size={CENTER.size} radius={CENTER.size / 2} color={bizColor} />
       </View>
     </View>
   );

@@ -12,6 +12,8 @@ export interface AvatarProps {
   radius?: number;
   /** Draws a ring around the avatar (e.g. someone with a live proof story). */
   active?: boolean;
+  /** Background behind the initial when there's no photo (e.g. `getAvatarColor(id)`); the initial turns black. */
+  color?: string;
 }
 
 /**
@@ -19,7 +21,15 @@ export interface AvatarProps {
  *
  * @example <Avatar uri={user.pfp} name={user.name} size={40} active />
  */
-export function Avatar({ uri, name, size = layout.avatarSm, style, active = false, radius: radiusProp }: AvatarProps) {
+export function Avatar({
+  uri,
+  name,
+  size = layout.avatarSm,
+  style,
+  active = false,
+  radius: radiusProp,
+  color,
+}: AvatarProps) {
   const C = useColors();
   const radius = radiusProp ?? squircle(size);
   const ringGap = 3;
@@ -32,10 +42,10 @@ export function Avatar({ uri, name, size = layout.avatarSm, style, active = fals
         <View
           style={[
             styles.fallback,
-            { width: size, height: size, borderRadius: radius, backgroundColor: C.card2, borderColor: C.border },
+            { width: size, height: size, borderRadius: radius, backgroundColor: color ?? C.card2, borderColor: color ?? C.border },
           ]}
         >
-          <Text style={[styles.initial, { fontSize: size * 0.4, color: C.txt }]}>
+          <Text style={[styles.initial, { fontSize: size * 0.4, color: color ? C.accentInv : C.txt }]}>
             {name ? name.charAt(0).toUpperCase() : "?"}
           </Text>
         </View>
