@@ -82,6 +82,12 @@ Following. Above the search: "• let's explore, Ana" on the left, the location 
 Recommended cards show today's check-in photos on the image (`LiveCheckins`: up to 3 rounded photos with blue live rings,
 then "+N"; tap opens the stories; nothing when no one checked in today). They end with `SupportersRow` (faces, "N supporters", "placed #N"); Near you cards show `RankPill`. No business-type tiles; search covers types.
 
+### Board
+`app/(tabs)/leaderboard.tsx`: a podium for the top three (`components/board/Podium.tsx`: first in the middle, raised,
+crowned, with a "N pts this week" pill; second left, third right), then rounded rows from #4 with the place in a
+coloured circle on the right. Place colours come from `rankColor()` in `lib/avatarColor.ts` (1 light yellow, 2 light purple,
+3 light orange, …); businesses without a photo use `getAvatarColor(id)`. No chart and no decoration.
+
 ### Ratings
 After a check-in, `app/checkin.tsx` offers an optional 1-5 star step (`createReview`, one review per person per business).
 A review is `verified` when its author has checked in there; verified reviews count in full and others at half

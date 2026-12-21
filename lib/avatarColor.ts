@@ -21,3 +21,11 @@ export function getAvatarColor(seed?: string | null): string {
   }
   return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 }
+
+/**
+ * A board place's colour: 1 light yellow (gold), 2 light purple, 3 light orange,
+ * then the rest of the palette in turn. Black text reads on all of them.
+ */
+export function rankColor(rank: number): string {
+  return AVATAR_COLORS[(Math.max(1, rank) + 2) % AVATAR_COLORS.length];
+}
