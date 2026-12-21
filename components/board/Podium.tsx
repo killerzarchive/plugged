@@ -24,7 +24,8 @@ const GAP = 3;
 
 /**
  * The week's top three: first in the middle, raised and crowned, second on the
- * left, third on the right. Rings and number badges are blue, the crown gold; first's points sit in an
+ * left, third on the right. First has the blue ring and badge and a gold crown; second and
+ * third are white; first's points sit in an
  * outlined pill with a blue dot, and every points label is white.
  *
  * @example <Podium top={entries.slice(0, 3)} />
@@ -47,8 +48,9 @@ function Place({ entry, rank }: { entry: PodiumEntry; rank: number }) {
   const C = useColors();
   const first = rank === 1;
   const size = first ? FIRST : OTHER;
-  // Everything on the podium is blue with white text: ring, crown, badge and pill.
-  const color = C.checkin;
+  // Blue marks first place only (ring, badge, the dot in its pill). Second and third are
+  // white like every other place number on the Board, so #1 is what you see first.
+  const color = first ? C.checkin : C.accent;
   const { business } = entry;
 
   return (
@@ -71,11 +73,10 @@ function Place({ entry, rank }: { entry: PodiumEntry; rank: number }) {
           radius={size / 2}
           color={getAvatarColor(String(business.id))}
         />
-        {/* Second and third: their points float on the top of the picture. */}
+        {/* Second and third: their points float on the top of the picture, no dot. */}
         {!first ? (
           <View style={styles.hover} pointerEvents="none">
             <View style={[styles.hoverPill, { backgroundColor: C.bg, borderColor: C.border }]}>
-              <View style={[styles.hoverDot, { backgroundColor: color }]} />
               <Text style={[styles.hoverText, { color: C.txt }]} numberOfLines={1}>
                 {entry.periodPoints.toLocaleString()} points
               </Text>
@@ -84,7 +85,7 @@ function Place({ entry, rank }: { entry: PodiumEntry; rank: number }) {
         ) : null}
       </View>
       <View style={[styles.badge, { backgroundColor: color, borderColor: C.bg }]}>
-        <Text style={[styles.badgeText, { color: C.txt }]}>{rank}</Text>
+        <Text style={[styles.badgeText, { color: first ? C.txt : C.accentInv }]}>{rank}</Text>
       </View>
       <Text style={[first ? styles.nameFirst : styles.name, { color: C.txt }]} numberOfLines={2}>
         {business.name}
@@ -152,12 +153,10 @@ const styles = StyleSheet.create({
   hoverPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
     height: 22,
     paddingHorizontal: 8,
     borderRadius: 11,
     borderWidth: StyleSheet.hairlineWidth * 2,
   },
-  hoverDot: { width: 5, height: 5, borderRadius: 3 },
   hoverText: { fontFamily: "Roobert-SemiBold", fontSize: 10.5, letterSpacing: -0.1 },
 });
