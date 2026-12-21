@@ -38,6 +38,9 @@ interface CreatedBusiness {
  * ("Can't find it?") and the map. With `?returnTo=checkin` it sends the user
  * straight back to check in at the business they just added.
  */
+/** Only these groups take new tags; Ownership, Offerings and Community are a fixed list on the server. */
+const OPEN_CAUSE_GROUPS: CauseTagGroup[] = ["PRACTICES", "SUPPORTS"];
+
 export default function AddBusinessScreen() {
   const C = useColors();
   const insets = useSafeAreaInsets();
@@ -50,8 +53,8 @@ export default function AddBusinessScreen() {
   const [selectedCauseTagIds, setSelectedCauseTagIds] = React.useState<string[]>([]);
   const { data: causeTagsData } = useQuery<{ causeTags: { id: string; name: string; icon?: string; group: CauseTagGroup }[] }>(CAUSE_TAGS);
   const causeTagOptions = React.useMemo(() => causeTagsData?.causeTags ?? [], [causeTagsData]);
-  // All 5 fixed groups, even ones with no tags yet, so an empty group
-  // still shows up with just an "Add tag" button.
+  // All 5 groups, even ones with no tags yet, so an empty Practices or
+  // Causes group still shows up with just an "Add tag" button.
   const tagsByGroup = React.useMemo(
     () => allCauseTagGroups().map((g) => ({ ...g, tags: causeTagOptions.filter((t) => t.group === g.group) })),
     [causeTagOptions],
@@ -319,13 +322,13 @@ export default function AddBusinessScreen() {
                             style={[styles.pill, { backgroundColor: active ? C.accent : C.card, borderColor: active ? C.accent : C.border }]}
                           >
                             <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: active ? C.accentInv : C.txt }}>
-                              {tag.icon ? `${tag.icon} ` : ""}{formatTagLabel(tag.name)}
+                              {formatTagLabel(tag.name)}
                             </Text>
                           </TouchableOpacity>
                         );
                       })}
 
-                      {addingTagToGroup === group ? (
+                      {!OPEN_CAUSE_GROUPS.includes(group) ? null : addingTagToGroup === group ? (
                         <View style={styles.inlineRow}>
                           <TextInput
                             value={newTagName}

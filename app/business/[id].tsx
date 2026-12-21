@@ -615,7 +615,7 @@ export default function BusinessPage() {
                         activeOpacity={0.82}
                         style={styles.tagPickerRow}
                       >
-                        <Text style={styles.tagPickerText}>{ct.icon ? `${ct.icon} ` : ""}{formatTagLabel(ct.name)}</Text>
+                        <Text style={styles.tagPickerText}>{formatTagLabel(ct.name)}</Text>
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -638,7 +638,7 @@ export default function BusinessPage() {
                       <View style={{ flex: 1 }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                           <View style={[styles.tagStatusDot, { backgroundColor: statusColor }]} />
-                          <Text style={styles.tagName}>{bt.tag.icon ? `${bt.tag.icon} ` : ""}{formatTagLabel(bt.tag.name)}</Text>
+                          <Text style={styles.tagName}>{formatTagLabel(bt.tag.name)}</Text>
                         </View>
                         <Text style={styles.tagMeta}>
                           {bt.status === "CONFIRMED" ? "Confirmed" : bt.status === "DISPUTED" ? "Disputed" : "Pending"} · {bt.confirmCount} confirm{bt.confirmCount !== 1 ? "s" : ""} · {bt.disputeCount} dispute{bt.disputeCount !== 1 ? "s" : ""}
