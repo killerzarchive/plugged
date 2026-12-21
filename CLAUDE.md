@@ -70,6 +70,15 @@ is focused (one at a time); posts have a sound toggle. Small thumbnails use `thu
 Stories play videos with sound for 10 s. The server deletes expired videos from the `posts` bucket hourly
 (`src/services/videoCleanup.ts`) once Render has `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 
+### Verified badge
+`lib/verified.ts` (`isVerified`) is the only rule: the owner claimed the business (`claimed`), or at least 3 different people
+checked in there and one cause tag is CONFIRMED. `<VerifiedBadge business>` (white check) shows after the name on proof
+posts, Recommended cards and business cards, and nowhere when the rule isn't met.
+
+### Explore tiles
+Two fixed rows (`CategoryGrid rows`): All + the five cause groups (`group:OWNERSHIP`…), then lists: Top this week
+(board rank, same query as Board), New (added in 30 days), Verified, Following. No business-type tiles; search covers types.
+
 ### Ratings
 After a check-in, `app/checkin.tsx` offers an optional 1-5 star step (`createReview`, one review per person per business).
 A review is `verified` when its author has checked in there; verified reviews count in full and others at half

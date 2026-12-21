@@ -1,4 +1,4 @@
-import { ALL_BUSINESSES, CAUSE_TAGS, ME_QUERY } from "@/app/apollo/queries/general";
+import { ALL_BUSINESSES, CAUSE_TAGS, LEADERBOARD_BUSINESSES_BY_POINTS, ME_QUERY } from "@/app/apollo/queries/general";
 import { BusinessCard, CardBusiness } from "@/components/explore/BusinessCard";
 import { CategoryGrid, CategoryItem } from "@/components/explore/CategoryGrid";
 import { ExploreMap, MapPlace } from "@/components/explore/ExploreMap";
@@ -6,19 +6,20 @@ import { FeatureBadge, FeatureCard } from "@/components/explore/FeatureCard";
 import { ChipRow } from "@/components/ui/ChipRow";
 import { LoadError } from "@/components/ui/LoadError";
 import { TabHeader, tabHeaderHeight } from "@/components/ui/TabHeader";
-import { businessMatchesCategory, deriveTopCategories, getCategoryIcon, titleCase } from "@/constants/businessCategories";
-import type { CauseTagGroup } from "@/constants/causeTagGroups";
-import { causeTagIcon } from "@/constants/causeIcons";
+import { allCauseTagGroups, type CauseTagGroup } from "@/constants/causeTagGroups";
+import { CAUSE_GROUP_ICONS } from "@/constants/causeIcons";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { useBusinessesWithCoords } from "@/hooks/useBusinessesWithCoords";
 import { useMyLocation } from "@/hooks/useMyLocation";
+import { boardEntries, BoardEntryLike, boardRanks } from "@/lib/board";
 import { haversineKm } from "@/lib/geo";
 import type { StoryLike } from "@/lib/proof";
 import { formatTagLabel } from "@/lib/tagName";
+import { isVerified } from "@/lib/verified";
 import { useQuery } from "@apollo/client/react";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { LayoutGrid, MapPin, Plus, Search, X } from "lucide-react-native";
+import { BadgeCheck, Heart, LayoutGrid, MapPin, Plus, Search, Sparkle, Trophy, X } from "lucide-react-native";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -39,10 +40,46 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 interface ExploreBusiness extends CardBusiness {
   ratings?: number | null;
   posts?: StoryLike[] | null;
+  createdAt?: string | null;
+  isFollowingBusiness?: boolean | null;
 }
 
-const MAX_CAUSES = 8;
-const MAX_CATEGORIES = 6;
+/** The bottom row of tiles: ways to browse, after the causes. */
+const LIST_TILES: CategoryItem[] = [
+  { id: "list:top", label: "Top this week", Icon: Trophy },
+  { id: "list:new", label: "New", Icon: Sparkle },
+  { id: "list:verified", label: "Verified", Icon: BadgeCheck },
+  { id: "list:following", label: "Following", Icon: Heart },
+];
+
+/** Whether a business belongs under the chosen tile ("group:OWNERSHIP", "list:new", …). */
+function matchesTopic(
+  b: ExploreBusiness,
+  topic: string | null,
+  ctx: { groupOfTag: Map<string, string>; rankById: Map<string, number>; now: number },
+): boolean {
+  if (!topic) return true;
+  if (topic.startsWith("group:")) {
+    const group = topic.slice("group:".length);
+    return liveTags(b).some((t) => ctx.groupOfTag.get(String(t.causeTagId)) === group);
+  }
+  switch (topic) {
+    case "list:top":
+      return ctx.rankById.has(String(b.id));
+    case "list:new":
+      return !!b.createdAt && ctx.now - new Date(b.createdAt).getTime() < NEW_DAYS * DAY_MS;
+    case "list:verified":
+      return isVerified(b);
+    case "list:following":
+      return !!b.isFollowingBusiness;
+    default:
+      return true;
+  }
+}
+
+/** "New" means added in the last this-many days. */
+const NEW_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_RECOMMENDED = 10;
 /** Top this many by check-ins this week get the "Top this week" badge. */
 const TOP_BADGES = 3;
@@ -99,35 +136,40 @@ export default function ExploreScreen() {
   const businesses = useMemo(() => data?.allBusinesses ?? [], [data]);
   const withCoords = useBusinessesWithCoords(businesses);
 
-  // "All", then the most-used causes, then business categories.
-  const categories = useMemo<CategoryItem[]>(() => {
-    const groupOf = new Map((causeData?.causeTags ?? []).map((t) => [String(t.id), t.group]));
-    const causes = new Map<string, { label: string; count: number }>();
-    for (const b of businesses) {
-      for (const t of liveTags(b)) {
-        const cur = causes.get(String(t.causeTagId));
-        if (cur) cur.count += 1;
-        else causes.set(String(t.causeTagId), { label: formatTagLabel(t.tag.name), count: 1 });
-      }
-    }
-    const causeItems = [...causes.entries()]
-      .sort((a, b) => b[1].count - a[1].count)
-      .slice(0, MAX_CAUSES)
-      .map(([id, c]) => {
-        const group = groupOf.get(id);
-        return { id: `cause:${id}`, label: titleCase(c.label), Icon: causeTagIcon(c.label, group) };
-      });
-    const asTyped = businesses.map((b) => ({ type: b.type ?? undefined }));
-    const categoryItems = deriveTopCategories(asTyped, MAX_CATEGORIES).map((c) => ({
-      id: `type:${c.value}`,
-      label: titleCase(c.value),
-      Icon: getCategoryIcon(c.value),
-    }));
-    return [{ id: null, label: "All", Icon: LayoutGrid }, ...causeItems, ...categoryItems];
-  }, [businesses, causeData]);
+  // The weekly board's order (same query and city as the Board tab), for "Top this week".
+  const { data: boardData } = useQuery<{ leaderboardBusinessesByPoints: BoardEntryLike[] }>(
+    LEADERBOARD_BUSINESSES_BY_POINTS,
+    { variables: { period: "7d", take: 100 } },
+  );
+  const rankById = useMemo(
+    () => boardRanks(boardEntries(boardData?.leaderboardBusinessesByPoints ?? [], city)),
+    [boardData, city],
+  );
+  // Which cause group each tag belongs to, for the group tiles.
+  const groupOfTag = useMemo(
+    () => new Map((causeData?.causeTags ?? []).map((t) => [String(t.id), t.group])),
+    [causeData],
+  );
+
+  // Top row: every cause group. Bottom row: lists (the board, new, verified, following).
+  const tileRows = useMemo<CategoryItem[][]>(
+    () => [
+      [
+        { id: null, label: "All", Icon: LayoutGrid },
+        ...allCauseTagGroups().map((g) => ({
+          id: `group:${g.group}`,
+          label: g.label,
+          Icon: CAUSE_GROUP_ICONS[g.group],
+        })),
+      ],
+      LIST_TILES,
+    ],
+    [],
+  );
   const chips = useMemo(
-    () => categories.filter((c) => c.id !== null).map((c) => ({ id: c.id as string, label: c.label, Icon: c.Icon })),
-    [categories],
+    () =>
+      tileRows.flat().filter((c) => c.id !== null).map((c) => ({ id: c.id as string, label: c.label, Icon: c.Icon })),
+    [tileRows],
   );
 
   const rows = useMemo(() => {
@@ -138,11 +180,7 @@ export default function ExploreScreen() {
     return businesses
       .filter((b) => {
         if (!matchesQuery(b, needle)) return false;
-        if (!topic) return true;
-        const value = topic.slice(topic.indexOf(":") + 1);
-        return topic.startsWith("cause:")
-          ? liveTags(b).some((t) => String(t.causeTagId) === value)
-          : businessMatchesCategory({ type: b.type ?? undefined }, value);
+        return matchesTopic(b, topic, { groupOfTag, rankById, now });
       })
       .map((business) => {
         const at = position.get(String(business.id));
@@ -153,13 +191,19 @@ export default function ExploreScreen() {
           week: (business.checkins ?? []).filter((c) => now - new Date(c.createdAt).getTime() < WEEK_MS).length,
         };
       })
-      // Causes you follow first; everything else is nearest first.
+      // The board in rank order, new ones newest first; otherwise causes you
+      // follow first and everything else nearest first.
       .sort(
         (a, b) =>
+          (topic === "list:top"
+            ? (rankById.get(String(a.business.id)) ?? 0) - (rankById.get(String(b.business.id)) ?? 0)
+            : topic === "list:new"
+              ? (b.business.createdAt ?? "").localeCompare(a.business.createdAt ?? "")
+              : 0) ||
           (topic ? 0 : Number(b.forYou) - Number(a.forYou)) ||
           (a.meters ?? Number.MAX_VALUE) - (b.meters ?? Number.MAX_VALUE),
       );
-  }, [businesses, withCoords, coords, meData, query, topic, now]);
+  }, [businesses, withCoords, coords, meData, query, topic, now, groupOfTag, rankById]);
 
   const filtering = !!query.trim() || !!topic;
 
@@ -271,7 +315,7 @@ export default function ExploreScreen() {
         <Text style={[styles.locationText, { color: C.txt }]} numberOfLines={1}>{city ?? "Near you"}</Text>
       </View>
       <View style={styles.searchRow}>{searchField(true)}</View>
-      <CategoryGrid items={categories} activeId={topic} onChange={setTopic} style={styles.grid} />
+      <CategoryGrid rows={tileRows} activeId={topic} onChange={setTopic} style={styles.grid} />
 
       {recommended.length > 0 ? (
         <>

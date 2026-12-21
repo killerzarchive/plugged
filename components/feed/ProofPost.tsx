@@ -3,6 +3,7 @@ import { ProofVideo } from "@/components/feed/ProofVideo";
 import { ViaPill } from "@/components/feed/ViaPill";
 import { CardBusiness } from "@/components/explore/BusinessCard";
 import { Avatar } from "@/components/ui/Avatar";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { Glass } from "@/components/ui/Glass";
 import { useColors } from "@/contexts/theme";
 import { getCityState } from "@/lib/address";
@@ -13,7 +14,7 @@ import { timeAgo } from "@/lib/time";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { BadgeCheck, Camera, Share as ShareIcon, Trophy, Unplug, Volume2, VolumeX } from "lucide-react-native";
+import { Camera, Share as ShareIcon, Trophy, Unplug, Volume2, VolumeX } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
 import { Alert, Image, Share, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
 
@@ -244,13 +245,7 @@ export function ProofPost({ post, now, active = false, style }: ProofPostProps) 
               <Text style={[styles.name, { color: C.txt }]} numberOfLines={1}>
                 {business.name}
               </Text>
-              <BadgeCheck
-                size={25}
-                color={C.accentInv}
-                fill={C.accent}
-                strokeWidth={2}
-                accessibilityLabel="Checked in with photo proof"
-              />
+              <VerifiedBadge business={business} size={25} />
             </View>
             {place ? (
               <View style={styles.placeRow}>

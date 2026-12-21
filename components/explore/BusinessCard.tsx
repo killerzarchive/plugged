@@ -3,6 +3,8 @@ import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { formatDistance } from "@/lib/proof";
 import { Supporter, uniqueSupporters } from "@/lib/supporters";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
+import { isVerified } from "@/lib/verified";
 import { formatTagLabel } from "@/lib/tagName";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
@@ -17,6 +19,8 @@ export interface CardBusiness {
   location?: { latitude?: number | null; longitude?: number | null; address?: string | null } | null;
   tags?: { causeTagId: string; status?: string | null; tag: { id: string; name: string } }[] | null;
   checkins?: { id: string; createdAt: string; user?: Supporter | null }[] | null;
+  /** Owner claimed it (approved). One route to the verified badge. */
+  claimed?: boolean | null;
 }
 
 export interface BusinessCardProps {
@@ -59,7 +63,16 @@ export function BusinessCard({ business, meters, style }: BusinessCardProps) {
             <Text style={[styles.kicker, { color: C.txt2 }]} numberOfLines={1}>{kicker}</Text>
           </View>
         ) : null}
-        <Text style={[styles.name, { color: C.txt }]} numberOfLines={2}>{business.name}</Text>
+        {/* The badge sits inline, right after the last word, even when the name wraps. */}
+        <Text style={[styles.name, { color: C.txt }]} numberOfLines={2}>
+          {business.name}
+          {isVerified(business) ? (
+            <Text>
+              {" "}
+              <VerifiedBadge business={business} size={16} style={styles.inlineBadge} />
+            </Text>
+          ) : null}
+        </Text>
         <Text style={[styles.meta, { color: C.txt2 }]} numberOfLines={1}>
           {[meters != null ? formatDistance(meters) : null, support].filter(Boolean).join(" · ")}
         </Text>
@@ -86,6 +99,7 @@ const styles = StyleSheet.create({
   kickerRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   kickerDot: { width: 7, height: 7, borderRadius: 4 },
   kicker: { fontFamily: "Roobert-Medium", fontSize: 13, flexShrink: 1 },
-  name: { fontFamily: "Roobert-Bold", fontSize: 18, lineHeight: 23, letterSpacing: -0.4 },
+  inlineBadge: { transform: [{ translateY: 2 }] },
+  name: { flexShrink: 1, fontFamily: "Roobert-Bold", fontSize: 18, lineHeight: 23, letterSpacing: -0.4 },
   meta: { fontFamily: "Roobert-Regular", fontSize: 13 },
 });

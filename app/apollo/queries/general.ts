@@ -506,6 +506,7 @@ export const ALL_BUSINESSES = gql`
       name
       avatar
       createdAt
+      claimed
       description
       type
       tags {

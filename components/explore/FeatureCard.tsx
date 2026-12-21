@@ -1,5 +1,6 @@
 import type { CardBusiness } from "@/components/explore/BusinessCard";
 import { Glass } from "@/components/ui/Glass";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { getAvatarColor } from "@/lib/avatarColor";
@@ -72,6 +73,7 @@ export function FeatureCard({ business, rating, meters, checkinsThisWeek, badge,
 
       <View style={styles.titleRow}>
         <Text style={[styles.name, { color: C.txt }]} numberOfLines={1}>{business.name}</Text>
+        <VerifiedBadge business={business} size={18} style={styles.badgeAfterName} />
         {rating && rating > 0 ? (
           <View style={styles.rating} accessibilityLabel={`Rated ${rating} out of 5`}>
             <Star size={14} color={C.txt} fill={C.txt} strokeWidth={0} />
@@ -110,7 +112,9 @@ const styles = StyleSheet.create({
   // On the photo, so white in every theme (like the cause pill on proof posts).
   badgeText: { fontFamily: "Roobert-SemiBold", fontSize: 12, letterSpacing: -0.1, color: "#FFFFFF" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10 },
-  name: { flex: 1, fontFamily: "Roobert-Bold", fontSize: 17, letterSpacing: -0.4 },
+  name: { flexShrink: 1, fontFamily: "Roobert-Bold", fontSize: 17, letterSpacing: -0.4 },
+  // Pushes the rating to the right edge, after the name and badge.
+  badgeAfterName: { marginRight: "auto" },
   rating: { flexDirection: "row", alignItems: "center", gap: 4 },
   ratingText: { fontFamily: "Roobert-SemiBold", fontSize: 14 },
   sub: { fontFamily: "Roobert-Regular", fontSize: 13, marginTop: 3 },
