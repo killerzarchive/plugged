@@ -223,7 +223,7 @@ export default function BoardScreen() {
                     {/* Any other tags as a count, outlined so the row keeps one blue item. */}
                     {moreTags > 0 ? (
                       <View
-                        style={[styles.moreTags, { borderColor: C.border }]}
+                        style={[styles.moreTags, { backgroundColor: C.checkin }]}
                         accessibilityLabel={`${moreTags} more cause${moreTags === 1 ? "" : "s"}`}
                       >
                         <Text style={[styles.tagText, { color: C.txt }]}>+{moreTags}</Text>
