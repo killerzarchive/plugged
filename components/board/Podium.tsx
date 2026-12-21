@@ -82,7 +82,7 @@ function Place({ entry, rank }: { entry: PodiumEntry; rank: number }) {
         // Outlined, with Home's blue dot before the white text.
         <View style={[styles.pill, { borderColor: C.border }]}>
           <View style={[styles.pillDot, { backgroundColor: color }]} />
-          <Text style={[styles.pillText, { color: C.txt }]}>{entry.periodPoints.toLocaleString()} points this week</Text>
+          <Text style={[styles.pillText, { color: C.txt }]}>{entry.periodPoints.toLocaleString()} points</Text>
         </View>
       ) : (
         <Text style={[styles.points, { color: C.txt }]}>{entry.periodPoints.toLocaleString()} points</Text>
