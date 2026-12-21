@@ -15,7 +15,7 @@ export interface AvatarClusterProps {
 // separated by a black ring.
 const WIDTH = 102;
 const HEIGHT = 88;
-const RING = 3;
+const RING = 4;
 const FACE = 34;
 const CENTER = { x: 28, y: 20, size: 50 };
 const SLOTS = [
