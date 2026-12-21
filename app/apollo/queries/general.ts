@@ -556,9 +556,13 @@ export const ALL_BUSINESSES = gql`
           name
           pfp
         }
+        mediaType
+        poster
         via {
           id
           media
+          mediaType
+          poster
           author {
             id
             name

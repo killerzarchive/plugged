@@ -61,6 +61,15 @@ The pill (`components/feed/ViaPill.tsx`) also shows in the story viewer and on y
 `viaName`/`viaMedia` params and a "Checking in from Ana's post" card. Only a check-in with a photo credits the post.
 Production adds the `Post.viaPostId` column at server start (`src/services/viaSql.ts`), since its database is only reachable from Render.
 
+### Proof videos
+Proof can be a photo or a video of up to 10 s (`MAX_VIDEO_S`), camera only (`takeProofVideo`, medium quality).
+`/checkin` has a Photo / Video switch; a video uploads a still frame first (`expo-video-thumbnails`), then the clip with
+a progress bar (`uploadPostMediaWithProgress`, XHR to Supabase Storage). Posts carry `mediaType: "VIDEO"` and `poster`.
+`ProofVideo` (expo-video) plays muted and looping only while `active`: on Home that's the post on screen while the tab
+is focused (one at a time); posts have a sound toggle. Small thumbnails use `thumbnailOf(post)` (the poster for videos).
+Stories play videos with sound for 10 s. The server deletes expired videos from the `posts` bucket hourly
+(`src/services/videoCleanup.ts`) once Render has `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+
 ### Ratings
 After a check-in, `app/checkin.tsx` offers an optional 1-5 star step (`createReview`, one review per person per business).
 A review is `verified` when its author has checked in there; verified reviews count in full and others at half

@@ -7,6 +7,9 @@ export interface CheckinSlide {
   author?: Supporter | null;
   /** The proof photo, only while it's within its 24 hours. */
   media: string | null;
+  /** "VIDEO" when `media` is a proof video, with `poster` as its still frame. */
+  mediaType?: string | null;
+  poster?: string | null;
   /** The post that brought this person here ("came from Ana's post"). */
   via?: ProofPostVia | null;
 }
@@ -14,6 +17,8 @@ export interface CheckinSlide {
 export interface ProofPostVia {
   id: string;
   media?: string | null;
+  mediaType?: string | null;
+  poster?: string | null;
   author?: { id: string; name: string } | null;
 }
 
@@ -29,6 +34,8 @@ interface ProofPost {
   media?: string | null;
   createdAt?: string | null;
   author?: Supporter | null;
+  mediaType?: string | null;
+  poster?: string | null;
   via?: ProofPostVia | null;
 }
 
@@ -39,7 +46,15 @@ const PROOF_WINDOW_MS = 30 * 60 * 1000;
 export function photoSlides(posts: ProofPost[], now: number): CheckinSlide[] {
   return posts
     .filter((p) => isLiveStory(p, now))
-    .map((p) => ({ id: `post-${p.id}`, createdAt: p.createdAt!, author: p.author, media: p.media!, via: p.via ?? null }))
+    .map((p) => ({
+      id: `post-${p.id}`,
+      createdAt: p.createdAt!,
+      author: p.author,
+      media: p.media!,
+      mediaType: p.mediaType ?? null,
+      poster: p.poster ?? null,
+      via: p.via ?? null,
+    }))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
@@ -68,6 +83,8 @@ export function allCheckinSlides(
         createdAt: c.createdAt,
         author: c.user,
         media: photo?.media ?? null,
+        mediaType: photo?.mediaType ?? null,
+        poster: photo?.poster ?? null,
         via: photo?.via ?? null,
       };
     });

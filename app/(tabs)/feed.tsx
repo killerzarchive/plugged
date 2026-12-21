@@ -15,12 +15,13 @@ import { haversineKm } from "@/lib/geo";
 import { isLiveStory } from "@/lib/proof";
 import { useQuery } from "@apollo/client/react";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { ChevronRight, MapPin } from "lucide-react-native";
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  ListViewToken,
   RefreshControl,
   StatusBar,
   StyleSheet,
@@ -38,9 +39,20 @@ interface Business extends CardBusiness {
     media?: string | null;
     createdAt?: string | null;
     author?: { id: string; name: string; pfp?: string | null } | null;
-    via?: { id: string; media?: string | null; author?: { id: string; name: string } | null } | null;
+    mediaType?: string | null;
+    poster?: string | null;
+    via?: {
+      id: string;
+      media?: string | null;
+      mediaType?: string | null;
+      poster?: string | null;
+      author?: { id: string; name: string } | null;
+    } | null;
   }[] | null;
 }
+
+/** A post counts as on screen (and plays its video) when most of it is showing. */
+const VIEWABILITY = { itemVisiblePercentThreshold: 60 };
 
 const CAUSE_CHIPS = allCauseTagGroups().map((g) => ({
   id: g.group as string,
@@ -60,6 +72,14 @@ export default function HomeScreen() {
   const where = city ?? (coords ? "Near you" : "Location off");
   const [group, setGroup] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  // The one post on screen plays its video; none play while you're on another tab.
+  const focused = useIsFocused();
+  const [visibleId, setVisibleId] = useState<string | null>(null);
+  // FlatList needs this to stay the same function, so it only sets state.
+  const onViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+    const first = viewableItems[0]?.item as ProofPostData | undefined;
+    setVisibleId(first ? String(first.id) : null);
+  }, []);
 
   const { data, error, refetch, networkStatus } = useQuery<{ allBusinesses: Business[] }>(ALL_BUSINESSES, {
     notifyOnNetworkStatusChange: true,
@@ -119,6 +139,8 @@ export default function HomeScreen() {
         posts.push({
           id: String(p.id),
           media: p.media,
+          mediaType: p.mediaType ?? null,
+          poster: p.poster ?? null,
           createdAt: p.createdAt,
           author: p.author,
           business: b,
@@ -161,10 +183,13 @@ export default function HomeScreen() {
       <StatusBar barStyle={C.statusBar} />
       <TabHeader title="plugged" dot />
       <View style={styles.greeting}>
-        <Text style={[styles.welcome, { color: C.txt2 }]} numberOfLines={1}>
-          welcome back{firstName ? ", " : ""}
-          {firstName ? <Text style={[styles.welcomeName, { color: C.txt }]}>{firstName}</Text> : null}
-        </Text>
+        <View style={styles.welcomeRow}>
+          <View style={[styles.welcomeDot, { backgroundColor: C.checkin }]} />
+          <Text style={[styles.welcome, { color: C.txt2 }]} numberOfLines={1}>
+            welcome back{firstName ? ", " : ""}
+            {firstName ? <Text style={[styles.welcomeName, { color: C.txt }]}>{firstName}</Text> : null}
+          </Text>
+        </View>
         <TouchableOpacity
           onPress={refresh}
           activeOpacity={0.82}
@@ -182,7 +207,9 @@ export default function HomeScreen() {
         <FlatList
           data={feed}
           keyExtractor={(p) => p.id}
-          renderItem={({ item }) => <ProofPost post={item} now={now} />}
+          renderItem={({ item }) => <ProofPost post={item} now={now} active={focused && item.id === visibleId} />}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={VIEWABILITY}
           // Each post holds a live map, so keep few off-screen posts mounted.
           initialNumToRender={3}
           windowSize={5}
@@ -235,6 +262,9 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   welcome: { flexShrink: 1, fontFamily: "Roobert-Medium", fontSize: 20, letterSpacing: -0.5 },
+  welcomeRow: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
+  // Nudged down to the middle of the lowercase letters, not the line box.
+  welcomeDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
   welcomeName: { fontFamily: "Roobert-Bold" },
   location: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 0, maxWidth: "45%" },
   locationText: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 14, letterSpacing: -0.2 },

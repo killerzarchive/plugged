@@ -22,7 +22,7 @@ const INK = "#FFFFFF";
 export function ViaPill({ name, media, style }: ViaPillProps) {
   const first = name?.trim().split(/\s+/)[0] || "someone";
   return (
-    <Glass style={[styles.pill, ...(media ? [] : [styles.pillNoThumb]), ...(style ? [style] : [])]} radius={14} intensity={40}>
+    <Glass edgeHighlight={false} style={[styles.pill, ...(media ? [] : [styles.pillNoThumb]), ...(style ? [style] : [])]} radius={14} intensity={40}>
       {media ? <Image source={{ uri: media }} style={styles.thumb} resizeMode="cover" /> : null}
       <Text style={styles.text} numberOfLines={1}>
         plugged in by <Text style={styles.name}>{first}</Text>

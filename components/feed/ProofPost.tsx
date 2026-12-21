@@ -1,24 +1,28 @@
 import { MiniMap } from "@/components/feed/MiniMap";
+import { ProofVideo } from "@/components/feed/ProofVideo";
 import { ViaPill } from "@/components/feed/ViaPill";
 import { CardBusiness } from "@/components/explore/BusinessCard";
 import { Avatar } from "@/components/ui/Avatar";
 import { Glass } from "@/components/ui/Glass";
 import { useColors } from "@/contexts/theme";
 import { getCityState } from "@/lib/address";
-import { formatDistance } from "@/lib/proof";
+import { formatDistance, isVideo, thumbnailOf } from "@/lib/proof";
 import { uniqueSupporters } from "@/lib/supporters";
 import { formatTagLabel } from "@/lib/tagName";
 import { timeAgo } from "@/lib/time";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { BadgeCheck, Camera, Share as ShareIcon, Trophy } from "lucide-react-native";
-import React, { useMemo } from "react";
+import { BadgeCheck, Camera, Share as ShareIcon, Trophy, Unplug, Volume2, VolumeX } from "lucide-react-native";
+import React, { useMemo, useState } from "react";
 import { Alert, Image, Share, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
 
 export interface ProofPostData {
   id: string;
   media: string;
+  /** "VIDEO" for a proof video (with `poster` as its still frame); otherwise a photo. */
+  mediaType?: string | null;
+  poster?: string | null;
   createdAt: string;
   author?: { id: string; name: string; pfp?: string | null } | null;
   business: CardBusiness;
@@ -29,12 +33,20 @@ export interface ProofPostData {
   /** Place on this week's board, if the business is on it. */
   rank?: number | null;
   /** The post that brought this person here. `media` is null once that story has expired. */
-  via?: { id: string; media?: string | null; author?: { id: string; name: string } | null } | null;
+  via?: {
+    id: string;
+    media?: string | null;
+    mediaType?: string | null;
+    poster?: string | null;
+    author?: { id: string; name: string } | null;
+  } | null;
 }
 
 export interface ProofPostProps {
   post: ProofPostData;
   now: number;
+  /** A video plays only while its post is the one on screen. */
+  active?: boolean;
   style?: ViewStyle;
 }
 
@@ -51,8 +63,10 @@ const FACES = 3;
  *
  * @example <ProofPost post={p} now={Date.now()} />
  */
-export function ProofPost({ post, now, style }: ProofPostProps) {
+export function ProofPost({ post, now, active = false, style }: ProofPostProps) {
   const C = useColors();
+  const video = isVideo(post);
+  const [muted, setMuted] = useState(true);
   const { author, business } = post;
   const supporters = useMemo(() => uniqueSupporters(business.checkins), [business.checkins]);
 
@@ -83,7 +97,7 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
         viaPostId: String(post.id),
         // Shown on the check-in screen ("checking in from Ana's post").
         viaName: author?.name ?? "",
-        viaMedia: post.media,
+        viaMedia: thumbnailOf(post) ?? "",
       },
     });
   }
@@ -108,10 +122,14 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
           }}
           activeOpacity={0.9}
           accessibilityRole="imagebutton"
-          accessibilityLabel={`Proof photo from ${business.name}`}
+          accessibilityLabel={`Proof ${video ? "video" : "photo"} from ${business.name}`}
           style={StyleSheet.absoluteFill}
         >
-          <Image source={{ uri: post.media }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          {video ? (
+            <ProofVideo uri={post.media} poster={post.poster} active={active} muted={muted} />
+          ) : (
+            <Image source={{ uri: post.media }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          )}
           <LinearGradient colors={SCRIM} style={styles.scrim} />
         </TouchableOpacity>
 
@@ -126,14 +144,14 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
                   : formatTagLabel(cause.tag.name)
               }
             >
-              <Glass style={styles.cause} radius={20} intensity={40}>
+              <Glass edgeHighlight={false} style={styles.cause} radius={20} intensity={10}>
                 <View style={[styles.causeDot, { backgroundColor: C.checkin }]} />
                 <Text style={styles.causeText} numberOfLines={1}>
-                  {formatTagLabel(cause.tag.name)}
+                   - #{(cause.tag.name)}
                 </Text>
               </Glass>
               {moreCauses > 0 ? (
-                <Glass style={styles.more} radius={20} intensity={40}>
+                <Glass edgeHighlight={false} style={styles.more} radius={20} intensity={10}>
                   <Text style={styles.causeText}>+{moreCauses}</Text>
                 </Glass>
               ) : null}
@@ -158,7 +176,6 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
               accessibilityLabel={`Plug in: check in at ${business.name}`}
               style={[styles.plugIn, { backgroundColor: C.checkin }]}
             >
-              <Camera size={17} color={C.onCheckin} strokeWidth={2.2} />
               <Text style={[styles.plugInText, { color: C.onCheckin }]}>plug in</Text>
             </TouchableOpacity>
           </View>
@@ -176,7 +193,7 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
               accessibilityRole="button"
               accessibilityLabel={`Plugged in by ${post.via.author?.name ?? "someone"}`}
             >
-              <ViaPill name={post.via.author?.name} media={post.via.media} />
+              <ViaPill name={post.via.author?.name} media={thumbnailOf(post.via)} />
             </TouchableOpacity>
           ) : null}
           <TouchableOpacity
@@ -195,7 +212,28 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
             </View>
           </TouchableOpacity>
           </View>
-          {post.coords ? <MiniMap name={business.name} lat={post.coords.lat} lng={post.coords.lng} /> : null}
+          <View style={styles.bottomRight} pointerEvents="box-none">
+            {video ? (
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setMuted((m) => !m);
+                }}
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel={muted ? "Turn sound on" : "Turn sound off"}
+              >
+                <Glass edgeHighlight={false} radius={17} intensity={10} style={styles.sound}>
+                  {muted ? (
+                    <VolumeX size={16} color={ON_PHOTO_BG} strokeWidth={2.2} />
+                  ) : (
+                    <Volume2 size={16} color={ON_PHOTO_BG} strokeWidth={2.2} />
+                  )}
+                </Glass>
+              </TouchableOpacity>
+            ) : null}
+            {post.coords ? <MiniMap name={business.name} lat={post.coords.lat} lng={post.coords.lng} /> : null}
+          </View>
         </View>
       </View>
 
@@ -267,7 +305,7 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
 }
 
 const styles = StyleSheet.create({
-  post: { marginHorizontal: 16, marginBottom: 48 },
+  post: { marginHorizontal: 16, marginBottom: 30, marginTop: 20 },
   photo: {
     width: "100%",
     aspectRatio: 1,
@@ -343,6 +381,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   authorText: { flexShrink: 1 },
+  bottomRight: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  sound: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
   bottomLeft: { flexShrink: 1, gap: 10, alignItems: "flex-start" },
   authorKicker: {
     fontFamily: "Roobert-Medium",

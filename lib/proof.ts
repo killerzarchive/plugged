@@ -27,10 +27,28 @@ export const PROOF_POST_TYPE = "CHECK_IN";
  */
 export const VIA_WINDOW_MS = 72 * 60 * 60 * 1000;
 
+/** Longest proof video, in seconds. */
+export const MAX_VIDEO_S = 10;
+
 export interface StoryLike {
   type?: string | null;
   media?: string | null;
   createdAt?: string | null;
+  /** "VIDEO" for a proof video; anything else is a photo. */
+  mediaType?: string | null;
+  /** A video's still frame. */
+  poster?: string | null;
+}
+
+/** True when this proof is a video. */
+export function isVideo(post: { mediaType?: string | null } | null | undefined): boolean {
+  return post?.mediaType === "VIDEO";
+}
+
+/** The picture to show for small thumbnails: a photo itself, or a video's still frame. */
+export function thumbnailOf(post: StoryLike | null | undefined): string | null {
+  if (!post) return null;
+  return (isVideo(post) ? post.poster : post.media) ?? null;
 }
 
 /** True for a proof photo posted within the last 24 hours. */
@@ -50,6 +68,24 @@ export type ProofPhotoResult =
   | { status: "ok"; uri: string }
   | { status: "cancelled" }
   | { status: "denied" };
+
+/**
+ * Records a proof video of up to MAX_VIDEO_S seconds with the camera — never
+ * the library — at medium quality to keep uploads small.
+ */
+export async function takeProofVideo(): Promise<ProofPhotoResult> {
+  const perm = await ImagePicker.requestCameraPermissionsAsync();
+  if (!perm.granted) return { status: "denied" };
+  // Sound is part of the clip; the camera asks for the microphone itself on first use.
+  const result = await ImagePicker.launchCameraAsync({
+    mediaTypes: ["videos"],
+    videoMaxDuration: MAX_VIDEO_S,
+    videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium,
+    allowsEditing: false,
+  });
+  if (result.canceled || !result.assets?.[0]?.uri) return { status: "cancelled" };
+  return { status: "ok", uri: result.assets[0].uri };
+}
 
 /**
  * Opens the camera — never the photo library — so proof is taken on the

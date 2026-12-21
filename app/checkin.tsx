@@ -2,6 +2,7 @@ import { CREATE_CHECKIN, CREATE_POST, CREATE_REVIEW } from "@/app/apollo/mutatio
 import { ALL_BUSINESSES } from "@/app/apollo/queries/general";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
+import { ProofVideo } from "@/components/feed/ProofVideo";
 import { ViaPill } from "@/components/feed/ViaPill";
 import { LoadError } from "@/components/ui/LoadError";
 import { useBusinessesWithCoords } from "@/hooks/useBusinessesWithCoords";
@@ -11,11 +12,14 @@ import {
   formatDistance,
   PROOF_POST_TYPE,
   takeProofPhoto,
+  takeProofVideo,
+  MAX_VIDEO_S,
 } from "@/lib/proof";
-import { uploadPostMedia } from "@/lib/uploadPostMedia";
+import { uploadPostMedia, uploadPostMediaWithProgress } from "@/lib/uploadPostMedia";
 import { useMutation, useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
+import * as VideoThumbnails from "expo-video-thumbnails";
 import { router, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
@@ -28,6 +32,7 @@ import {
   Search,
   Star,
   Store,
+  Video,
   X,
 } from "lucide-react-native";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -79,6 +84,10 @@ export default function CheckInScreen() {
   const fromPost = !!params.viaPostId && !!params.businessId && params.businessId === selectedId;
   const viaFirst = params.viaName?.trim().split(/\s+/)[0] || "someone";
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  // Proof is a photo or a short video; photoUri holds whichever was taken.
+  const [proofKind, setProofKind] = useState<"photo" | "video">("photo");
+  // Video upload progress, 0 to 1 (null when not uploading a video).
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [postedStory, setPostedStory] = useState(false);
   const [stars, setStars] = useState(0);
@@ -162,12 +171,12 @@ export default function CheckInScreen() {
   async function handleTakePhoto() {
     Haptics.selectionAsync();
     try {
-      const res = await takeProofPhoto();
+      const res = proofKind === "video" ? await takeProofVideo() : await takeProofPhoto();
       if (res.status === "ok") setPhotoUri(res.uri);
       else if (res.status === "denied") {
         Alert.alert(
           "Camera access needed",
-          "Proof photos are taken with your camera. Allow camera access for Plugged in Settings.",
+          "Proof is taken with your camera. Allow camera access for Plugged in Settings.",
           [
             { text: "Cancel", style: "cancel" },
             { text: "Open Settings", onPress: () => Linking.openSettings() },
@@ -190,15 +199,26 @@ export default function CheckInScreen() {
       // The server re-checks the 200 m rule with these coordinates.
       await createCheckIn({ variables: { businessId, latitude: me?.lat, longitude: me?.lng } });
       if (withProof && photoUri) {
-        const { publicUrl } = await uploadPostMedia(photoUri);
+        let media: string;
+        let poster: string | null = null;
+        if (proofKind === "video") {
+          // A still frame first (small), then the clip with progress.
+          setUploadProgress(0);
+          const frame = await VideoThumbnails.getThumbnailAsync(photoUri, { time: 300, quality: 0.6 });
+          poster = (await uploadPostMedia(frame.uri)).publicUrl;
+          media = (await uploadPostMediaWithProgress(photoUri, setUploadProgress)).publicUrl;
+        } else {
+          media = (await uploadPostMedia(photoUri)).publicUrl;
+        }
         await createPost({
           variables: {
             businessId,
             data: {
               title: `Supported ${selected.name}`,
               type: PROOF_POST_TYPE,
-              media: publicUrl,
+              media,
               published: true,
+              ...(proofKind === "video" ? { mediaType: "VIDEO", poster } : {}),
               ...(viaPostId ? { viaPostId } : {}),
             },
           },
@@ -212,6 +232,7 @@ export default function CheckInScreen() {
       Alert.alert("Check-in failed", e instanceof Error ? e.message : "Please try again.");
     } finally {
       setSubmitting(false);
+      setUploadProgress(null);
     }
   }
 
@@ -391,7 +412,7 @@ export default function CheckInScreen() {
                       {viaFirst} plugged you in
                     </Text>
                     <Text style={[styles.viaSub, { color: C.txt3 }]} numberOfLines={2}>
-                      Post a proof photo so {viaFirst} gets the credit
+                      Post a proof photo or video so {viaFirst} gets the credit
                     </Text>
                   </View>
                 </View>
@@ -420,9 +441,39 @@ export default function CheckInScreen() {
                 )}
               </View>
 
+              <View style={[styles.kindRow, { backgroundColor: C.card }]}>
+                {(["photo", "video"] as const).map((k) => {
+                  const on = proofKind === k;
+                  return (
+                    <TouchableOpacity
+                      key={k}
+                      onPress={() => {
+                        if (on) return;
+                        Haptics.selectionAsync();
+                        setProofKind(k);
+                        setPhotoUri(null);
+                      }}
+                      activeOpacity={0.82}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: on }}
+                      style={[styles.kind, on && { backgroundColor: C.accent }]}
+                    >
+                      {k === "photo" ? (
+                        <Camera size={14} color={on ? C.accentInv : C.txt2} strokeWidth={2.2} />
+                      ) : (
+                        <Video size={14} color={on ? C.accentInv : C.txt2} strokeWidth={2.2} />
+                      )}
+                      <Text style={[styles.kindText, { color: on ? C.accentInv : C.txt2 }]}>
+                        {k === "photo" ? "Photo" : `Video · ${MAX_VIDEO_S}s`}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
               <TouchableOpacity
                 onPress={handleTakePhoto}
-                disabled={!inRange}
+                disabled={!inRange || submitting}
                 activeOpacity={0.85}
                 style={[
                   styles.photoBox,
@@ -431,7 +482,11 @@ export default function CheckInScreen() {
               >
                 {photoUri ? (
                   <>
-                    <Image source={{ uri: photoUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    {proofKind === "video" ? (
+                      <ProofVideo uri={photoUri} active />
+                    ) : (
+                      <Image source={{ uri: photoUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    )}
                     {fromPost ? (
                       <ViaPill name={params.viaName} media={params.viaMedia} style={styles.photoVia} />
                     ) : null}
@@ -442,17 +497,41 @@ export default function CheckInScreen() {
                   </>
                 ) : (
                   <View style={styles.photoEmpty}>
-                    <Camera size={30} color={C.txt} strokeWidth={1.5} />
-                    <Text style={[styles.photoTitle, { color: C.txt }]}>Take a proof photo</Text>
+                    {proofKind === "video" ? (
+                      <Video size={30} color={C.txt} strokeWidth={1.5} />
+                    ) : (
+                      <Camera size={30} color={C.txt} strokeWidth={1.5} />
+                    )}
+                    <Text style={[styles.photoTitle, { color: C.txt }]}>
+                      {proofKind === "video" ? "Record a proof video" : "Take a proof photo"}
+                    </Text>
                     <Text style={[styles.photoSub, { color: C.txt3 }]}>
-                      Your bag, receipt or what you bought
+                      {proofKind === "video"
+                        ? `Up to ${MAX_VIDEO_S} seconds of the food, the shop or what you bought`
+                        : "Your bag, receipt or what you bought"}
                     </Text>
                   </View>
                 )}
               </TouchableOpacity>
               <Text style={[styles.tip, { color: C.txt3 }]}>
-                Camera only. Cover card numbers on receipts. Your photo is visible for 24 hours.
+                Camera only. Cover card numbers on receipts. Your {proofKind} is visible for 24 hours.
               </Text>
+
+              {uploadProgress != null ? (
+                <View style={styles.progressWrap} accessibilityLabel={`Uploading ${Math.round(uploadProgress * 100)}%`}>
+                  <View style={[styles.progressTrack, { backgroundColor: C.card2 }]}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        { backgroundColor: C.checkin, width: `${Math.round(uploadProgress * 100)}%` },
+                      ]}
+                    />
+                  </View>
+                  <Text style={[styles.progressText, { color: C.txt3 }]}>
+                    Uploading video… {Math.round(uploadProgress * 100)}%
+                  </Text>
+                </View>
+              ) : null}
 
               <View style={styles.flex} />
 
@@ -702,6 +781,21 @@ const styles = StyleSheet.create({
   viaTitle: { fontFamily: "Roobert-SemiBold", fontSize: 14, letterSpacing: -0.2 },
   viaSub: { fontFamily: "Roobert-Regular", fontSize: 12, marginTop: 2 },
   photoVia: { position: "absolute", left: 12, bottom: 12, maxWidth: "70%" },
+  kindRow: { flexDirection: "row", padding: 3, borderRadius: 14, gap: 3 },
+  kind: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    height: 34,
+    borderRadius: 11,
+  },
+  kindText: { fontFamily: "Roobert-SemiBold", fontSize: 13 },
+  progressWrap: { gap: 6 },
+  progressTrack: { height: 4, borderRadius: 2, overflow: "hidden" },
+  progressFill: { height: 4, borderRadius: 2 },
+  progressText: { fontFamily: "Roobert-Medium", fontSize: 12 },
   photoBox: {
     height: 300,
     borderRadius: layout.cardRadiusLg,

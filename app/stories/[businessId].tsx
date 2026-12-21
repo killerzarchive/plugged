@@ -1,6 +1,7 @@
+import { ProofVideo } from "@/components/feed/ProofVideo";
 import { ViaPill } from "@/components/feed/ViaPill";
 import { allCheckinSlides, photoSlides, ProofPostVia } from "@/lib/checkinSlides";
-import { storyHoursLeft } from "@/lib/proof";
+import { isVideo, MAX_VIDEO_S, storyHoursLeft, thumbnailOf } from "@/lib/proof";
 import { layout, squircle } from "@/constants/layout";
 import { timeAgo } from "@/lib/time";
 import { gql } from "@apollo/client";
@@ -34,6 +35,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 const INK = "#FFFFFF";
 const INK_DIM = "rgba(255,255,255,0.6)";
 const STORY_MS = 5000;
+/** A proof video gets its full length on screen. */
+const VIDEO_STORY_MS = MAX_VIDEO_S * 1000;
 /** Most check-ins shown at once, so the progress bars stay readable. */
 const MAX_CHECKINS = 30;
 
@@ -50,7 +53,9 @@ const STORIES_QUERY = gql`
         type
         createdAt
         author { id name pfp }
-        via { id media author { id name } }
+        mediaType
+        poster
+        via { id media mediaType poster author { id name } }
       }
       checkins { id createdAt user { id name pfp } }
     }
@@ -63,6 +68,8 @@ interface StoryPost {
   type?: string | null;
   createdAt?: string | null;
   author?: { id: string; name: string; pfp?: string | null } | null;
+  mediaType?: string | null;
+  poster?: string | null;
   via?: ProofPostVia | null;
 }
 
@@ -118,7 +125,8 @@ export default function StoryViewer() {
     if (!stories.length) return;
     cancelAnimation(progress);
     progress.value = 0;
-    progress.value = withTiming(1, { duration: STORY_MS, easing: Easing.linear }, (finished) => {
+    const ms = stories[index]?.media && isVideo(stories[index]) ? VIDEO_STORY_MS : STORY_MS;
+    progress.value = withTiming(1, { duration: ms, easing: Easing.linear }, (finished) => {
       if (finished) runOnJS(next)();
     });
     return () => cancelAnimation(progress);
@@ -203,7 +211,9 @@ export default function StoryViewer() {
 
       {/* BeReal-style photo card with the business inset */}
       <View style={styles.card}>
-        {story.media ? (
+        {story.media && isVideo(story) ? (
+          <ProofVideo key={story.id} uri={story.media} poster={story.poster} active muted={false} />
+        ) : story.media ? (
           <Image source={{ uri: story.media }} style={StyleSheet.absoluteFill} resizeMode="cover" />
         ) : (
           <View style={styles.noPhoto}>
@@ -225,7 +235,7 @@ export default function StoryViewer() {
           <Pressable style={styles.tapNext} onPress={next} />
         </View>
         {story.via ? (
-          <ViaPill name={story.via.author?.name} media={story.via.media} style={styles.via} />
+          <ViaPill name={story.via.author?.name} media={thumbnailOf(story.via)} style={styles.via} />
         ) : null}
         <View style={styles.inset} pointerEvents="none">
           {data.business.avatar ? (
