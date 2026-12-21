@@ -26,7 +26,7 @@ photo proof that they actually supported them, and push those businesses up a we
    de-duplicated at server start); only Practices and Causes take new user-made tags (matched ignoring case and punctuation).
 4. **Business claiming**: `app/claim-business.tsx`.
 5. **Add a business**: `app/add-business.tsx` (geocodes the address; `returnTo=checkin` supported).
-6. **Business page**: `app/business/[id].tsx` (causes, info, check-in, today's stories, reviews).
+6. **Business page**: `app/(tabs)/business/[id].tsx` (causes, info, check-in, today's stories, reviews).
 7. **Check-in with proof**: `app/checkin.tsx`. A **camera-only** photo (bag, receipt or product),
    a 200 m location check, and a 24 h story. Rules are in `lib/proof.ts`.
 8. **Points and a weekly city board**: the `leaderboard` tab (businesses, `period: "7d"`, filtered to your city).
@@ -42,8 +42,12 @@ Google/Apple sign-in, forgot password, promo videos and banners.
 ### Proof stories
 A check-in with a photo calls `createCheckIn`, uploads the photo (`lib/uploadPostMedia.ts`), then
 calls `createPost` with `type: "CHECK_IN"`. A story is "live" for 24 h (`isLiveStory`).
-Viewer: `app/stories/[businessId].tsx` (`?show=all` plays every check-in, newest first, opened from the business avatar;
-photos older than 24 h are never shown, those check-ins get a name and date card). Camera only (`takeProofPhoto`), never the gallery.
+Viewer: `app/stories/[businessId].tsx` (`?show=all` plays every check-in, newest first, opened from the business avatar or Proof grid;
+with `proofPosts` it shows every kept photo; check-ins without one get a name and date card). Camera only (`takeProofPhoto`), never the gallery.
+**Kept on the business page:** a story leaves Home (and every other list) after 24 h, but proof posted since
+`PERMANENT_PROOF_SINCE` (server `proofService.ts`, 2026-12-22) stays on its business page for good: `Business.proofPosts`
+(newest first), shown as the page's "Proof" grid (9, then "See all"; blue dot on live ones). Older proof was posted under
+"visible for 24 hours" and stays hidden. Expired videos keep only their still frame (`poster`) once the clip is cleaned up.
 
 **Backend code:** `/Users/killerzworld/Black/pluggedBackend` (Apollo Server + Nexus + Prisma/Postgres;
 resolvers in `src/schema.ts`, run `npm run generate:nexus` after schema changes). The server
@@ -99,6 +103,14 @@ stats (points, plugged in) and one line for check-ins, businesses and streak. Bl
 supported as blue #tags with counts, causes you follow outlined. Business rows: round avatar, name, a blue #tag with
 the details, and "placed #N" when on this week's board (same ranking as Board and Explore). "Businesses you added" uses
 Explore's `BusinessCard` (the Near you look).
+
+### Business page
+`app/(tabs)/business/[id].tsx` looks like Profile: `TabHeader` titled with the business name (lowercase, `dot`), then a row with a back circle on the left and the city and state on the right (opens maps;
+then a red delete circle for whoever added it), a round picture
+(blue ring while someone's proof is live today; tap for every check-in as a story), name with `VerifiedBadge`, the type, an outlined "placed #N this week" pill, a blue "Check in" pill and a white Follow / outlined Following pill.
+Two big stats (check-ins, plugged in) and one line (followers, today, rating). Blue-dot sections: Supported all time
+(stacked faces of everyone who checked in, `SupportersRow`; tap plays every check-in), Causes (blue #tag when confirmed, outlined when pending, red when disputed; round yes/no votes; "Add"
+opens the picker), Reviews ("Write one"; gold stars, `C.gold`). Location (the `MiniMap` still tile, the full address, "Get directions"; opens maps). Footer: "added by", then claim.
 
 ### Ratings
 After a check-in, `app/checkin.tsx` offers an optional 1-5 star step (`createReview`, one review per person per business).
@@ -279,7 +291,7 @@ Use the style only: never Clubhouse's name, logo, icons or artwork.
   opens the maps app). Business name, picture, place, distance and supporter faces sit underneath.
 - **Explore** opens as a searchable card list. The header's list/map pill switches to `ExploreMap`; search and
   topics apply to both. The map fills the screen behind the floating controls; the tabs stay, a fixed
-  panel above them (`layout.mapPanelHeight`) lists spots, and the check-in button floats above that (route param `view=map`) that swipe sideways; the spot in view is the highlighted pin. Filtered-out pins are faded, never removed. The business and user pages have a small map header.
+  panel above them (`layout.mapPanelHeight`) lists spots, and the check-in button floats above that (route param `view=map`) that swipe sideways; the spot in view is the highlighted pin. Filtered-out pins are faded, never removed. The user page has a small map header. The business page has no map: its address opens the maps app.
 - **Shapes:** pill buttons and chips, squircle avatars (`<Avatar>` or `squircle(size)`), photo cards `photoRadius`.
 - **Colour:** dark only (no light/dark switch; `useTheme()` is always dark): black with warm charcoal cards. The accent is
   black or white. Red (`C.danger`) and blue (`C.checkin`, #1877F2, white text and icon) are the only other colours. Blue has one meaning, "check in, proof, live now": the check-in button, live story rings, the unread badge, the highlighted Explore map pin, the dots in the cause pill and before the location on proof posts the dots after the Home and Explore titles (`TabHeader dot`), before "welcome back" and Explore's section titles, and on the glass badge of Explore's Recommended cards. Never use it for chips, toggles, links or decoration.

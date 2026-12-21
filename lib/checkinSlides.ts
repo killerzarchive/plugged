@@ -1,11 +1,11 @@
-import { isLiveStory } from "@/lib/proof";
+import { isLiveStory, isVideo, PROOF_POST_TYPE } from "@/lib/proof";
 import type { Supporter } from "@/lib/supporters";
 
 export interface CheckinSlide {
   id: string;
   createdAt: string;
   author?: Supporter | null;
-  /** The proof photo, only while it's within its 24 hours. */
+  /** The proof photo: live ones, or (business page) every one the server still keeps. */
   media: string | null;
   /** "VIDEO" when `media` is a proof video, with `poster` as its still frame. */
   mediaType?: string | null;
@@ -42,33 +42,46 @@ interface ProofPost {
 /** The server accepts a proof photo up to this long after its check-in. */
 const PROOF_WINDOW_MS = 30 * 60 * 1000;
 
-/** Live proof photos as slides, oldest first. */
-export function photoSlides(posts: ProofPost[], now: number): CheckinSlide[] {
+/** A proof post that still has something to show (an expired video keeps only its still frame). */
+function hasPicture(p: ProofPost): boolean {
+  return p.type === PROOF_POST_TYPE && !!p.createdAt && !!(p.media || (isVideo(p) && p.poster));
+}
+
+/**
+ * Proof photos as slides, oldest first. Live ones only, unless `keepOld`:
+ * then every proof post passed in (the business page keeps proof for good).
+ */
+export function photoSlides(posts: ProofPost[], now: number, keepOld = false): CheckinSlide[] {
   return posts
-    .filter((p) => isLiveStory(p, now))
-    .map((p) => ({
-      id: `post-${p.id}`,
-      createdAt: p.createdAt!,
-      author: p.author,
-      media: p.media!,
-      mediaType: p.mediaType ?? null,
-      poster: p.poster ?? null,
-      via: p.via ?? null,
-    }))
+    .filter((p) => (keepOld ? hasPicture(p) : isLiveStory(p, now)))
+    .map((p) => {
+      // Once its clip is deleted, an old video shows as its still frame.
+      const stillOnly = !p.media && !!p.poster;
+      return {
+        id: `post-${p.id}`,
+        createdAt: p.createdAt!,
+        author: p.author,
+        media: stillOnly ? p.poster! : p.media!,
+        mediaType: stillOnly ? null : p.mediaType ?? null,
+        poster: p.poster ?? null,
+        via: p.via ?? null,
+      };
+    })
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 /**
  * Every check-in as a slide, newest first. A check-in shows its photo while
- * that's live; older ones, and ones without a photo, have `media: null`.
+ * that's live (or for good with `keepOld`); others, and ones without a photo, have `media: null`.
  */
 export function allCheckinSlides(
   checkins: Checkin[],
   posts: ProofPost[],
   now: number,
   limit: number,
+  keepOld = false,
 ): CheckinSlide[] {
-  const photos = photoSlides(posts, now);
+  const photos = photoSlides(posts, now, keepOld);
   const slides: CheckinSlide[] = [...checkins]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((c) => {

@@ -15,12 +15,16 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{ headerShown: false }}
+      // Back from a business page returns to the tab you came from, not Home.
+      backBehavior="history"
       tabBar={(props) => <CustomTabBar {...props} avatarUri={pfp} avatarName={name} />}
     >
       <Tabs.Screen name="feed" />
       <Tabs.Screen name="explore" />
       <Tabs.Screen name="leaderboard" />
       <Tabs.Screen name="profile" />
+      {/* Not a tab: lives here so the tab bar stays on screen. Same URL, /business/:id. */}
+      <Tabs.Screen name="business/[id]" options={{ href: null }} />
     </Tabs>
   );
 }

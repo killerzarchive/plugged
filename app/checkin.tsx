@@ -336,7 +336,7 @@ export default function CheckInScreen() {
         <Text style={[styles.doneTitle, { color: C.txt }]}>You supported {selected.name}</Text>
         <Text style={[styles.doneSub, { color: C.txt3 }]}>
           {postedStory
-            ? "Your proof is live as a story for 24 hours."
+            ? "Your proof is on Home for 24 hours and stays on the business page."
             : "Checked in. Add a proof photo next time to post a story."}
         </Text>
         <View style={styles.doneActions}>
@@ -514,7 +514,7 @@ export default function CheckInScreen() {
                 )}
               </TouchableOpacity>
               <Text style={[styles.tip, { color: C.txt3 }]}>
-                Camera only. Cover card numbers on receipts. Your {proofKind} is visible for 24 hours.
+                Camera only. Cover card numbers on receipts. Your {proofKind} shows on Home for 24 hours and stays on the business page.
               </Text>
 
               {uploadProgress != null ? (

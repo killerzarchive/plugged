@@ -62,6 +62,26 @@ const STORIES_QUERY = gql`
   }
 `;
 
+// Every proof post the business page keeps (not only the last 24 h). Asked for
+// on its own, errors ignored, so the viewer still works on an older server.
+const PROOF_QUERY = gql`
+  query BusinessProof($businessId: Int!) {
+    business(businessId: $businessId) {
+      id
+      proofPosts {
+        id
+        media
+        type
+        createdAt
+        author { id name pfp }
+        mediaType
+        poster
+        via { id media mediaType poster author { id name } }
+      }
+    }
+  }
+`;
+
 interface StoryPost {
   id: string;
   media?: string | null;
@@ -86,7 +106,8 @@ interface StoriesData {
 
 /**
  * Story carousel for a business. By default it plays the last 24 hours of proof
- * photos; with `?show=all` it plays every check-in, newest first.
+ * photos; with `?show=all` (from the business page) it plays every check-in,
+ * newest first, with every proof photo the business page keeps.
  */
 export default function StoryViewer() {
   const insets = useSafeAreaInsets();
@@ -100,13 +121,21 @@ export default function StoryViewer() {
     fetchPolicy: "cache-and-network",
   });
 
+  const { data: proofData } = useQuery<{ business: { id: string; proofPosts: StoryPost[] } | null }>(PROOF_QUERY, {
+    variables: { businessId: numId },
+    skip: !numId || !showAll,
+    errorPolicy: "ignore",
+  });
+
   const [now] = useState(() => Date.now());
+  // Home's stories last 24 h; from the business page every kept proof photo plays.
+  const kept = proofData?.business?.proofPosts;
   const stories = useMemo(
     () =>
       showAll
-        ? allCheckinSlides(data?.business?.checkins ?? [], data?.business?.posts ?? [], now, MAX_CHECKINS)
+        ? allCheckinSlides(data?.business?.checkins ?? [], kept ?? data?.business?.posts ?? [], now, MAX_CHECKINS, !!kept)
         : photoSlides(data?.business?.posts ?? [], now),
-    [data, now, showAll],
+    [data, kept, now, showAll],
   );
 
   const [index, setIndex] = useState(0);
@@ -151,7 +180,7 @@ export default function StoryViewer() {
         <StatusBar barStyle="light-content" />
         <Text style={styles.emptyTitle}>{showAll ? "No check-ins yet" : "No stories right now"}</Text>
         <Text style={styles.emptySub}>
-          {showAll ? "Be the first to support this business." : "Proof photos disappear after 24 hours."}
+          {showAll ? "Be the first to support this business." : "Stories leave Home after 24 hours. Older proof is on the business page."}
         </Text>
         <TouchableOpacity onPress={close} activeOpacity={0.82} style={styles.emptyBtn}>
           <Text style={styles.emptyBtnText}>Close</Text>
