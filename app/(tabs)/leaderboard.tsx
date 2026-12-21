@@ -4,7 +4,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { TabHeader } from "@/components/ui/TabHeader";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
-import { getAvatarColor, rankColor } from "@/lib/avatarColor";
+import { getAvatarColor } from "@/lib/avatarColor";
 import { boardEntries } from "@/lib/board";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
@@ -213,8 +213,8 @@ export default function BoardScreen() {
                   <View style={styles.nameRow}>
                     <Text style={[styles.name, { color: C.txt }]} numberOfLines={1}>{item.business.name}</Text>
                     {tag ? (
-                      <View style={[styles.tag, { backgroundColor: C.card2 }]}>
-                        <Text style={[styles.tagText, { color: C.txt2 }]} numberOfLines={1}>#{tag}</Text>
+                      <View style={[styles.tag, { backgroundColor: C.checkin }]}>
+                        <Text style={[styles.tagText, { color: 'white' }]} numberOfLines={1}>#{tag}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -232,8 +232,8 @@ export default function BoardScreen() {
                     </Text>
                   </View>
                 </View>
-                <View style={[styles.rankBadge, { backgroundColor: rankColor(rank) }]}>
-                  <Text style={[styles.rankText, { color: C.accentInv }]}>{rank}</Text>
+                <View style={[styles.rankBadge, { backgroundColor: C.checkin }]}>
+                  <Text style={[styles.rankText, { color: C.txt }]}>{rank}</Text>
                 </View>
               </TouchableOpacity>
             );
@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
   section: { fontFamily: "Roobert-Bold", fontSize: 22, letterSpacing: -0.6 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   // The name gives way first, so the tag stays readable.
-  tag: { flexShrink: 0, maxWidth: "50%", height: 22, paddingHorizontal: 9, borderRadius: 11, justifyContent: "center" },
+  tag: { flexShrink: 0, maxWidth: "50%", height: 22, paddingHorizontal: 9, borderRadius: 6, justifyContent: "center" },
   tagText: { fontFamily: "Roobert-SemiBold", fontSize: 11, letterSpacing: -0.1 },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
   liveDot: { width: 7, height: 7, borderRadius: 4 },
