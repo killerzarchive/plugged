@@ -3,6 +3,7 @@ import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { formatDistance } from "@/lib/proof";
 import { Supporter, uniqueSupporters } from "@/lib/supporters";
+import { RankPill } from "@/components/feed/SupportersRow";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { isVerified } from "@/lib/verified";
 import { formatTagLabel } from "@/lib/tagName";
@@ -27,6 +28,8 @@ export interface BusinessCardProps {
   business: CardBusiness;
   /** Distance from the viewer, if known. */
   meters?: number | null;
+  /** Place on this week's board, if the business is on it. */
+  rank?: number | null;
   style?: ViewStyle;
 }
 
@@ -36,7 +39,7 @@ export interface BusinessCardProps {
  *
  * @example <BusinessCard business={b} meters={420} />
  */
-export function BusinessCard({ business, meters, style }: BusinessCardProps) {
+export function BusinessCard({ business, meters, style, rank }: BusinessCardProps) {
   const C = useColors();
 
   const people = useMemo(() => uniqueSupporters(business.checkins), [business.checkins]);
@@ -76,6 +79,7 @@ export function BusinessCard({ business, meters, style }: BusinessCardProps) {
         <Text style={[styles.meta, { color: C.txt2 }]} numberOfLines={1}>
           {[meters != null ? formatDistance(meters) : null, support].filter(Boolean).join(" · ")}
         </Text>
+        {rank ? <RankPill rank={rank} style={{ ...styles.rank, backgroundColor: C.card2 }} /> : null}
       </View>
       <AvatarCluster business={business} people={people} />
     </TouchableOpacity>
@@ -101,5 +105,6 @@ const styles = StyleSheet.create({
   kicker: { fontFamily: "Roobert-Medium", fontSize: 13, flexShrink: 1 },
   inlineBadge: { transform: [{ translateY: 2 }] },
   name: { flexShrink: 1, fontFamily: "Roobert-Bold", fontSize: 18, lineHeight: 23, letterSpacing: -0.4 },
+  rank: { alignSelf: "flex-start", marginTop: 6 },
   meta: { fontFamily: "Roobert-Regular", fontSize: 13 },
 });

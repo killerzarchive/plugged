@@ -19,7 +19,7 @@ import { formatTagLabel } from "@/lib/tagName";
 import { isVerified } from "@/lib/verified";
 import { useQuery } from "@apollo/client/react";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { BadgeCheck, Heart, LayoutGrid, MapPin, Plus, Search, Sparkle, Trophy, X } from "lucide-react-native";
+import { BadgeCheck, Bell, MapPin, Plus, Search, Sparkle, Trophy, X } from "lucide-react-native";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -49,7 +49,7 @@ const LIST_TILES: CategoryItem[] = [
   { id: "list:top", label: "Top this week", Icon: Trophy },
   { id: "list:new", label: "New", Icon: Sparkle },
   { id: "list:verified", label: "Verified", Icon: BadgeCheck },
-  { id: "list:following", label: "Following", Icon: Heart },
+  { id: "list:following", label: "Following", Icon: Bell },
 ];
 
 /** Whether a business belongs under the chosen tile ("group:OWNERSHIP", "list:new", …). */
@@ -131,7 +131,10 @@ export default function ExploreScreen() {
   const { data, error, refetch, networkStatus } = useQuery<{ allBusinesses: ExploreBusiness[] }>(ALL_BUSINESSES, {
     notifyOnNetworkStatusChange: true,
   });
-  const { data: meData } = useQuery<{ me: { followingCauses?: { id: string }[] | null } | null }>(ME_QUERY);
+  const { data: meData } = useQuery<{
+    me: { name?: string | null; followingCauses?: { id: string }[] | null } | null;
+  }>(ME_QUERY);
+  const firstName = meData?.me?.name?.trim().split(/\s+/)[0] ?? null;
   const { data: causeData } = useQuery<{ causeTags: { id: string; group: CauseTagGroup }[] }>(CAUSE_TAGS);
   const businesses = useMemo(() => data?.allBusinesses ?? [], [data]);
   const withCoords = useBusinessesWithCoords(businesses);
@@ -154,8 +157,8 @@ export default function ExploreScreen() {
   // Top row: every cause group. Bottom row: lists (the board, new, verified, following).
   const tileRows = useMemo<CategoryItem[][]>(
     () => [
+      // No "All" tile: tapping the chosen tile again shows everything.
       [
-        { id: null, label: "All", Icon: LayoutGrid },
         ...allCauseTagGroups().map((g) => ({
           id: `group:${g.group}`,
           label: g.label,
@@ -310,9 +313,25 @@ export default function ExploreScreen() {
   const cardWidth = Math.round(width * 0.74);
   const listHeader = (
     <View>
-      <View style={styles.location} accessibilityLabel={city ? `Near ${city}` : "Near you"}>
-        <MapPin size={17} color={C.bg} fill={C.txt} strokeWidth={2} />
-        <Text style={[styles.locationText, { color: C.txt }]} numberOfLines={1}>{city ?? "Near you"}</Text>
+      {/* Same as Home's greeting: blue dot and words on the left, where you are on the right. */}
+      <View style={styles.greeting}>
+        <View style={styles.greetingLeft}>
+          <View style={[styles.greetingDot, { backgroundColor: C.checkin }]} />
+          <Text style={[styles.greetingText, { color: C.txt2 }]} numberOfLines={1}>
+            let&apos;s explore{firstName ? ", " : ""}
+            {firstName ? <Text style={[styles.greetingName, { color: C.txt }]}>{firstName}</Text> : null}
+          </Text>
+        </View>
+        <TouchableOpacity
+          onPress={refresh}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel={`You're in ${city ?? "your area"}. Tap to update your location.`}
+          style={styles.location}
+        >
+          <MapPin size={15} color={C.bg} fill={C.txt} strokeWidth={2} />
+          <Text style={[styles.locationText, { color: C.txt }]} numberOfLines={1}>{city ?? "Near you"}</Text>
+        </TouchableOpacity>
       </View>
       <View style={styles.searchRow}>{searchField(true)}</View>
       <CategoryGrid rows={tileRows} activeId={topic} onChange={setTopic} style={styles.grid} />
@@ -331,6 +350,7 @@ export default function ExploreScreen() {
                 meters={item.meters}
                 checkinsThisWeek={item.week}
                 badge={item.badge}
+                rank={rankById.get(String(item.business.id)) ?? null}
                 width={cardWidth}
               />
             )}
@@ -372,7 +392,13 @@ export default function ExploreScreen() {
         <FlatList
           data={rows}
           keyExtractor={(r) => String(r.business.id)}
-          renderItem={({ item }) => <BusinessCard business={item.business} meters={item.meters} />}
+          renderItem={({ item }) => (
+            <BusinessCard
+              business={item.business}
+              meters={item.meters}
+              rank={rankById.get(String(item.business.id)) ?? null}
+            />
+          )}
           ListHeaderComponent={listHeader}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -400,8 +426,21 @@ export default function ExploreScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  location: { flexDirection: "row", alignItems: "center", gap: 6, marginHorizontal: 18, marginBottom: 14 },
-  locationText: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.2 },
+  greeting: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    marginHorizontal: 18,
+    marginTop: -6,
+    marginBottom: 14,
+  },
+  greetingLeft: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
+  greetingDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
+  greetingText: { flexShrink: 1, fontFamily: "Roobert-Medium", fontSize: 20, letterSpacing: -0.5 },
+  greetingName: { fontFamily: "Roobert-Bold" },
+  location: { flexDirection: "row", alignItems: "center", gap: 5, maxWidth: "45%" },
+  locationText: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 14, letterSpacing: -0.2 },
   searchRow: { flexDirection: "row", gap: 8, marginHorizontal: 14, marginBottom: 12 },
   search: {
     flexDirection: "row",

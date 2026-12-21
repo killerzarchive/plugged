@@ -1,5 +1,6 @@
 import { MiniMap } from "@/components/feed/MiniMap";
 import { ProofVideo } from "@/components/feed/ProofVideo";
+import { SupportersRow } from "@/components/feed/SupportersRow";
 import { ViaPill } from "@/components/feed/ViaPill";
 import { CardBusiness } from "@/components/explore/BusinessCard";
 import { Avatar } from "@/components/ui/Avatar";
@@ -14,7 +15,7 @@ import { timeAgo } from "@/lib/time";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { Camera, Share as ShareIcon, Trophy, Unplug, Volume2, VolumeX } from "lucide-react-native";
+import { Camera, Share as ShareIcon, Unplug, Volume2, VolumeX } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
 import { Alert, Image, Share, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
 
@@ -56,7 +57,6 @@ const ON_PHOTO_BG = "#FFFFFF";
 const ON_PHOTO_INK = "#111111";
 const SCRIM = ["rgba(0,0,0,0)", "rgba(0,0,0,0.62)"] as const;
 
-const FACES = 3;
 
 /**
  * One proof check-in: a large rounded photo carrying the cause, save and share
@@ -263,37 +263,7 @@ export function ProofPost({ post, now, active = false, style }: ProofPostProps) 
           </View>
           {business.avatar ? <Avatar uri={business.avatar} name={business.name} size={46} /> : null}
         </View>
-        {(supporters.length > 0 || post.rank) && (
-          <View style={styles.supporters}>
-            {supporters.length > 0 && (
-              <View style={styles.supportersLeft}>
-                <View style={styles.faces}>
-                  {supporters.slice(0, FACES).map((p, i) => (
-                    <View
-                      key={p.id}
-                      style={[styles.face, i > 0 && styles.faceOverlap, { backgroundColor: C.bg, zIndex: FACES - i }]}
-                    >
-                      <Avatar uri={p.pfp} name={p.name} size={24} radius={12} />
-                    </View>
-                  ))}
-                </View>
-                <Text style={[styles.supportersText, { color: C.txt }]}>
-                  {supporters.length} {supporters.length === 1 ? "supporter" : "supporters"}
-                </Text>
-              </View>
-            )}
-            {post.rank ? (
-              <View
-                style={[styles.rank, { backgroundColor: C.card }]}
-                accessible
-                accessibilityLabel={`Placed number ${post.rank} on this week's board`}
-              >
-                <Trophy size={14} color={C.txt} fill={post.rank <= 3 ? C.txt : "none"} strokeWidth={2.2} />
-                <Text style={[styles.rankText, { color: C.txt }]}>placed #{post.rank}</Text>
-              </View>
-            ) : null}
-          </View>
-        )}
+        <SupportersRow supporters={supporters} rank={post.rank} />
       </TouchableOpacity>
     </View>
   );
@@ -406,36 +376,4 @@ const styles = StyleSheet.create({
   placeRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   placeDot: { width: 7, height: 7, borderRadius: 4 },
   placeText: { flexShrink: 1 },
-  supporters: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 6,
-  },
-  supportersLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    flexShrink: 1,
-  },
-  rank: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    height: 28,
-    paddingHorizontal: 14,
-    backgroundColor: ON_PHOTO_BG,
-    
-    borderRadius: 10,
-    marginLeft: "auto",
-  },
-  rankText: {
-    fontFamily: "Roobert-SemiBold",
-    fontSize: 13,
-    letterSpacing: -0.2,
-  },
-  faces: { flexDirection: "row" },
-  face: { padding: 2, borderRadius: 14 },
-  faceOverlap: { marginLeft: -10 },
-  supportersText: { fontFamily: "Roobert-SemiBold", fontSize: 14 },
 });

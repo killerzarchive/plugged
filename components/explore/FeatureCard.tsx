@@ -1,14 +1,16 @@
 import type { CardBusiness } from "@/components/explore/BusinessCard";
+import { SupportersRow } from "@/components/feed/SupportersRow";
 import { Glass } from "@/components/ui/Glass";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { getAvatarColor } from "@/lib/avatarColor";
 import { formatDistance } from "@/lib/proof";
+import { uniqueSupporters } from "@/lib/supporters";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { Heart, Star, Trophy } from "lucide-react-native";
-import React from "react";
+import React, { useMemo } from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
 
 export type FeatureBadge = "top" | "causes";
@@ -20,6 +22,8 @@ export interface FeatureCardProps {
   meters: number | null;
   checkinsThisWeek: number;
   badge?: FeatureBadge | null;
+  /** Place on this week's board, if the business is on it. */
+  rank?: number | null;
   width: number;
   style?: ViewStyle;
 }
@@ -36,8 +40,9 @@ const BADGES: Record<FeatureBadge, { label: string; Icon: typeof Trophy }> = {
  *
  * @example <FeatureCard business={b} rating={4} meters={120} checkinsThisWeek={3} badge="top" width={280} />
  */
-export function FeatureCard({ business, rating, meters, checkinsThisWeek, badge, width, style }: FeatureCardProps) {
+export function FeatureCard({ business, rating, meters, checkinsThisWeek, badge, rank, width, style }: FeatureCardProps) {
   const C = useColors();
+  const supporters = useMemo(() => uniqueSupporters(business.checkins), [business.checkins]);
   const type = (business.type ?? []).find((t) => !!t?.trim());
   const details = [
     type,
@@ -85,6 +90,7 @@ export function FeatureCard({ business, rating, meters, checkinsThisWeek, badge,
       {details.length ? (
         <Text style={[styles.sub, { color: C.txt3 }]} numberOfLines={1}>{details.join(" · ")}</Text>
       ) : null}
+      <SupportersRow supporters={supporters} rank={rank} style={styles.supporters} />
     </TouchableOpacity>
   );
 }
@@ -117,5 +123,6 @@ const styles = StyleSheet.create({
   badgeAfterName: { marginRight: "auto" },
   rating: { flexDirection: "row", alignItems: "center", gap: 4 },
   ratingText: { fontFamily: "Roobert-SemiBold", fontSize: 14 },
+  supporters: { marginTop: 10 },
   sub: { fontFamily: "Roobert-Regular", fontSize: 13, marginTop: 3 },
 });
