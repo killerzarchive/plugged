@@ -87,6 +87,8 @@ then "+N"; tap opens the stories; nothing when no one checked in today). They en
 crowned, with a "N pts this week" pill; second left, third right), then rounded rows from #4 with the place in a
 coloured circle on the right. Place colours come from `rankColor()` in `lib/avatarColor.ts` (1 light yellow, 2 light purple,
 3 light orange, …); businesses without a photo use `getAvatarColor(id)`. No chart and no decoration.
+Same blue as Home and Explore: `TabHeader dot`, "• most supported this week" with the place on the right, a blue-dot
+"Still climbing" title, and a blue dot in a row's details when someone checked in there today.
 
 ### Ratings
 After a check-in, `app/checkin.tsx` offers an optional 1-5 star step (`createReview`, one review per person per business).

@@ -10,7 +10,7 @@ import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import { router } from "expo-router";
-import { Trophy } from "lucide-react-native";
+import { MapPin, Trophy } from "lucide-react-native";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -39,6 +39,7 @@ interface Entry {
 type Scope = "city" | "everywhere";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 
 function firstType(t: Entry["business"]["type"]): string | null {
@@ -82,6 +83,9 @@ export default function BoardScreen() {
     return boardEntries(data?.leaderboardBusinessesByPoints ?? [], scope === "city" ? city : null);
   }, [data, scope, city]);
 
+  const checkedInToday = (e: Entry) =>
+    (e.business.checkins ?? []).some((c) => now - new Date(c.createdAt).getTime() < DAY_MS);
+
   const weekCheckins = (e: Entry) =>
     (e.business.checkins ?? []).filter((c) => now - new Date(c.createdAt).getTime() < WEEK_MS).length;
 
@@ -94,11 +98,21 @@ export default function BoardScreen() {
     <View style={[styles.root, { backgroundColor: C.bg }]}>
       <StatusBar barStyle={C.statusBar} />
 
-      <TabHeader title="board" />
+      <TabHeader title="board" dot />
       <View style={styles.header}>
-        <Text style={[styles.subtitle, { color: C.txt3 }]}>
-          Most supported this week · {scopeLabel}
-        </Text>
+        {/* Same as Home and Explore: blue dot and words on the left, where on the right. */}
+        <View style={styles.greeting}>
+          <View style={styles.greetingLeft}>
+            <View style={[styles.greetingDot, { backgroundColor: C.checkin }]} />
+            <Text style={[styles.greetingText, { color: C.txt2 }]} numberOfLines={1}>
+              most supported <Text style={[styles.greetingStrong, { color: C.txt }]}>this week</Text>
+            </Text>
+          </View>
+          <View style={styles.location} accessibilityLabel={`Showing ${scopeLabel}`}>
+            <MapPin size={15} color={C.bg} fill={C.txt} strokeWidth={2} />
+            <Text style={[styles.locationText, { color: C.txt }]} numberOfLines={1}>{scopeLabel}</Text>
+          </View>
+        </View>
         {city && (
           <View style={[styles.segment, { backgroundColor: C.card, borderColor: C.border }]}>
             {(["city", "everywhere"] as const).map((s) => {
@@ -137,7 +151,19 @@ export default function BoardScreen() {
         <FlatList
           data={rest}
           keyExtractor={(e) => String(e.business.id)}
-          ListHeaderComponent={podium.length > 0 ? <Podium top={podium} style={styles.podium} /> : undefined}
+          ListHeaderComponent={
+            podium.length > 0 ? (
+              <>
+                <Podium top={podium} style={styles.podium} />
+                {rest.length > 0 ? (
+                  <View style={styles.sectionRow}>
+                    <View style={[styles.sectionDot, { backgroundColor: C.checkin }]} />
+                    <Text style={[styles.section, { color: C.txt }]}>Still climbing</Text>
+                  </View>
+                ) : null}
+              </>
+            ) : undefined
+          }
           contentContainerStyle={{ paddingBottom: insets.bottom + layout.tabClearance }}
           refreshControl={
             <RefreshControl
@@ -152,6 +178,7 @@ export default function BoardScreen() {
             const rank = index + 4;
             const checkins = weekCheckins(item);
             const type = firstType(item.business.type);
+            const today = checkedInToday(item);
             return (
               <TouchableOpacity
                 onPress={() => {
@@ -172,7 +199,10 @@ export default function BoardScreen() {
                 />
                 <View style={styles.flex}>
                   <Text style={[styles.name, { color: C.txt }]} numberOfLines={1}>{item.business.name}</Text>
-                  <Text style={[styles.meta, { color: C.txt3 }]} numberOfLines={1}>
+                  <View style={styles.metaRow}>
+                    {/* Blue means "live now": someone checked in here today. */}
+                    {today ? <View style={[styles.liveDot, { backgroundColor: C.checkin }]} /> : null}
+                    <Text style={[styles.meta, { color: C.txt3 }]} numberOfLines={1}>
                     {[
                       `${item.periodPoints.toLocaleString()} pts`,
                       `${checkins} check-in${checkins === 1 ? "" : "s"}`,
@@ -180,7 +210,8 @@ export default function BoardScreen() {
                     ]
                       .filter(Boolean)
                       .join(" · ")}
-                  </Text>
+                    </Text>
+                  </View>
                 </View>
                 <View style={[styles.rankBadge, { backgroundColor: rankColor(rank) }]}>
                   <Text style={[styles.rankText, { color: C.accentInv }]}>{rank}</Text>
@@ -217,7 +248,18 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   header: { paddingHorizontal: 18, paddingBottom: 14, gap: 4 },
-  subtitle: { fontFamily: "Roobert-Regular", fontSize: 13 },
+  greeting: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: -6 },
+  greetingLeft: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
+  greetingDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
+  greetingText: { flexShrink: 1, fontFamily: "Roobert-Medium", fontSize: 20, letterSpacing: -0.5 },
+  greetingStrong: { fontFamily: "Roobert-Bold" },
+  location: { flexDirection: "row", alignItems: "center", gap: 5, maxWidth: "45%" },
+  locationText: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 14, letterSpacing: -0.2 },
+  sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 18, marginBottom: 12 },
+  sectionDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
+  section: { fontFamily: "Roobert-Bold", fontSize: 22, letterSpacing: -0.6 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  liveDot: { width: 7, height: 7, borderRadius: 4 },
   segment: {
     flexDirection: "row",
     borderWidth: layout.borderWidth,
@@ -242,7 +284,7 @@ const styles = StyleSheet.create({
   rankBadge: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   rankText: { fontFamily: "Roobert-Bold", fontSize: 13 },
   name: { fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.3 },
-  meta: { fontFamily: "Roobert-Regular", fontSize: 12, marginTop: 2 },
+  meta: { flexShrink: 1, fontFamily: "Roobert-Regular", fontSize: 12 },
   empty: { alignItems: "center", paddingTop: 60, paddingHorizontal: 40, gap: 8 },
   emptyTitle: { fontFamily: "Roobert-Bold", fontSize: 17, marginTop: 6 },
   emptySub: { fontFamily: "Roobert-Regular", fontSize: 13, textAlign: "center", lineHeight: 19 },
