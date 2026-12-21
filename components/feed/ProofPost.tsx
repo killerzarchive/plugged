@@ -155,10 +155,11 @@ export function ProofPost({ post, now, style }: ProofPostProps) {
               onPress={checkInHere}
               activeOpacity={0.82}
               accessibilityRole="button"
-              accessibilityLabel={`Check in at ${business.name}`}
-              style={[styles.round, { backgroundColor: C.checkin }]}
+              accessibilityLabel={`Plug in: check in at ${business.name}`}
+              style={[styles.plugIn, { backgroundColor: C.checkin }]}
             >
-              <Camera size={18} color={C.onCheckin} strokeWidth={2.2} />
+              <Camera size={17} color={C.onCheckin} strokeWidth={2.2} />
+              <Text style={[styles.plugInText, { color: C.onCheckin }]}>plug in</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -316,6 +317,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  plugIn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+  },
+  plugInText: { fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.2 },
   bottom: {
     position: "absolute",
     left: 14,

@@ -236,7 +236,7 @@ Use the style only: never Clubhouse's name, logo, icons or artwork.
   `BusinessCard` shows cause, name and distance on the left and `AvatarCluster` on the right.
   The cluster shows real check-ins only; never invent people or counts.
 - **Proof posts** (`components/feed/ProofPost.tsx`): no card behind them. A large square rounded photo carries the cause
-  (top left, a frosted `Glass` pill with a blue dot and white text), share and blue "check in here" camera buttons (top right; the camera opens `/checkin?businessId=`), who took it (bottom left) and a `MiniMap` of the business (bottom right,
+  (top left, a frosted `Glass` pill with a blue dot and white text), share and a blue "plug in" camera pill (top right; the camera opens `/checkin?businessId=`), who took it (bottom left) and a `MiniMap` of the business (bottom right,
   opens the maps app). Business name, picture, place, distance and supporter faces sit underneath.
 - **Explore** opens as a searchable card list. The header's list/map pill switches to `ExploreMap`; search and
   topics apply to both. The map fills the screen behind the floating controls; the tabs stay, a fixed
