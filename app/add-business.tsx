@@ -11,7 +11,7 @@ import { useMutation, useQuery } from "@apollo/client/react";
 import * as ExpoLocation from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { ArrowLeft, ImagePlus, MapPin, Plus } from "lucide-react-native";
+import { ArrowLeft, ImagePlus, MapPin, Pencil, Plus, X } from "lucide-react-native";
 import React from "react";
 import {
   ActivityIndicator,
@@ -172,307 +172,288 @@ export default function AddBusinessScreen() {
   };
   const creatingBusiness = saving;
 
+  const fromCheckin = params.returnTo === "checkin";
+  const addCustomType = () => {
+    const val = customType.trim();
+    if (val && !type.includes(val)) setType((prev) => [...prev, val]);
+    setCustomType("");
+  };
+
   return (
     <View style={[styles.root, { backgroundColor: C.bg }]}>
       <StatusBar barStyle={C.statusBar} />
-      <View style={[styles.header, { paddingTop: insets.top + 8, borderBottomColor: C.border }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <TouchableOpacity
           onPress={() => router.back()}
           activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          style={[styles.backBtn, { backgroundColor: C.card, borderColor: C.border }]}
+          style={[styles.circleBtn, { borderColor: C.border }]}
         >
-          <ArrowLeft size={18} color={C.txt} strokeWidth={2} />
+          <ArrowLeft size={18} color={C.txt} strokeWidth={2.2} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: C.txt }]}>Add a business</Text>
-        <View style={styles.backBtn} />
+        <View style={styles.titleWrap}>
+          <Text style={[styles.title, { color: C.txt }]}>add a business</Text>
+          <View style={[styles.titleDot, { backgroundColor: C.checkin }]} />
+        </View>
+        <View style={styles.circleSpacer} />
       </View>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.root}>
         <ScrollView
           style={styles.root}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingTop: 16, paddingBottom: insets.bottom + 40 }}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
           keyboardShouldPersistTaps="handled"
         >
-            <View style={styles.section}>
-              {/* Avatar / cover image picker */}
-              <TouchableOpacity
-                onPress={pickBusinessAvatar}
-                disabled={pickingImage}
-                activeOpacity={0.85}
-                style={[styles.mediaBox, { backgroundColor: C.card2, borderColor: C.border }]}
-              >
-                {pickingImage ? (
-                  <View style={styles.mediaOverlayCenter}>
-                    <ActivityIndicator color={C.txt} />
-                  </View>
-                ) : imageUrl ? (
-                  <>
-                    <Image source={{ uri: imageUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                    <View style={[styles.mediaOverlayCenter, { backgroundColor: "rgba(0,0,0,0.4)" }]}>
-                      <ImagePlus size={22} color="#fff" strokeWidth={1.8} />
-                      <Text style={styles.mediaOverlayText}>Tap to change image</Text>
-                    </View>
-                  </>
-                ) : (
-                  <View style={styles.mediaEmpty}>
-                    <ImagePlus size={26} color={C.txt3} strokeWidth={1.6} />
-                    <Text style={[styles.mediaEmptyText, { color: C.txt3 }]}>Tap to add avatar image</Text>
-                  </View>
-                )}
-              </TouchableOpacity>
+          {/* Picture: round, like business pictures everywhere else. */}
+          <View style={styles.photoWrap}>
+            <TouchableOpacity
+              onPress={pickBusinessAvatar}
+              disabled={pickingImage}
+              activeOpacity={0.82}
+              accessibilityRole="button"
+              accessibilityLabel={imageUrl ? "Change the picture" : "Add a picture"}
+              style={[styles.photo, { backgroundColor: C.card, borderColor: C.border }]}
+            >
+              {pickingImage ? (
+                <ActivityIndicator color={C.txt} />
+              ) : imageUrl ? (
+                <Image source={{ uri: imageUrl }} style={styles.photoImg} resizeMode="cover" />
+              ) : (
+                <ImagePlus size={28} color={C.txt2} strokeWidth={1.6} />
+              )}
+            </TouchableOpacity>
+            {imageUrl && !pickingImage ? (
+              <View style={[styles.photoFab, { backgroundColor: C.accent, borderColor: C.bg }]} pointerEvents="none">
+                <Pencil size={13} color={C.accentInv} strokeWidth={2.4} />
+              </View>
+            ) : null}
+            <Text style={[styles.photoHint, { color: C.txt2 }]}>{imageUrl ? "Tap to change" : "Add a picture"}</Text>
+          </View>
 
-              <LabeledInput label="Name" value={name} onChangeText={setName} placeholder="Business name" />
-              <LabeledInput
-                label="Description"
-                value={description}
-                onChangeText={setDescription}
-                placeholder="What is this business?"
-                multiline
-                style={{ height: 70, textAlignVertical: "top", paddingTop: 12 }}
+          <SectionTitle title="Details" />
+          <View style={styles.section}>
+            <LabeledInput label="Name" value={name} onChangeText={setName} placeholder="Business name" />
+            <LabeledInput
+              label="Description"
+              value={description}
+              onChangeText={setDescription}
+              placeholder="What is this business?"
+              multiline
+            />
+          </View>
+
+          {/* Category: what kind of business this is, so people can find it. Multi-select. */}
+          <SectionTitle title="Category" />
+          <View style={styles.section}>
+            <View style={styles.pillRow}>
+              {CANONICAL_CATEGORIES.map((tag) => {
+                const active = type.includes(tag);
+                return (
+                  <TouchableOpacity
+                    key={tag}
+                    onPress={() => setType((prev) => (active ? prev.filter((t) => t !== tag) : [...prev, tag]))}
+                    activeOpacity={0.82}
+                    accessibilityState={{ selected: active }}
+                    style={[styles.pill, active ? { backgroundColor: C.accent, borderColor: C.accent } : { borderColor: C.border }]}
+                  >
+                    <Text style={[styles.pillText, { color: active ? C.accentInv : C.txt }]}>{tag}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+              {type.filter((t) => !CANONICAL_CATEGORIES.includes(t)).map((tag) => (
+                <TouchableOpacity
+                  key={tag}
+                  onPress={() => setType((prev) => prev.filter((t) => t !== tag))}
+                  activeOpacity={0.82}
+                  accessibilityLabel={`Remove ${tag}`}
+                  style={[styles.pill, styles.pillWithIcon, { backgroundColor: C.accent, borderColor: C.accent }]}
+                >
+                  <Text style={[styles.pillText, { color: C.accentInv }]}>{tag}</Text>
+                  <X size={12} color={C.accentInv} strokeWidth={2.6} />
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={styles.inlineRow}>
+              <TextInput
+                value={customType}
+                onChangeText={setCustomType}
+                placeholder="Other category…"
+                placeholderTextColor={C.txt3}
+                style={[styles.inlineInput, { color: C.txt, backgroundColor: C.card }]}
+                onSubmitEditing={addCustomType}
+                returnKeyType="done"
               />
+              <TouchableOpacity
+                onPress={addCustomType}
+                disabled={!customType.trim()}
+                activeOpacity={0.82}
+                style={[styles.inlineAddBtn, customType.trim() ? { backgroundColor: C.accent } : { borderColor: C.border, borderWidth: StyleSheet.hairlineWidth * 2 }]}
+              >
+                <Text style={[styles.pillText, { color: customType.trim() ? C.accentInv : C.txt3 }]}>Add</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
 
-              {/* Category pills — what kind of business this is, so people
-                  interested in that category can find it. Multi-select. */}
-              <View style={{ marginBottom: layout.gap.md }}>
-                <Text style={styles.fieldLabel}>Category</Text>
+          {/* Causes: so people who care about a cause can find this business.
+              They start pending until the community confirms them. */}
+          <SectionTitle title="Causes" />
+          <View style={[styles.section, styles.causeGroups]}>
+            {tagsByGroup.map(({ group, label, tags }) => (
+              <View key={group}>
+                <Text style={[styles.groupLabel, { color: C.txt2 }]}>{label}</Text>
                 <View style={styles.pillRow}>
-                  {CANONICAL_CATEGORIES.map((tag) => {
-                    const active = type.includes(tag);
+                  {tags.map((tag) => {
+                    const active = selectedCauseTagIds.includes(tag.id);
                     return (
                       <TouchableOpacity
-                        key={tag}
-                        onPress={() => setType((prev) => (active ? prev.filter((t) => t !== tag) : [...prev, tag]))}
+                        key={tag.id}
+                        onPress={() =>
+                          setSelectedCauseTagIds((prev) => (active ? prev.filter((id) => id !== tag.id) : [...prev, tag.id]))
+                        }
                         activeOpacity={0.82}
-                        style={[styles.pill, { backgroundColor: active ? C.accent : C.card, borderColor: active ? C.accent : C.border }]}
+                        accessibilityState={{ selected: active }}
+                        style={[styles.pill, active ? { backgroundColor: C.accent, borderColor: C.accent } : { borderColor: C.border }]}
                       >
-                        <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: active ? C.accentInv : C.txt }}>
-                          {tag}
-                        </Text>
+                        <Text style={[styles.pillText, { color: active ? C.accentInv : C.txt }]}>#{formatTagLabel(tag.name)}</Text>
                       </TouchableOpacity>
                     );
                   })}
-                  {type.filter((t) => !CANONICAL_CATEGORIES.includes(t)).map((tag) => (
-                    <TouchableOpacity
-                      key={tag}
-                      onPress={() => setType((prev) => prev.filter((t) => t !== tag))}
-                      activeOpacity={0.82}
-                      style={[styles.pill, { backgroundColor: C.accent, borderColor: C.accent }]}
-                    >
-                      <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: C.accentInv }}>
-                        {tag} ✕
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-                <View style={styles.inlineRow}>
-                  <TextInput
-                    value={customType}
-                    onChangeText={setCustomType}
-                    placeholder="Other category…"
-                    placeholderTextColor={C.txt3}
-                    style={[styles.inlineInput, { borderColor: C.inputBorder, color: C.txt, backgroundColor: C.input }]}
-                    onSubmitEditing={() => {
-                      const val = customType.trim();
-                      if (val && !type.includes(val)) setType((prev) => [...prev, val]);
-                      setCustomType("");
-                    }}
-                    returnKeyType="done"
-                  />
-                  <TouchableOpacity
-                    onPress={() => {
-                      const val = customType.trim();
-                      if (val && !type.includes(val)) setType((prev) => [...prev, val]);
-                      setCustomType("");
-                    }}
-                    disabled={!customType.trim()}
-                    activeOpacity={0.82}
-                    style={[
-                      styles.inlineAddBtn,
-                      { backgroundColor: customType.trim() ? C.accent : C.card, borderColor: customType.trim() ? C.accent : C.border },
-                    ]}
-                  >
-                    <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: customType.trim() ? C.accentInv : C.txt3 }}>
-                      Add
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
 
-              {/* Cause tags — so people who care about a cause can find this
-                  business. Self-added, so they start pending community
-                  confirmation just like tags added after the fact. */}
-              <View style={{ marginBottom: layout.gap.md, gap: 10 }}>
-                <Text style={styles.fieldLabel}>Causes this business supports</Text>
-                {tagsByGroup.map(({ group, label, tags }) => (
-                  <View key={group}>
-                    <Text style={[styles.groupLabel, { color: C.txt3 }]}>{label}</Text>
-                    <View style={styles.pillRow}>
-                      {tags.map((tag) => {
-                        const active = selectedCauseTagIds.includes(tag.id);
-                        return (
-                          <TouchableOpacity
-                            key={tag.id}
-                            onPress={() =>
-                              setSelectedCauseTagIds((prev) =>
-                                active ? prev.filter((id) => id !== tag.id) : [...prev, tag.id],
-                              )
-                            }
-                            activeOpacity={0.82}
-                            style={[styles.pill, { backgroundColor: active ? C.accent : C.card, borderColor: active ? C.accent : C.border }]}
-                          >
-                            <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: active ? C.accentInv : C.txt }}>
-                              {formatTagLabel(tag.name)}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-
-                      {!OPEN_CAUSE_GROUPS.includes(group) ? null : addingTagToGroup === group ? (
-                        <View style={styles.inlineRow}>
-                          <TextInput
-                            value={newTagName}
-                            onChangeText={(text) => setNewTagName(sanitizeTagInput(text))}
-                            placeholder={`New ${label.toLowerCase()} tag…`}
-                            placeholderTextColor={C.txt3}
-                            autoFocus
-                            onSubmitEditing={() => handleCreateCauseTag(group)}
-                            style={[styles.inlineInput, { minWidth: 140, borderColor: C.inputBorder, color: C.txt, backgroundColor: C.input }]}
-                          />
-                          <TouchableOpacity
-                            onPress={() => handleCreateCauseTag(group)}
-                            disabled={!newTagName.trim() || creatingCauseTag}
-                            activeOpacity={0.82}
-                            style={[
-                              styles.inlineAddBtn,
-                              { backgroundColor: newTagName.trim() ? C.accent : C.card, borderColor: newTagName.trim() ? C.accent : C.border },
-                            ]}
-                          >
-                            {creatingCauseTag ? (
-                              <ActivityIndicator size="small" color={C.accentInv} />
-                            ) : (
-                              <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: newTagName.trim() ? C.accentInv : C.txt3 }}>
-                                Add
-                              </Text>
-                            )}
-                          </TouchableOpacity>
-                        </View>
-                      ) : (
-                        <TouchableOpacity
-                          onPress={() => {
-                            setAddingTagToGroup(group);
-                            setNewTagName("");
-                          }}
-                          activeOpacity={0.82}
-                          style={[styles.dashedPill, { borderColor: C.border }]}
-                        >
-                          <Plus size={12} color={C.txt3} strokeWidth={2.2} />
-                          <Text style={{ fontFamily: "Roobert-SemiBold", fontSize: 12, color: C.txt3 }}>
-                            Add tag
-                          </Text>
-                        </TouchableOpacity>
-                      )}
+                  {!OPEN_CAUSE_GROUPS.includes(group) ? null : addingTagToGroup === group ? (
+                    <View style={[styles.inlineRow, styles.fullWidth]}>
+                      <TextInput
+                        value={newTagName}
+                        onChangeText={(text) => setNewTagName(sanitizeTagInput(text))}
+                        placeholder={`New ${label.toLowerCase()} tag…`}
+                        placeholderTextColor={C.txt3}
+                        autoFocus
+                        onSubmitEditing={() => handleCreateCauseTag(group)}
+                        style={[styles.inlineInput, { color: C.txt, backgroundColor: C.card }]}
+                      />
+                      <TouchableOpacity
+                        onPress={() => handleCreateCauseTag(group)}
+                        disabled={!newTagName.trim() || creatingCauseTag}
+                        activeOpacity={0.82}
+                        style={[styles.inlineAddBtn, newTagName.trim() ? { backgroundColor: C.accent } : { borderColor: C.border, borderWidth: StyleSheet.hairlineWidth * 2 }]}
+                      >
+                        {creatingCauseTag ? (
+                          <ActivityIndicator size="small" color={C.accentInv} />
+                        ) : (
+                          <Text style={[styles.pillText, { color: newTagName.trim() ? C.accentInv : C.txt3 }]}>Add</Text>
+                        )}
+                      </TouchableOpacity>
                     </View>
-                  </View>
-                ))}
-                {selectedCauseTagIds.length > 0 && (
-                  <Text style={[styles.hintText, { color: C.txt3 }]}>
-                    New tags start pending until the community confirms them.
-                  </Text>
-                )}
-              </View>
-
-              {/* Contact */}
-              <LabeledInput
-                label="Phone"
-                value={number}
-                onChangeText={setNumber}
-                placeholder="123-456-7890"
-                keyboardType="phone-pad"
-              />
-              <View style={styles.fieldRow}>
-                <LabeledInput
-                  label="Link"
-                  value={site}
-                  onChangeText={setSite}
-                  placeholder="Example.com"
-                  autoCapitalize="none"
-                  containerStyle={{ flex: 1, marginBottom: 0 }}
-                />
-                <LabeledInput
-                  label="Email"
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="contact@gmail.com"
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  containerStyle={{ flex: 1, marginBottom: 0 }}
-                />
-              </View>
-              <View style={{ height: layout.gap.md }} />
-
-              {/* Location */}
-              <LabeledInput label="Address" value={addressLine} onChangeText={setAddressLine} placeholder="123 Main St" />
-              <View style={styles.fieldRow}>
-                <LabeledInput
-                  label="City"
-                  value={city}
-                  onChangeText={setCity}
-                  placeholder="City"
-                  containerStyle={{ flex: 1, marginBottom: 0 }}
-                />
-                <LabeledInput
-                  label="State"
-                  value={region}
-                  onChangeText={setRegion}
-                  placeholder="State"
-                  containerStyle={{ flex: 1, marginBottom: 0 }}
-                />
-              </View>
-              <View style={{ height: layout.gap.md }} />
-              <View style={styles.fieldRow}>
-                <LabeledInput
-                  label="Postal code"
-                  value={postalCode}
-                  onChangeText={setPostalCode}
-                  placeholder="12345"
-                  keyboardType="number-pad"
-                  containerStyle={{ flex: 1, marginBottom: 0 }}
-                />
-                <LabeledInput
-                  label="Country"
-                  value={country}
-                  onChangeText={setCountry}
-                  placeholder="USA"
-                  containerStyle={{ flex: 1, marginBottom: 0 }}
-                />
-              </View>
-
-              {composedAddress ? (
-                <View style={styles.addressPreviewRow}>
-                  <MapPin size={12} color={C.txt3} />
-                  <Text style={[styles.addressPreviewText, { color: C.txt3 }]}>{composedAddress}</Text>
+                  ) : (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setAddingTagToGroup(group);
+                        setNewTagName("");
+                      }}
+                      activeOpacity={0.82}
+                      style={[styles.pill, styles.pillWithIcon, styles.dashed, { borderColor: C.border }]}
+                    >
+                      <Plus size={12} color={C.txt2} strokeWidth={2.4} />
+                      <Text style={[styles.pillText, { color: C.txt2 }]}>New tag</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
-              ) : null}
+              </View>
+            ))}
+            {selectedCauseTagIds.length > 0 && (
+              <Text style={[styles.hintText, { color: C.txt3 }]}>Causes start pending until the community confirms them.</Text>
+            )}
+          </View>
 
-              <TouchableOpacity
-                onPress={submitBusiness}
-                disabled={creatingBusiness}
-                activeOpacity={0.82}
-                style={[styles.primaryBtn, { backgroundColor: C.accent, opacity: creatingBusiness ? 0.6 : 1 }]}
-              >
-                {creatingBusiness ? (
-                  <ActivityIndicator color={C.accentInv} />
-                ) : (
-                  <Text style={[styles.primaryBtnText, { color: C.accentInv }]}>Add business</Text>
-                )}
-              </TouchableOpacity>
+          <SectionTitle title="Contact" />
+          <View style={styles.section}>
+            <LabeledInput label="Phone" value={number} onChangeText={setNumber} placeholder="123-456-7890" keyboardType="phone-pad" />
+            <View style={styles.fieldRow}>
+              <LabeledInput
+                label="Link"
+                value={site}
+                onChangeText={setSite}
+                placeholder="example.com"
+                autoCapitalize="none"
+                containerStyle={styles.fieldHalf}
+              />
+              <LabeledInput
+                label="Email"
+                value={email}
+                onChangeText={setEmail}
+                placeholder="hello@example.com"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                containerStyle={styles.fieldHalf}
+              />
             </View>
+          </View>
+
+          {/* Location: geocoded on save, since check-ins are only accepted nearby. */}
+          <SectionTitle title="Location" />
+          <View style={styles.section}>
+            <LabeledInput label="Address" value={addressLine} onChangeText={setAddressLine} placeholder="123 Main St" />
+            <View style={styles.fieldRow}>
+              <LabeledInput label="City" value={city} onChangeText={setCity} placeholder="City" containerStyle={styles.fieldHalf} />
+              <LabeledInput label="State" value={region} onChangeText={setRegion} placeholder="State" containerStyle={styles.fieldHalf} />
+            </View>
+            <View style={styles.fieldRow}>
+              <LabeledInput
+                label="Postal code"
+                value={postalCode}
+                onChangeText={setPostalCode}
+                placeholder="12345"
+                keyboardType="number-pad"
+                containerStyle={styles.fieldHalf}
+              />
+              <LabeledInput label="Country" value={country} onChangeText={setCountry} placeholder="USA" containerStyle={styles.fieldHalf} />
+            </View>
+            {composedAddress ? (
+              <View style={[styles.addressPreview, { borderColor: C.border }]}>
+                <MapPin size={14} color={C.txt2} strokeWidth={2} />
+                <Text style={[styles.addressPreviewText, { color: C.txt2 }]} numberOfLines={2}>{composedAddress}</Text>
+              </View>
+            ) : null}
+
+            {/* From check-in this goes straight on to checking in, so it's the blue check-in pill. */}
+            <TouchableOpacity
+              onPress={submitBusiness}
+              disabled={creatingBusiness}
+              activeOpacity={0.82}
+              accessibilityRole="button"
+              style={[
+                styles.primaryBtn,
+                { backgroundColor: fromCheckin ? C.checkin : C.accent, opacity: creatingBusiness ? 0.6 : 1 },
+              ]}
+            >
+              {creatingBusiness ? (
+                <ActivityIndicator color={fromCheckin ? C.onCheckin : C.accentInv} />
+              ) : (
+                <Text style={[styles.primaryBtnText, { color: fromCheckin ? C.onCheckin : C.accentInv }]}>
+                  {fromCheckin ? "Add and check in" : "Add business"}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );
 }
+
+/** A section title with the blue dot, as on Profile and the business page. */
+function SectionTitle({ title }: { title: string }) {
+  const C = useColors();
+  return (
+    <View style={styles.sectionRow}>
+      <View style={[styles.sectionDot, { backgroundColor: C.checkin }]} />
+      <Text style={[styles.sectionTitle, { color: C.txt }]}>{title}</Text>
+    </View>
+  );
+}
+
+const PHOTO = 108;
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
@@ -480,219 +461,82 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: layout.screenPadding,
-    paddingBottom: 12,
-    borderBottomWidth: layout.borderWidth,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: layout.borderWidth,
-  },
-  headerTitle: {
-    fontFamily: "Roobert-Bold",
-    fontSize: 16,
-    letterSpacing: -0.4,
-  },
-  screenTitle: {
-    fontFamily: "Roobert-Bold",
-    fontSize: 26,
-    letterSpacing: -1.0,
-    paddingHorizontal: layout.screenPadding,
-    marginBottom: layout.gap.lg,
-  },
-  section: {
-    paddingHorizontal: layout.screenPadding,
-    marginBottom: layout.gap.xl,
-  },
-  segment: {
-    flexDirection: "row",
-    borderRadius: 10,
-    borderWidth: layout.borderWidth,
-    padding: 3,
-  },
-  segmentItem: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 7,
-    alignItems: "center",
-  },
-  mediaBox: {
-    height: 190,
-    borderRadius: layout.cardRadiusLg,
-    borderWidth: layout.borderWidth,
-    overflow: "hidden",
-    marginBottom: layout.gap.md,
-  },
-  mediaEmpty: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  mediaEmptyText: {
-    fontFamily: "Roobert-Medium",
-    fontSize: 13,
-  },
-  mediaOverlayCenter: {
-    ...StyleSheet.absoluteFill,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  mediaOverlayText: {
-    color: "#fff",
-    fontFamily: "Roobert-Medium",
-    fontSize: 12,
-  },
-  fieldLabel: {
-    fontFamily: "Roobert-SemiBold",
-    fontSize: 11,
-    letterSpacing: 0.06,
-    marginBottom: 8,
-  },
-  groupLabel: {
-    fontFamily: "Roobert-SemiBold",
-    fontSize: 10,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-    marginBottom: 6,
-  },
-  pillRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 8,
-  },
-  pill: {
+    gap: 12,
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 18,
-    borderWidth: layout.borderWidth,
+    paddingBottom: 10,
   },
-  dashedPill: {
-    flexDirection: "row",
+  circleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth * 2,
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 18,
-    borderWidth: layout.borderWidth,
+    justifyContent: "center",
+  },
+  circleSpacer: { width: 40 },
+  titleWrap: { flexDirection: "row", alignItems: "flex-end", gap: 3, flexShrink: 1 },
+  title: { fontFamily: "Roobert-Heavy", fontSize: 25, letterSpacing: -1.4 },
+  titleDot: { width: 8, height: 8, borderRadius: 4, marginBottom: 6 },
+  photoWrap: { alignItems: "center", marginTop: 8 },
+  photo: {
+    width: PHOTO,
+    height: PHOTO,
+    borderRadius: PHOTO / 2,
+    borderWidth: StyleSheet.hairlineWidth * 2,
     borderStyle: "dashed",
-  },
-  pillAvatar: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-  },
-  inlineRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 8,
-  },
-  inlineInput: {
-    flex: 1,
-    borderWidth: layout.borderWidth,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    fontSize: 12,
-    fontFamily: "Roobert-Medium",
-  },
-  inlineAddBtn: {
-    paddingHorizontal: 16,
-    borderRadius: 12,
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: layout.borderWidth,
   },
-  hintText: {
-    fontFamily: "Roobert-Regular",
-    fontSize: 11,
-  },
-  fieldRow: {
-    flexDirection: "row",
-    gap: layout.gap.sm,
-  },
-  centerPad: {
-    paddingVertical: 24,
-    alignItems: "center",
-  },
-  emptyText: {
-    fontFamily: "Roobert-Medium",
-    fontSize: 11,
-  },
-  listCard: {
-    borderRadius: layout.cardRadius,
-    borderWidth: layout.borderWidth,
-    overflow: "hidden",
-    marginBottom: layout.gap.lg,
-  },
-  checkinRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  checkinIconBox: {
+  photoImg: { width: PHOTO, height: PHOTO },
+  photoFab: {
+    position: "absolute",
+    top: PHOTO - 30,
+    left: "50%",
+    marginLeft: PHOTO / 2 - 30,
     width: 32,
     height: 32,
-    borderRadius: 8,
+    borderRadius: 16,
+    borderWidth: 3,
     alignItems: "center",
     justifyContent: "center",
   },
-  checkinName: {
-    fontFamily: "Roobert-SemiBold",
-    fontSize: 14,
+  photoHint: { fontFamily: "Roobert-SemiBold", fontSize: 13, marginTop: 10 },
+  sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 18, marginTop: 26, marginBottom: 12 },
+  sectionDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
+  sectionTitle: { fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.6 },
+  section: { paddingHorizontal: 14 },
+  causeGroups: { gap: 14 },
+  groupLabel: { fontFamily: "Roobert-SemiBold", fontSize: 13, marginBottom: 8, marginLeft: 4 },
+  pillRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  pill: {
+    height: 34,
+    paddingHorizontal: 14,
+    borderRadius: 17,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    justifyContent: "center",
   },
-  checkinAddress: {
-    fontFamily: "Roobert-Regular",
-    fontSize: 11,
-    marginTop: 1,
-  },
-  confirmCard: {
-    borderRadius: layout.cardRadiusLg,
-    borderWidth: layout.borderWidth,
-    padding: 16,
-    marginBottom: layout.gap.lg,
-  },
-  confirmLabel: {
-    fontFamily: "Roobert-Regular",
-    fontSize: 11,
-    marginBottom: 4,
-  },
-  confirmName: {
-    fontFamily: "Roobert-Bold",
-    fontSize: 17,
-  },
-  confirmAddress: {
-    fontFamily: "Roobert-Regular",
-    fontSize: 12,
-    marginTop: 3,
-  },
-  addressPreviewRow: {
+  pillWithIcon: { flexDirection: "row", alignItems: "center", gap: 6 },
+  dashed: { borderStyle: "dashed" },
+  pillText: { fontFamily: "Roobert-SemiBold", fontSize: 13, letterSpacing: -0.1 },
+  inlineRow: { flexDirection: "row", gap: 8, marginTop: 10 },
+  fullWidth: { width: "100%" },
+  inlineInput: { flex: 1, height: 42, borderRadius: 21, paddingHorizontal: 16, fontFamily: "Roobert-Medium", fontSize: 14 },
+  inlineAddBtn: { height: 42, paddingHorizontal: 18, borderRadius: 21, alignItems: "center", justifyContent: "center" },
+  hintText: { fontFamily: "Roobert-Medium", fontSize: 12, marginLeft: 4 },
+  fieldRow: { flexDirection: "row", gap: 8 },
+  fieldHalf: { flex: 1 },
+  addressPreview: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    marginBottom: layout.gap.md,
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    marginBottom: 16,
   },
-  addressPreviewText: {
-    fontFamily: "Roobert-Regular",
-    fontSize: 11,
-  },
-  primaryBtn: {
-    height: layout.btnHeight,
-    borderRadius: layout.btnRadius,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  primaryBtnText: {
-    fontFamily: "Roobert-Bold",
-    fontSize: 15,
-    letterSpacing: -0.3,
-  },
+  addressPreviewText: { flex: 1, fontFamily: "Roobert-Medium", fontSize: 13 },
+  primaryBtn: { height: layout.btnHeight, borderRadius: layout.btnHeight / 2, alignItems: "center", justifyContent: "center" },
+  primaryBtnText: { fontFamily: "Roobert-Bold", fontSize: 15, letterSpacing: -0.3 },
 });
