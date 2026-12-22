@@ -11,7 +11,7 @@ import { gql } from "@apollo/client";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
-import { Camera, ChevronRight, X } from "lucide-react-native";
+import { ChevronRight, X } from "lucide-react-native";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -337,7 +337,6 @@ export default function StoryViewer() {
             accessibilityLabel={`Plug in: check in at ${biz.name}`}
             style={[styles.plugIn, { backgroundColor: C.checkin }]}
           >
-            <Camera size={15} color={C.onCheckin} strokeWidth={2.2} />
             <Text style={[styles.plugInText, { color: C.onCheckin }]}>plug in</Text>
           </TouchableOpacity>
         ) : null}
@@ -352,19 +351,21 @@ export default function StoryViewer() {
         }}
         accessibilityRole="button"
         accessibilityLabel={`Open ${biz.name}`}
-        style={[styles.pin, { borderColor: C.border }]}
+        style={[styles.pin, { }]}
       >
         <Avatar uri={biz.avatar} name={biz.name} size={40} radius={20} color={getAvatarColor(String(biz.id))} />
         <View style={styles.pinText}>
-          <Text style={[styles.pinName, { color: C.txt }]} numberOfLines={1}>{biz.name}</Text>
+          <View style={styles.nameRow}>
+            <Text style={[styles.pinName, { color: C.txt }]} numberOfLines={1}>{biz.name}</Text>
+            <View style={[styles.dot, { backgroundColor: C.checkin }]} />
+          </View>
           {place ? (
-            <View style={styles.metaRow}>
-              <View style={[styles.dot, { backgroundColor: C.checkin }]} />
-              <Text style={[styles.pinAddr, { color: C.txt2 }]} numberOfLines={1}>{place}</Text>
-            </View>
+            <Text style={[styles.pinAddr, styles.pinAddrGap, { color: C.txt }]} numberOfLines={1}>{place}</Text>
           ) : null}
         </View>
-        <ChevronRight size={16} color={C.txt2} strokeWidth={2} />
+        <View style={[styles.pinGo, { backgroundColor: C.accent }]}>
+          <ChevronRight size={16} color={C.accentInv} strokeWidth={4} />
+        </View>
       </TouchableOpacity>
     </View>
   );
@@ -427,14 +428,14 @@ const styles = StyleSheet.create({
   },
   plugIn: {
     position: "absolute",
-    top: 14,
+    top: 28,
     right: 14,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: 18,
+    height: 42,
+    paddingHorizontal: 18,
+    borderRadius: 25,
   },
   plugInText: { fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.2 },
   pin: {
@@ -448,7 +449,10 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth * 2,
   },
   pinText: { flex: 1 },
-  pinName: { fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.3 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  pinAddrGap: { marginTop: 3 },
+  pinGo: { padding: 6, borderRadius: 10 },
+  pinName: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.3 },
   pinAddr: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 12 },
   emptyTitle: { fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.5 },
   emptySub: { fontFamily: "Roobert-Medium", fontSize: 14, lineHeight: 20, textAlign: "center", marginTop: 6 },
