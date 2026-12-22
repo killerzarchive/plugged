@@ -63,7 +63,8 @@
         {
           "locationWhenInUsePermission": "Plugged uses your location to show nearby businesses and confirm you're there when you check in."
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

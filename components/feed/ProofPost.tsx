@@ -9,6 +9,7 @@ import { Glass } from "@/components/ui/Glass";
 import { useColors } from "@/contexts/theme";
 import { getCityState } from "@/lib/address";
 import { formatDistance, isVideo, thumbnailOf } from "@/lib/proof";
+import { shareProof } from "@/lib/shareProof";
 import { uniqueSupporters } from "@/lib/supporters";
 import { formatTagLabel } from "@/lib/tagName";
 import { timeAgo } from "@/lib/time";
@@ -17,7 +18,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { Camera, Share as ShareIcon, Unplug, Volume2, VolumeX } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
-import { Alert, Image, Share, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
+import { Alert, Image, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
 
 export interface ProofPostData {
   id: string;
@@ -103,11 +104,19 @@ export function ProofPost({ post, now, active = false, style }: ProofPostProps) 
     });
   }
 
+  // The proof photo (a video's still frame) with a caption and a link to the
+  // business's public page, for Instagram, TikTok, Messages and the like.
   async function share() {
     Haptics.selectionAsync();
     try {
-      const where = business.location?.address ? `\n${business.location.address}` : "";
-      await Share.share({ message: `${author?.name ?? "Someone"} supported ${business.name} on Plugged.${where}` });
+      await shareProof({
+        businessId: business.id,
+        postId: post.id,
+        businessName: business.name,
+        place,
+        authorName: author?.name,
+        imageUrl: thumbnailOf(post),
+      });
     } catch {
       Alert.alert("Couldn't share", "Please try again.");
     }
