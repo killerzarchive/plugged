@@ -35,6 +35,8 @@ photo proof that they actually supported them, and push those businesses up a we
 10. **Follow a cause**: `app/causes.tsx` (FOLLOW_CAUSE / UNFOLLOW_CAUSE).
 
 Also present: email login and sign-up, a short onboarding (`app/(auth)/setup`), settings, and notifications.
+Public profiles (`app/(tabs)/user/[id].tsx`, a hidden tab route) have **no user-to-user following**: Plugged is a place to find
+places, not a social network. It grows through share links people post on their own social apps (see "Share links").
 
 **Cut from the MVP. Do not re-add without asking:** posts, comments, likes, medals and tiers,
 heatmap and extra maps, user leaderboards, City/World scopes, Plugged+ and RevenueCat, incognito,
@@ -49,8 +51,9 @@ The viewer uses the app colours: a blue progress bar, a blue ring and "live for 
 a blue "plug in" pill top right (proof under 72 h; opens `/checkin` with `viaPostId`, using the slide's `postId`), and an outlined business row at the bottom.
 A story that came from someone's post shows that original proof photo bottom right (blue outline, "plugged in by Ana"; her face once the photo is gone).
 **Kept on the business page:** a story leaves Home (and every other list) after 24 h, but proof posted since
-`PERMANENT_PROOF_SINCE` (server `proofService.ts`, 2026-12-22) stays on its business page for good: `Business.proofPosts`
-(newest first), shown as the page's "Proof" grid (9, then "See all"; blue dot on live ones). Older proof was posted under
+`PERMANENT_PROOF_SINCE` (server `proofService.ts`, 2026-12-01) stays on its business page for good: `Business.proofPosts`
+(newest first), shown as the page's "Proof" row: sideways tall 9:16 cards (132×235, the poster's face top right with a blue ring while live,
+a play icon on videos, "See all N" opens them as stories). Older proof was posted under
 "visible for 24 hours" and stays hidden. Expired videos keep only their still frame (`poster`) once the clip is cleaned up.
 
 **Backend code:** `/Users/killerzworld/Black/pluggedBackend` (Apollo Server + Nexus + Prisma/Postgres;
@@ -117,6 +120,25 @@ Two big stats (check-ins, plugged in) and one line (followers, today, rating). B
 red when disputed; tapping one asks "does this place really stand for this?" Yes / No, and your vote shows as a small check or cross; "Add"
 opens the picker). Confirmed causes also show as blue #tags under the description. Reviews ("Write one"; sideways cards: name with a blue dot,
 time and "verified visit", then a box with "Rating", gold stars and the text; hold your own review to delete it). Location (the `MiniMap` still tile, the full address, "Get directions"; opens maps). Footer: "added by", then claim.
+
+### Share links
+The share button on a proof post (`lib/shareProof.ts`) shares the photo plus a link to `https://plugged-289i.onrender.com/b/:businessId?p=:postId`.
+The server renders that public page (`src/services/sharePage.ts`: business, city, confirmed causes, check-ins, Open Graph image,
+"Open in Plugged" via `plugged://business/:id`). iOS shares photo and link together; Android asks which one.
+
+### Sign-in and onboarding
+More blue here than elsewhere (the user's choice): `app/landing.tsx` has a centred headline with blue last words, three rows of
+dashed pills sliding sideways (some solid blue; still under Reduce Motion) and a blue "Get started". Login and sign-up
+(`app/(auth)`) share the `Wordmark` (lowercase "plugged" plus blue dot), a blue last word in the heading, `LabeledInput`
+with `focusColor={C.checkin}`, blue main pills and dashed blue switch pills. Sign-up asks only name, email, password and 18+.
+Onboarding is two steps with blue progress bars: `setup/moreinfo` (photo, "What brings you here?", bio), then
+`setup/location` (dashed rings around a blue pin, then a "You're in" card).
+
+### Other screens
+Notifications, Edit profile, Add a business, Claim business, Follow causes (`app/causes.tsx`) and Settings share one pattern:
+a 40 px outlined back circle, a lowercase Roobert-Heavy title with a blue dot, blue-dot section titles, outlined rounded rows
+(radius 22), pill buttons and `LabeledInput` fields. Follow causes: white #tags with a check when followed, outlined with "+"
+otherwise; reached from Profile and Settings ("Causes you follow").
 
 ### Check-in sheet
 `app/checkin.tsx` rises from the bottom with a curved top, a grabber and no outline, over the dimmed screen (tap the strip above it or ✕ to close;
@@ -590,6 +612,7 @@ EXPO_PUBLIC_MAPBOX_TOKEN=
 expo-app-loading           ← removed, use expo-splash-screen
 expo-permissions           ← removed, use module-specific APIs
 Constants.manifest         ← removed, use Constants.expoConfig
+nativewind / tailwind / twrnc / className ← removed (its file watcher crashed Metro); StyleSheet only
 fontWeight strings in StyleSheet ← use fontFamily: 'Roobert-X' instead
 hardcoded hex colors in components ← always use C.xxx from useColors()
 inline style objects for static values ← always StyleSheet.create
