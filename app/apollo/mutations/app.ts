@@ -285,3 +285,10 @@ export const UNFOLLOW_BUSINESS = gql`
     unfollowBusiness(businessId: $businessId) { id followersCount isFollowingBusiness }
   }
 `;
+
+/** Deletes your account and everything personal in it. Returns true. */
+export const DELETE_ACCOUNT = gql`
+  mutation DeleteAccount {
+    deleteAccount
+  }
+`;

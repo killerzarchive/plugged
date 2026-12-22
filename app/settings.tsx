@@ -1,4 +1,4 @@
-import { UPDATE_PUSH_TOKEN } from "@/app/apollo/mutations/app";
+import { DELETE_ACCOUNT, UPDATE_PUSH_TOKEN } from "@/app/apollo/mutations/app";
 import { useAuth } from "@/contexts/auth";
 import { useColors } from "@/contexts/theme";
 import { registerForPushNotificationsAsync } from "@/lib/pushNotifications";
@@ -6,9 +6,10 @@ import { useMutation } from "@apollo/client/react";
 import * as Location from "expo-location";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { ArrowLeft, Bell, ChevronRight, Heart, LogOut, type LucideIcon, MapPin, User } from "lucide-react-native";
+import { ArrowLeft, Bell, ChevronRight, Heart, LogOut, type LucideIcon, MapPin, Trash2, User } from "lucide-react-native";
 import React from "react";
 import {
+  ActivityIndicator,
   Alert,
   Linking,
   ScrollView,
@@ -82,6 +83,8 @@ export default function SettingsScreen() {
   const [notifBusy, setNotifBusy] = React.useState(false);
   const [locationGranted, setLocationGranted] = React.useState<boolean | null>(null);
   const [updatePushToken] = useMutation(UPDATE_PUSH_TOKEN);
+  const [deleteAccount] = useMutation<{ deleteAccount: boolean }>(DELETE_ACCOUNT);
+  const [deleting, setDeleting] = React.useState(false);
 
   React.useEffect(() => {
     SecureStore.getItemAsync(NOTIF_PREF_KEY)
@@ -140,6 +143,38 @@ export default function SettingsScreen() {
     );
   };
 
+
+  const runDelete = async () => {
+    setDeleting(true);
+    try {
+      await deleteAccount();
+      await signOut();
+      router.replace("/landing");
+    } catch {
+      setDeleting(false);
+      Alert.alert("Couldn't delete your account", "Check your connection and try again.");
+    }
+  };
+
+  // Two steps, so it can't happen by accident.
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      "Delete your account?",
+      "This deletes your profile, photo, proof posts, check-ins, reviews, points and follows. Businesses and cause tags you added stay, without your name. This can't be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Continue",
+          style: "destructive",
+          onPress: () =>
+            Alert.alert("Are you sure?", "Your account will be deleted for good.", [
+              { text: "Keep my account", style: "cancel" },
+              { text: "Delete account", style: "destructive", onPress: runDelete },
+            ]),
+        },
+      ],
+    );
+  };
 
   return (
     <View style={[styles.root, { backgroundColor: C.bg }]}>
@@ -219,6 +254,23 @@ export default function SettingsScreen() {
           <LogOut size={17} color={C.danger} strokeWidth={2.2} />
           <Text style={[styles.signOutText, { color: C.danger }]}>Sign out</Text>
         </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={handleDeleteAccount}
+          disabled={deleting}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          style={styles.deleteBtn}
+        >
+          {deleting ? (
+            <ActivityIndicator color={C.danger} />
+          ) : (
+            <>
+              <Trash2 size={15} color={C.danger} strokeWidth={2.2} />
+              <Text style={[styles.deleteText, { color: C.danger }]}>Delete account</Text>
+            </>
+          )}
+        </TouchableOpacity>
       </ScrollView>
     </View>
   );
@@ -283,5 +335,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth * 2,
     marginTop: 32,
   },
+  deleteBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: 44, marginTop: 10 },
+  deleteText: { fontFamily: "Roobert-SemiBold", fontSize: 14 },
   signOutText: { fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.3 },
 });
