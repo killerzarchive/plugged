@@ -111,18 +111,16 @@ const PROOF_QUERY = gql`
   query businessProof($businessId: Int!) {
     business(businessId: $businessId) {
       id
-      proofPosts(take: 60) { id media mediaType poster createdAt type author { id name } }
+      proofPosts(take: 60) { id media mediaType poster createdAt type author { id name pfp } }
     }
   }
 `;
 
 interface ProofPost {
   id: string; media?: string | null; mediaType?: string | null; poster?: string | null;
-  createdAt?: string | null; type?: string | null; author?: { id: string; name: string } | null;
+  createdAt?: string | null; type?: string | null; author?: { id: string; name: string; pfp?: string | null } | null;
 }
 
-/** Proof photos shown on the page before "See all". */
-const PROOF_GRID = 9;
 
 interface Review {
   id: string; rating: number; comment?: string; createdAt: string;
@@ -170,6 +168,12 @@ function timeAgo(iso: string, now: number) {
 interface BoardData {
   leaderboardBusinessesByPoints: { periodPoints: number; business: { id: string; location?: { address?: string | null } | null } }[];
 }
+
+/** Proof cards: tall portrait photos (9:16) in a sideways row. */
+const PROOF_W = 132;
+const PROOF_H = Math.round((PROOF_W * 16) / 11);
+const PROOF_GAP = 8;
+const PROOF_FACE = 30;
 
 /** Space between review cards in the sideways list. */
 const REVIEW_GAP = 8;
@@ -587,35 +591,53 @@ export default function BusinessPage() {
           <>
             <SectionTitle
               title="Proof"
-              action={proof.length > PROOF_GRID ? `See all ${proof.length}` : undefined}
+              action={proof.length > 1 ? `See all ${proof.length}` : undefined}
               onAction={() => {
                 Haptics.selectionAsync();
                 router.push({ pathname: "/stories/[businessId]", params: { businessId: String(business.id), show: "all" } });
               }}
             />
-            <View style={styles.grid}>
-              {proof.slice(0, PROOF_GRID).map((p) => (
-                <TouchableOpacity
-                  key={p.id}
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    router.push({ pathname: "/stories/[businessId]", params: { businessId: String(business.id), show: "all" } });
-                  }}
-                  activeOpacity={0.82}
-                  accessibilityRole="imagebutton"
-                  accessibilityLabel={`Proof from ${p.author?.name ?? "a supporter"}`}
-                  style={[styles.gridCell, { backgroundColor: C.card }]}
-                >
-                  <Image source={{ uri: thumbnailOf(p)! }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                  {isLiveStory(p, now) ? <View style={[styles.gridLive, { backgroundColor: C.checkin, borderColor: C.bg }]} /> : null}
-                  {isVideo(p) && p.media ? (
-                    <View style={styles.gridPlay}>
-                      <Play size={14} color={C.txt} fill={C.txt} strokeWidth={0} />
+            {/* Tall portrait cards in one sideways row, the poster's face in the top-right corner. */}
+            <FlatList
+              horizontal
+              data={proof}
+              keyExtractor={(p) => String(p.id)}
+              showsHorizontalScrollIndicator={false}
+              snapToInterval={PROOF_W + PROOF_GAP}
+              decelerationRate="fast"
+              contentContainerStyle={styles.proofRow}
+              renderItem={({ item: p }) => {
+                const live = isLiveStory(p, now);
+                return (
+                  <TouchableOpacity
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      router.push({ pathname: "/stories/[businessId]", params: { businessId: String(business.id), show: "all" } });
+                    }}
+                    activeOpacity={0.82}
+                    accessibilityRole="imagebutton"
+                    accessibilityLabel={`Proof from ${p.author?.name ?? "a supporter"}${live ? ", live now" : ""}`}
+                    style={[styles.proofCard, { backgroundColor: C.card }]}
+                  >
+                    <Image source={{ uri: thumbnailOf(p)! }} style={styles.proofImg} resizeMode="cover" />
+                    <View style={[styles.proofFace, { borderColor: live ? C.checkin : C.bg }]}>
+                      <Avatar
+                        uri={p.author?.pfp}
+                        name={p.author?.name ?? undefined}
+                        size={PROOF_FACE}
+                        radius={PROOF_FACE / 2}
+                        color={getAvatarColor(String(p.author?.id ?? p.id))}
+                      />
                     </View>
-                  ) : null}
-                </TouchableOpacity>
-              ))}
-            </View>
+                    {isVideo(p) && p.media ? (
+                      <View style={styles.proofPlay}>
+                        <Play size={16} color={C.txt} fill={C.txt} strokeWidth={0} />
+                      </View>
+                    ) : null}
+                  </TouchableOpacity>
+                );
+              }}
+            />
           </>
         ) : null}
 
@@ -961,10 +983,11 @@ const styles = StyleSheet.create({
   ctaText: { fontFamily: "Roobert-SemiBold", fontSize: 14 },
   supporters: { flexDirection: "row", alignItems: "center", paddingHorizontal: 18 },
   supportersRow: { flex: 1, marginTop: 0 },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 4, paddingHorizontal: 10 },
-  gridCell: { width: "32.6%", aspectRatio: 1, borderRadius: 14, overflow: "hidden" },
-  gridLive: { position: "absolute", top: 8, right: 8, width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
-  gridPlay: { position: "absolute", left: 8, bottom: 8 },
+  proofRow: { paddingHorizontal: 10, gap: PROOF_GAP },
+  proofCard: { width: PROOF_W, height: PROOF_H, borderRadius: 18, overflow: "hidden" },
+  proofImg: { width: PROOF_W, height: PROOF_H },
+  proofFace: { position: "absolute", top: 8, right: 8, borderRadius: PROOF_FACE / 2 + 2, borderWidth: 2 },
+  proofPlay: { position: "absolute", left: 10, bottom: 10 },
   picker: { gap: 12, paddingHorizontal: 18, marginBottom: 14 },
   pickerGroup: { fontFamily: "Roobert-SemiBold", fontSize: 12, marginBottom: 8 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
