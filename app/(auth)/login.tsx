@@ -1,99 +1,28 @@
-import { useMutation } from "@apollo/client/react";
-import { useColors } from "@/contexts/theme";
-import { layout } from "@/constants/layout";
-import { type } from "@/constants/typography";
-import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
-import Svg, { Circle } from "react-native-svg";
-import { AuthPayload, LOGIN_MUTATION } from "../../app/apollo/mutations/auth";
-import { useAuth } from "../../contexts/auth";
+import { router } from "expo-router";
+import { useMutation } from "@apollo/client/react";
+import { ArrowLeft } from "lucide-react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AuthPayload, LOGIN_MUTATION } from "@/app/apollo/mutations/auth";
+import { Wordmark } from "@/components/auth/Wordmark";
+import { LabeledInput } from "@/components/ui/LabeledInput";
+import { useAuth } from "@/contexts/auth";
+import { useColors } from "@/contexts/theme";
 
-// ─── Dynamic Island ───────────────────────────────────────────────────────────
-function DynamicIsland() {
-  return (
-    <View style={styles.islandWrap}>
-      <View style={styles.island} />
-    </View>
-  );
-}
-
-// ─── Plugged Logo Mark (SVG circle with dots) ─────────────────────────────────
-function PluggedMark({ color, size = 28 }: { color: string; size?: number }) {
-  const dot = size * 0.12;
-  return (
-    <Svg width={size} height={size} viewBox="0 0 28 28" fill="none">
-      <Circle cx="14" cy="14" r="13" stroke={color} strokeWidth={1.5} />
-      <Circle cx="14" cy="8" r={dot} fill={color} />
-      <Circle cx="19.5" cy="11" r={dot} fill={color} />
-      <Circle cx="19.5" cy="17" r={dot} fill={color} />
-      <Circle cx="14" cy="20" r={dot} fill={color} />
-      <Circle cx="8.5" cy="17" r={dot} fill={color} />
-      <Circle cx="8.5" cy="11" r={dot} fill={color} />
-    </Svg>
-  );
-}
-
-// ─── Input ────────────────────────────────────────────────────────────────────
-function Input({
-  label, value, onChangeText, placeholder,
-  secureTextEntry, keyboardType, autoCapitalize, autoComplete, right,
-}: {
-  label?: string; value: string; onChangeText: (v: string) => void;
-  placeholder?: string; secureTextEntry?: boolean;
-  keyboardType?: "default" | "email-address" | "numeric" | "phone-pad";
-  autoCapitalize?: "none" | "sentences" | "words" | "characters";
-  autoComplete?: "email" | "password" | "username" | "tel" | "name" | "given-name" | "family-name" | "new-password" | "off";
-  right?: React.ReactNode;
-}) {
-  const C = useColors();
-  const [focused, setFocused] = useState(false);
-  return (
-    <View style={{ marginBottom: 10 }}>
-      {label ? (
-        <Text style={[styles.inputLabel, { color: C.txt2 }]}>{label}</Text>
-      ) : null}
-      <View style={[
-        styles.inputWrap,
-        {
-          backgroundColor: focused ? C.bg3 : C.input,
-          borderColor: focused ? C.border2 : C.inputBorder,
-        },
-      ]}>
-        <TextInput
-          style={[styles.inputText, { color: C.txt }]}
-          placeholder={placeholder}
-          placeholderTextColor={C.txt3}
-          value={value}
-          onChangeText={onChangeText}
-          secureTextEntry={secureTextEntry}
-          keyboardType={keyboardType}
-          autoCapitalize={autoCapitalize ?? "none"}
-          autoComplete={autoComplete}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-        />
-        {right}
-      </View>
-    </View>
-  );
-}
-
-// ─── Screen ───────────────────────────────────────────────────────────────────
 export default function LoginScreen() {
   const C = useColors();
+  const insets = useSafeAreaInsets();
   const { signIn } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -110,151 +39,145 @@ export default function LoginScreen() {
 
   const canSubmit = !loading && email.trim().length > 0 && password.trim().length > 0;
 
+  const submit = () => {
+    if (!canSubmit) return;
+    login({ variables: { email: email.trim().toLowerCase(), password: password.trim() } }).catch(() => {
+      // The error shows under the form through `error`.
+    });
+  };
+
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: C.bg }]}>
+    <KeyboardAvoidingView
+      style={[styles.root, { backgroundColor: C.bg }]}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
       <StatusBar barStyle={C.statusBar} />
-      <DynamicIsland />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={{ flex: 1 }}
+      <ScrollView
+        contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 32 }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <ScrollView
-          contentContainerStyle={[styles.scroll, { paddingBottom: 48 }]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Logo + Wordmark */}
-          <View style={styles.logoRow}>
-            <PluggedMark color={C.txt} size={28} />
-            <Text style={[styles.wordmark, { color: C.txt }]}>plugged</Text>
-          </View>
-
-          {/* Tagline */}
-          <Text style={[styles.tagline, { color: C.txt2 }]}>
-            The live map of where your city is going out.
-          </Text>
-
-          {/* Heading */}
-          <Text style={[styles.heading, { color: C.txt }]}>Welcome back</Text>
-
-          {/* Form */}
-          <Input
-            label="Email or phone"
-            placeholder="you@example.com"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoComplete="email"
-          />
-          <Input
-            label="Password"
-            placeholder="Password"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPassword}
-            autoComplete="password"
-            right={
-              <TouchableOpacity
-                onPress={() => setShowPassword(v => !v)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Text style={[styles.showHide, { color: C.txt3 }]}>
-                  {showPassword ? "Hide" : "Show"}
-                </Text>
-              </TouchableOpacity>
-            }
-          />
-
-
-          {/* Error */}
-          {error && (
-            <View style={[styles.errorBox, { backgroundColor: C.bg3, borderColor: C.border }]}>
-              <Text style={[styles.errorText, { color: C.txt2 }]}>{error.message}</Text>
-            </View>
-          )}
-
-          {/* Sign in */}
-          <TouchableOpacity
-            activeOpacity={0.82}
-            onPress={() => {
-              if (!canSubmit) return;
-              login({ variables: { email: email.trim().toLowerCase(), password: password.trim() } });
-            }}
-            disabled={!canSubmit}
-            style={[styles.primaryBtn, C.elevation1, { backgroundColor: C.accent, opacity: canSubmit ? 1 : 0.35 }]}
-          >
-            {loading
-              ? <ActivityIndicator color={C.accentInv} />
-              : <Text style={[styles.primaryBtnText, { color: C.accentInv }]}>Sign in</Text>
-            }
-          </TouchableOpacity>
-
-
-          {/* Link to sign up */}
-          <View style={styles.signupRow}>
-            <Text style={[styles.signupPrompt, { color: C.txt2 }]}>Don&apos;t have an account?</Text>
-            <TouchableOpacity onPress={() => router.push("/(auth)/signup")}>
-              <Text style={[styles.signupLink, { color: C.txt }]}> Sign up</Text>
+        <View style={styles.topRow}>
+          {router.canGoBack() ? (
+            <TouchableOpacity
+              onPress={() => router.back()}
+              activeOpacity={0.82}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              style={[styles.circleBtn, { borderColor: C.border }]}
+            >
+              <ArrowLeft size={18} color={C.txt} strokeWidth={2.2} />
             </TouchableOpacity>
+          ) : null}
+          <Wordmark />
+        </View>
+
+        <Text style={[styles.heading, { color: C.txt }]}>Welcome <Text style={{ color: C.checkin }}>back</Text></Text>
+        <Text style={[styles.sub, { color: C.txt2 }]}>Sign in to keep checking in and backing the places you love.</Text>
+
+        <LabeledInput
+          focusColor={C.checkin}
+          label="Email"
+          placeholder="you@example.com"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
+          returnKeyType="next"
+        />
+        <LabeledInput
+          focusColor={C.checkin}
+          label="Password"
+          placeholder="Your password"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoComplete="password"
+          textContentType="password"
+          returnKeyType="go"
+          onSubmitEditing={submit}
+          right={
+            <TouchableOpacity
+              onPress={() => setShowPassword((v) => !v)}
+              activeOpacity={0.82}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.showHide, { color: C.checkin }]}>{showPassword ? "Hide" : "Show"}</Text>
+            </TouchableOpacity>
+          }
+        />
+
+        {error ? (
+          <View style={[styles.errorBox, { borderColor: C.danger }]}>
+            <Text style={[styles.errorText, { color: C.danger }]}>{error.message}</Text>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        ) : null}
+
+        <TouchableOpacity
+          activeOpacity={0.82}
+          onPress={submit}
+          disabled={!canSubmit}
+          accessibilityRole="button"
+          style={[styles.primaryBtn, { backgroundColor: C.checkin }, !canSubmit && styles.dim]}
+        >
+          {loading ? (
+            <ActivityIndicator color={C.onCheckin} />
+          ) : (
+            <Text style={[styles.primaryText, { color: C.onCheckin }]}>Sign in</Text>
+          )}
+        </TouchableOpacity>
+
+        <View style={styles.switchRow}>
+          <Text style={[styles.switchPrompt, { color: C.txt2 }]}>New to Plugged?</Text>
+          <TouchableOpacity
+            onPress={() => router.replace("/(auth)/signup")}
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            style={[styles.switchPill, { borderColor: C.checkin }]}
+          >
+            <Text style={[styles.switchText, { color: C.checkin }]}>Create an account</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  islandWrap: { alignItems: "center", paddingTop: 8, marginBottom: 4 },
-  island: {
-    width: layout.dynamicIsland.width,
-    height: layout.dynamicIsland.height,
-    borderRadius: layout.dynamicIsland.borderRadius,
-    backgroundColor: "#000",
-  },
-  scroll: { paddingHorizontal: layout.screenPadding, paddingTop: 20 },
-  logoRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
-  wordmark: { ...type.appName },
-  tagline: { ...type.body, marginBottom: 32 },
-  heading: { ...type.h1, marginBottom: 22 },
-  inputLabel: { ...type.label, marginBottom: 6, textTransform: "uppercase", letterSpacing: 0.06 },
-  inputWrap: {
-    height: layout.inputHeight,
-    borderRadius: layout.inputRadius,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 14,
-  },
-  inputText: { flex: 1, fontFamily: "Roobert-Regular", fontSize: 15 },
-  showHide: { fontFamily: "Roobert-Medium", fontSize: 13 },
-  forgotText: { fontFamily: "Roobert-Medium", fontSize: 13, marginBottom: 16 },
-  errorBox: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 12 },
-  errorText: { fontFamily: "Roobert-Medium", fontSize: 13 },
-  primaryBtn: {
-    height: layout.btnHeight,
-    borderRadius: layout.btnRadius,
+  root: { flex: 1 },
+  scroll: { paddingHorizontal: 14 },
+  topRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 40 },
+  circleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth * 2,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 4,
   },
-  primaryBtnText: { fontFamily: "Roobert-Bold", fontSize: 15 },
-  orRow: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 18 },
-  orLine: { flex: 1, height: StyleSheet.hairlineWidth },
-  orText: { fontFamily: "Roobert-Regular", fontSize: 13 },
-  socialBtn: {
-    height: layout.btnHeight,
-    borderRadius: layout.btnRadius,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row",
+  heading: { fontFamily: "Roobert-Bold", fontSize: 32, letterSpacing: -1.2, marginTop: 36, marginHorizontal: 4 },
+  sub: { fontFamily: "Roobert-Medium", fontSize: 15, lineHeight: 21, marginTop: 6, marginBottom: 26, marginHorizontal: 4 },
+  showHide: { fontFamily: "Roobert-SemiBold", fontSize: 13 },
+  errorBox: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth * 2, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 12 },
+  errorText: { fontFamily: "Roobert-SemiBold", fontSize: 13 },
+  primaryBtn: { height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", marginTop: 6 },
+  primaryText: { fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.3 },
+  dim: { opacity: 0.4 },
+  switchRow: { alignItems: "center", gap: 10, marginTop: 28 },
+  switchPrompt: { fontFamily: "Roobert-Medium", fontSize: 14 },
+  switchPill: {
+    height: 40,
+    paddingHorizontal: 18,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth * 3,
+    borderStyle: "dashed",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    marginBottom: 10,
   },
-  socialBtnText: { fontFamily: "Roobert-SemiBold", fontSize: 15 },
-  signupRow: { flexDirection: "row", justifyContent: "center", marginTop: 16 },
-  signupPrompt: { fontFamily: "Roobert-Regular", fontSize: 14 },
-  signupLink: { fontFamily: "Roobert-SemiBold", fontSize: 14 },
+  switchText: { fontFamily: "Roobert-SemiBold", fontSize: 14 },
 });

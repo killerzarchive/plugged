@@ -7,6 +7,10 @@ export interface LabeledInputProps extends TextInputProps {
   label: string;
   /** Layout for the label + field wrapper (e.g. `{ flex: 1 }` in a row). */
   containerStyle?: ViewStyle;
+  /** Something inside the field on the right, such as a Show/Hide button. */
+  right?: React.ReactNode;
+  /** Outline colour while focused (defaults to white). */
+  focusColor?: string;
 }
 
 /**
@@ -16,31 +20,41 @@ export interface LabeledInputProps extends TextInputProps {
  *
  * @example <LabeledInput label="Name" value={name} onChangeText={setName} placeholder="Business name" />
  */
-export function LabeledInput({ label, containerStyle, style, onFocus, onBlur, multiline, ...props }: LabeledInputProps) {
+export function LabeledInput({ label, containerStyle, style, onFocus, onBlur, multiline, right, focusColor, ...props }: LabeledInputProps) {
   const C = useColors();
   const [focused, setFocused] = React.useState(false);
+  const look = { backgroundColor: C.card, borderColor: focused ? (focusColor ?? C.accent) : "transparent" };
+  const input = (
+    <TextInput
+      placeholderTextColor={C.txt3}
+      multiline={multiline}
+      {...props}
+      style={
+        right
+          ? [styles.inner, { color: C.txt }, style]
+          : [styles.field, multiline && styles.multiline, look, { color: C.txt }, style]
+      }
+      onFocus={(e) => {
+        setFocused(true);
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setFocused(false);
+        onBlur?.(e);
+      }}
+    />
+  );
   return (
     <View style={[styles.container, containerStyle]}>
       <Text style={[styles.label, { color: C.txt2 }]}>{label}</Text>
-      <TextInput
-        placeholderTextColor={C.txt3}
-        multiline={multiline}
-        {...props}
-        style={[
-          styles.field,
-          multiline && styles.multiline,
-          { backgroundColor: C.card, borderColor: focused ? C.accent : "transparent", color: C.txt },
-          style,
-        ]}
-        onFocus={(e) => {
-          setFocused(true);
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          onBlur?.(e);
-        }}
-      />
+      {right ? (
+        <View style={[styles.field, styles.withRight, look]}>
+          {input}
+          {right}
+        </View>
+      ) : (
+        input
+      )}
     </View>
   );
 }
@@ -56,5 +70,7 @@ const styles = StyleSheet.create({
     fontFamily: "Roobert-Regular",
     fontSize: 15,
   },
+  withRight: { flexDirection: "row", alignItems: "center", gap: 10, paddingRight: 14 },
+  inner: { flex: 1, height: "100%", fontFamily: "Roobert-Regular", fontSize: 15 },
   multiline: { height: 96, paddingTop: 14, paddingBottom: 14, textAlignVertical: "top" },
 });
