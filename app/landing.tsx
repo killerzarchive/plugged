@@ -24,6 +24,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Wordmark } from "@/components/auth/Wordmark";
 import { useColors } from "@/contexts/theme";
+import { openLegal } from "@/lib/legal";
 
 type Item = { label: string; blue?: boolean } | { icon: LucideIcon; blue?: boolean };
 
@@ -95,7 +96,17 @@ export default function Landing() {
         >
           <Text style={[styles.linkText, { color: C.txt }]}>I already have an account</Text>
         </TouchableOpacity>
-        <Text style={[styles.terms, { color: C.txt3 }]}>By continuing you agree to our Terms of Service.</Text>
+        <Text style={[styles.terms, { color: C.txt3 }]}>
+          By continuing you agree to our{" "}
+          <Text style={[styles.termsLink, { color: C.txt2 }]} onPress={() => openLegal("terms")} accessibilityRole="link">
+            Terms
+          </Text>{" "}
+          and{" "}
+          <Text style={[styles.termsLink, { color: C.txt2 }]} onPress={() => openLegal("privacy")} accessibilityRole="link">
+            Privacy Policy
+          </Text>
+          .
+        </Text>
       </View>
     </View>
   );
@@ -198,5 +209,6 @@ const styles = StyleSheet.create({
   btnText: { fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.3 },
   linkBtn: { height: 48, alignItems: "center", justifyContent: "center" },
   linkText: { fontFamily: "Roobert-SemiBold", fontSize: 15 },
-  terms: { fontFamily: "Roobert-Medium", fontSize: 12, textAlign: "center" },
+  terms: { fontFamily: "Roobert-Medium", fontSize: 12, lineHeight: 17, textAlign: "center" },
+  termsLink: { fontFamily: "Roobert-SemiBold", textDecorationLine: "underline" },
 });

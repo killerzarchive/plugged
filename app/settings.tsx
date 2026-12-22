@@ -1,12 +1,13 @@
 import { DELETE_ACCOUNT, UPDATE_PUSH_TOKEN } from "@/app/apollo/mutations/app";
 import { useAuth } from "@/contexts/auth";
 import { useColors } from "@/contexts/theme";
+import { openLegal } from "@/lib/legal";
 import { registerForPushNotificationsAsync } from "@/lib/pushNotifications";
 import { useMutation } from "@apollo/client/react";
 import * as Location from "expo-location";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { ArrowLeft, Bell, ChevronRight, Heart, LogOut, type LucideIcon, MapPin, Trash2, User } from "lucide-react-native";
+import { ArrowLeft, Bell, ChevronRight, FileText, Heart, LogOut, type LucideIcon, MapPin, Shield, Trash2, User } from "lucide-react-native";
 import React from "react";
 import {
   ActivityIndicator,
@@ -243,6 +244,12 @@ export default function SettingsScreen() {
               )
             }
           />
+        </View>
+
+        <SectionTitle title="Legal" />
+        <View style={styles.group}>
+          <Row icon={FileText} title="Terms of Service" onPress={() => openLegal("terms")} />
+          <Row icon={Shield} title="Privacy Policy" subtitle="What we collect and how to delete it" onPress={() => openLegal("privacy")} />
         </View>
 
         <TouchableOpacity

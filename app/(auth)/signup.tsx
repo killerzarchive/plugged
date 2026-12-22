@@ -19,6 +19,7 @@ import { Wordmark } from "@/components/auth/Wordmark";
 import { LabeledInput } from "@/components/ui/LabeledInput";
 import { useAuth } from "@/contexts/auth";
 import { useColors } from "@/contexts/theme";
+import { openLegal } from "@/lib/legal";
 
 export default function SignupScreen() {
   const C = useColors();
@@ -183,6 +184,18 @@ export default function SignupScreen() {
           )}
         </TouchableOpacity>
 
+        <Text style={[styles.legal, { color: C.txt3 }]}>
+          By creating an account you agree to our{" "}
+          <Text style={[styles.legalLink, { color: C.txt2 }]} onPress={() => openLegal("terms")} accessibilityRole="link">
+            Terms
+          </Text>{" "}
+          and{" "}
+          <Text style={[styles.legalLink, { color: C.txt2 }]} onPress={() => openLegal("privacy")} accessibilityRole="link">
+            Privacy Policy
+          </Text>
+          .
+        </Text>
+
         <View style={styles.switchRow}>
           <Text style={[styles.switchPrompt, { color: C.txt2 }]}>Already have an account?</Text>
           <TouchableOpacity
@@ -231,6 +244,8 @@ const styles = StyleSheet.create({
   primaryBtn: { height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", marginTop: 6 },
   primaryText: { fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.3 },
   dim: { opacity: 0.4 },
+  legal: { fontFamily: "Roobert-Medium", fontSize: 12, lineHeight: 17, textAlign: "center", marginTop: 12, marginHorizontal: 20 },
+  legalLink: { fontFamily: "Roobert-SemiBold", textDecorationLine: "underline" },
   switchRow: { alignItems: "center", gap: 10, marginTop: 28 },
   switchPrompt: { fontFamily: "Roobert-Medium", fontSize: 14 },
   switchPill: {
