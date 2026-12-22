@@ -22,8 +22,9 @@ photo proof that they actually supported them, and push those businesses up a we
 1. **Browse by cause**: 5 fixed groups → sub-causes (`constants/causeTagGroups.ts`).
 2. **Explore and nearby search**: the `explore` tab; a card list sorted by distance, with a map view.
 3. **Community-verified cause tags**: add and vote; tags have a `status` (`DISPUTED` is hidden).
-   Ownership, Offerings and Community are a **fixed list** of 10 each (server `src/services/causeList.ts`, synced and
-   de-duplicated at server start); only Practices and Causes take new user-made tags (matched ignoring case and punctuation).
+   Every group has an official list of 10 (server `src/services/causeList.ts`, synced and de-duplicated at server start).
+   Ownership, Offerings and Community are **fixed** to that list; Practices and Causes also take new user-made tags
+   (matched ignoring case and punctuation, and alias spellings merge into the official ones).
 4. **Business claiming**: `app/claim-business.tsx`.
 5. **Add a business**: `app/add-business.tsx` (geocodes the address; `returnTo=checkin` supported).
 6. **Business page**: `app/(tabs)/business/[id].tsx` (causes, info, check-in, today's stories, reviews).
