@@ -51,7 +51,10 @@ export default function AddBusinessScreen() {
   const [type, setType] = React.useState<string[]>([]);
   const [customType, setCustomType] = React.useState("");
   const [selectedCauseTagIds, setSelectedCauseTagIds] = React.useState<string[]>([]);
-  const { data: causeTagsData } = useQuery<{ causeTags: { id: string; name: string; icon?: string; group: CauseTagGroup }[] }>(CAUSE_TAGS);
+  const { data: causeTagsData } = useQuery<{ causeTags: { id: string; name: string; icon?: string; group: CauseTagGroup }[] }>(CAUSE_TAGS, {
+    // Always ask the server too, so newly added official tags show up.
+    fetchPolicy: "cache-and-network",
+  });
   const causeTagOptions = React.useMemo(() => causeTagsData?.causeTags ?? [], [causeTagsData]);
   // All 5 groups, even ones with no tags yet, so an empty Practices or
   // Causes group still shows up with just an "Add tag" button.
