@@ -1,24 +1,24 @@
 import { PFP_MUTATION, UPDATE_LOCATION } from "@/app/apollo/mutations/app";
 import { ME_QUERY } from "@/app/apollo/queries/general";
+import { Avatar } from "@/components/ui/Avatar";
+import { LabeledInput } from "@/components/ui/LabeledInput";
 import { useColors } from "@/contexts/theme";
-import { type Palette, useThemedStyles } from "@/hooks/useThemedStyles";
+import { getAvatarColor } from "@/lib/avatarColor";
 import { pickImage, uploadPfp } from "@/lib/uploadPfp";
 import { useMutation, useQuery } from "@apollo/client/react";
 import * as ExpoLocation from "expo-location";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { ArrowLeft, Camera, MapPin } from "lucide-react-native";
-import React, { useEffect, useState } from "react";
+import { ArrowLeft, MapPin, Pencil } from "lucide-react-native";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -39,7 +39,6 @@ const BIO_MAX = 160;
 
 export default function EditProfileScreen() {
   const C = useColors();
-  const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { data: meData } = useQuery<MeData>(ME_QUERY);
   const me = meData?.me;
@@ -53,13 +52,15 @@ export default function EditProfileScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (me) {
-      setName(me.name ?? "");
-      setBio(me.bio ?? "");
-      setAddress(me.location?.address ?? "");
-    }
-  }, [me]);
+  // Fill the form once, when your profile first arrives (React's "adjust state
+  // while rendering" pattern, so later refetches don't wipe what you typed).
+  const [filledFor, setFilledFor] = useState<string | null>(null);
+  if (me && filledFor !== me.id) {
+    setFilledFor(me.id);
+    setName(me.name ?? "");
+    setBio(me.bio ?? "");
+    setAddress(me.location?.address ?? "");
+  }
 
   const [updateProfile] = useMutation(PFP_MUTATION, {
     refetchQueries: [{ query: ME_QUERY }],
@@ -152,7 +153,6 @@ export default function EditProfileScreen() {
   };
 
   const currentPfp = pfpUri ?? me?.pfp;
-  const initial = (me?.name ?? "?")[0]?.toUpperCase();
 
   return (
     <KeyboardAvoidingView
@@ -161,26 +161,31 @@ export default function EditProfileScreen() {
     >
       <StatusBar barStyle={C.statusBar} />
 
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <TouchableOpacity
           onPress={() => router.back()}
           activeOpacity={0.82}
-          style={styles.backBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={[styles.circleBtn, { borderColor: C.border }]}
         >
-          <ArrowLeft size={18} color={C.txt} strokeWidth={2} />
+          <ArrowLeft size={18} color={C.txt} strokeWidth={2.2} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Edit Profile</Text>
+        <View style={styles.titleWrap}>
+          <Text style={[styles.title, { color: C.txt }]}>edit profile</Text>
+          <View style={[styles.titleDot, { backgroundColor: C.checkin }]} />
+        </View>
         <TouchableOpacity
           onPress={handleSave}
           activeOpacity={0.82}
           disabled={saving}
-          style={[styles.saveBtn, saving && { opacity: 0.5 }]}
+          accessibilityRole="button"
+          style={[styles.saveBtn, { backgroundColor: C.accent }, saving && styles.dim]}
         >
           {saving ? (
             <ActivityIndicator color={C.accentInv} size="small" />
           ) : (
-            <Text style={styles.saveBtnText}>Save</Text>
+            <Text style={[styles.saveText, { color: C.accentInv }]}>Save</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -191,243 +196,148 @@ export default function EditProfileScreen() {
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]}
       >
         {error ? (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorText}>{error}</Text>
+          <View style={[styles.errorBox, { borderColor: C.danger }]}>
+            <Text style={[styles.errorText, { color: C.danger }]}>{error}</Text>
           </View>
         ) : null}
 
-        {/* Avatar */}
+        {/* Round avatar with the same white pencil as on Profile. */}
         <View style={styles.avatarSection}>
           <TouchableOpacity
             onPress={handlePickImage}
             activeOpacity={0.82}
             disabled={uploading}
-            style={[styles.avatarWrap, !currentPfp && { backgroundColor: C.card2 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Change your photo"
+            style={[styles.avatarRing, { borderColor: C.border }]}
           >
-            {currentPfp ? (
-              <Image
-                source={{ uri: currentPfp }}
-                style={StyleSheet.absoluteFill}
-                resizeMode="cover"
-              />
-            ) : (
-              <Text style={[styles.avatarInitial, { color: C.txt }]}>{initial}</Text>
-            )}
-            <View style={styles.cameraOverlay}>
-              {uploading ? (
-                <ActivityIndicator color="#fff" size="small" />
-              ) : (
-                <Camera size={16} color="#fff" strokeWidth={2} />
-              )}
-            </View>
+            <Avatar uri={currentPfp} name={me?.name} size={AVATAR} radius={AVATAR / 2} color={getAvatarColor(me?.id)} />
+            {uploading ? (
+              <View style={[styles.avatarBusy, { backgroundColor: C.shadow }]}>
+                <ActivityIndicator color={C.txt} />
+              </View>
+            ) : null}
           </TouchableOpacity>
-          <Text style={styles.avatarHint}>Tap to change photo</Text>
-        </View>
-
-        {/* Name */}
-        <View style={styles.fieldGroup}>
-          <Text style={styles.fieldLabel}>NAME</Text>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder="Your name"
-            placeholderTextColor={C.txt3}
-            style={styles.input}
-            autoCapitalize="words"
-            returnKeyType="done"
-            maxLength={50}
-          />
-        </View>
-
-        {/* Bio */}
-        <View style={styles.fieldGroup}>
-          <View style={styles.labelRow}>
-            <Text style={styles.fieldLabel}>BIO</Text>
-            <Text style={styles.counter}>{bio.length}/{BIO_MAX}</Text>
+          <View style={[styles.editFab, { backgroundColor: C.accent, borderColor: C.bg }]} pointerEvents="none">
+            <Pencil size={14} color={C.accentInv} strokeWidth={2.4} />
           </View>
-          <TextInput
-            value={bio}
-            onChangeText={setBio}
-            placeholder="A few words about you"
-            placeholderTextColor={C.txt3}
-            style={[styles.input, styles.inputMultiline]}
-            multiline
-            maxLength={BIO_MAX}
-            textAlignVertical="top"
-          />
+          <Text style={[styles.avatarHint, { color: C.txt2 }]}>Tap to change photo</Text>
         </View>
 
-        {/* Location */}
-        <View style={styles.fieldGroup}>
-          <Text style={styles.fieldLabel}>LOCATION</Text>
-          <TextInput
-            value={address}
-            onChangeText={setAddress}
-            placeholder="Your city or address"
-            placeholderTextColor={C.txt3}
-            style={styles.input}
-            returnKeyType="done"
-            multiline={false}
-          />
-          <TouchableOpacity
-            onPress={handleUseCurrentLocation}
-            activeOpacity={0.82}
-            disabled={locating}
-            style={styles.locateBtn}
-          >
-            {locating ? (
-              <ActivityIndicator color={C.txt} size="small" />
-            ) : (
-              <MapPin size={13} color={C.txt} strokeWidth={2} />
-            )}
-            <Text style={styles.locateBtnText}>
-              {locating ? "Detecting…" : "Use current location"}
-            </Text>
-          </TouchableOpacity>
-        </View>
+        <LabeledInput
+          label="Name"
+          value={name}
+          onChangeText={setName}
+          placeholder="Your name"
+          autoCapitalize="words"
+          returnKeyType="done"
+          maxLength={50}
+        />
+
+        <LabeledInput
+          label="Bio"
+          value={bio}
+          onChangeText={setBio}
+          placeholder="A few words about you"
+          multiline
+          maxLength={BIO_MAX}
+          containerStyle={styles.tight}
+        />
+        <Text style={[styles.counter, { color: C.txt3 }]}>{bio.length}/{BIO_MAX}</Text>
+
+        <LabeledInput
+          label="Location"
+          value={address}
+          onChangeText={setAddress}
+          placeholder="Your city or address"
+          returnKeyType="done"
+          containerStyle={styles.tight}
+        />
+        <TouchableOpacity
+          onPress={handleUseCurrentLocation}
+          activeOpacity={0.82}
+          disabled={locating}
+          accessibilityRole="button"
+          style={[styles.locatePill, { borderColor: C.border }]}
+        >
+          {locating ? (
+            <ActivityIndicator color={C.txt} size="small" />
+          ) : (
+            <MapPin size={14} color={C.txt} strokeWidth={2} />
+          )}
+          <Text style={[styles.locateText, { color: C.txt }]}>{locating ? "Finding you…" : "Use current location"}</Text>
+        </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-const makeStyles = (C: Palette) => StyleSheet.create({
+const AVATAR = 96;
+
+const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { paddingHorizontal: 20 },
-  labelRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "baseline",
-  },
-  counter: {
-    color: C.txt4,
-    fontFamily: "Roobert-Regular",
-    fontSize: 10,
-  },
-  inputMultiline: {
-    height: 96,
-    paddingTop: 12,
-    paddingBottom: 12,
-  },
+  scroll: { paddingHorizontal: 14 },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingBottom: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: C.border,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: C.card,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: C.border,
-  },
-  headerTitle: {
-    color: C.txt,
-    fontFamily: "Roobert-Bold",
-    fontSize: 16,
-    letterSpacing: -0.4,
-  },
-  saveBtn: {
-    height: 36,
-    paddingHorizontal: 18,
-    borderRadius: 10,
-    backgroundColor: C.accent,
-    alignItems: "center",
-    justifyContent: "center",
-    minWidth: 64,
-  },
-  saveBtnText: {
-    color: C.accentInv,
-    fontFamily: "Roobert-Bold",
-    fontSize: 13,
-    letterSpacing: -0.2,
-  },
-  errorBanner: {
-    backgroundColor: "rgba(255,59,48,0.12)",
-    borderRadius: 10,
+    gap: 12,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginTop: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,59,48,0.3)",
+    paddingBottom: 10,
   },
-  errorText: {
-    color: C.danger,
-    fontFamily: "Roobert-Medium",
-    fontSize: 13,
-  },
-  avatarSection: {
-    alignItems: "center",
-    paddingVertical: 32,
-  },
-  avatarWrap: {
-    width: 88,
-    height: 88,
-    borderRadius: 28,
-    backgroundColor: C.card,
-    overflow: "hidden",
+  circleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth * 2,
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarInitial: {
-    color: C.txt,
-    fontFamily: "Roobert-Bold",
-    fontSize: 34,
-  },
-  cameraOverlay: {
+  titleWrap: { flexDirection: "row", alignItems: "flex-end", gap: 3, flexShrink: 1 },
+  title: { fontFamily: "Roobert-Heavy", fontSize: 25, letterSpacing: -1.4 },
+  titleDot: { width: 8, height: 8, borderRadius: 4, marginBottom: 6 },
+  saveBtn: { height: 36, minWidth: 68, paddingHorizontal: 18, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  saveText: { fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.2 },
+  dim: { opacity: 0.5 },
+  errorBox: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth * 2, paddingHorizontal: 14, paddingVertical: 11, marginTop: 12 },
+  errorText: { fontFamily: "Roobert-SemiBold", fontSize: 13 },
+  avatarSection: { alignItems: "center", paddingTop: 16, paddingBottom: 24 },
+  avatarRing: { padding: 4, borderRadius: AVATAR / 2 + 7, borderWidth: 3 },
+  avatarBusy: {
     position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 30,
-    backgroundColor: "rgba(0,0,0,0.55)",
+    top: 4,
+    left: 4,
+    width: AVATAR,
+    height: AVATAR,
+    borderRadius: AVATAR / 2,
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarHint: {
-    color: C.txt3,
-    fontFamily: "Roobert-Regular",
-    fontSize: 12,
-    marginTop: 10,
+  editFab: {
+    position: "absolute",
+    top: 16 + AVATAR + 14 - 34,
+    left: "50%",
+    marginLeft: AVATAR / 2 - 22,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 3,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  fieldGroup: {
-    marginBottom: 24,
-  },
-  fieldLabel: {
-    color: C.txt3,
-    fontFamily: "Roobert-SemiBold",
-    fontSize: 10,
-    letterSpacing: 0.7,
-    marginBottom: 8,
-  },
-  input: {
-    height: 46,
-    borderRadius: 12,
-    backgroundColor: C.input,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: C.inputBorder,
-    paddingHorizontal: 14,
-    color: C.txt,
-    fontFamily: "Roobert-Regular",
-    fontSize: 14,
-  },
-  locateBtn: {
+  avatarHint: { fontFamily: "Roobert-SemiBold", fontSize: 13, marginTop: 12 },
+  tight: { marginBottom: 6 },
+  counter: { fontFamily: "Roobert-Medium", fontSize: 12, textAlign: "right", marginRight: 6, marginBottom: 14 },
+  locatePill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    marginTop: 10,
     alignSelf: "flex-start",
+    gap: 7,
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    marginTop: 4,
   },
-  locateBtnText: {
-    color: C.txt,
-    fontFamily: "Roobert-SemiBold",
-    fontSize: 12,
-    letterSpacing: -0.1,
-  },
+  locateText: { fontFamily: "Roobert-SemiBold", fontSize: 13 },
 });
