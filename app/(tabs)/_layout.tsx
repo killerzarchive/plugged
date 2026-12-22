@@ -25,6 +25,7 @@ export default function TabLayout() {
       <Tabs.Screen name="profile" />
       {/* Not a tab: lives here so the tab bar stays on screen. Same URL, /business/:id. */}
       <Tabs.Screen name="business/[id]" options={{ href: null }} />
+      <Tabs.Screen name="user/[id]" options={{ href: null }} />
     </Tabs>
   );
 }
