@@ -20,7 +20,7 @@ import { isVerified } from "@/lib/verified";
 import { gql } from "@apollo/client";
 import { useMutation, useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { ArrowLeft, BadgeCheck, Camera, Check, ChevronRight, Map as MapIcon, Play, ShieldCheck, Star, Trash2, X } from "lucide-react-native";
 import React, { useState } from "react";
 import {
@@ -34,9 +34,12 @@ import {
   StatusBar,
   StyleSheet,
   Text,
+  FlatList,
   TextInput,
   TouchableOpacity,
   View,
+  type ViewStyle,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -168,8 +171,14 @@ interface BoardData {
   leaderboardBusinessesByPoints: { periodPoints: number; business: { id: string; location?: { address?: string | null } | null } }[];
 }
 
+/** Space between review cards in the sideways list. */
+const REVIEW_GAP = 8;
+
 export default function BusinessPage() {
   const insets = useSafeAreaInsets();
+  const { width: screenW } = useWindowDimensions();
+  // Cards stop short of the edge so the next review peeks in and shows the row scrolls.
+  const reviewCardW = Math.round(screenW * 0.82);
   const C = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [showReviewForm, setShowReviewForm] = useState(false);
@@ -203,11 +212,18 @@ export default function BusinessPage() {
     errorPolicy: "ignore",
   });
   const viaCount = viaData?.business?.viaCheckinsCount ?? 0;
-  const { data: proofData } = useQuery<{ business: { id: string; proofPosts: ProofPost[] } | null }>(PROOF_QUERY, {
+  const { data: proofData, refetch: refetchProof } = useQuery<{ business: { id: string; proofPosts: ProofPost[] } | null }>(PROOF_QUERY, {
     variables: { businessId: id ? parseInt(id, 10) : 0 },
     skip: !id,
     errorPolicy: "ignore",
   });
+  // This page stays mounted as a hidden tab, so ask again each time it's shown:
+  // new proof (yours, after checking in) appears, and a failed first try recovers.
+  useFocusEffect(
+    React.useCallback(() => {
+      if (id) refetchProof().catch(() => undefined);
+    }, [id, refetchProof]),
+  );
   const proof = React.useMemo(
     () => (proofData?.business?.proofPosts ?? []).filter((p) => !!thumbnailOf(p)),
     [proofData],
@@ -251,7 +267,7 @@ export default function BusinessPage() {
       } else {
         await followBusiness({ variables: { businessId: parseInt(id, 10) } });
       }
-    } catch {}
+    } catch { }
   };
 
   const handleCheckIn = () => {
@@ -269,6 +285,16 @@ export default function BusinessPage() {
     } catch (e: any) {
       alert(e?.message || "Vote failed");
     }
+  };
+
+  // Tapping a cause asks whether it really fits this place; the answer is your vote.
+  const askVote = (businessTagId: string, label: string, yes: number, no: number) => {
+    Haptics.selectionAsync();
+    Alert.alert(`#${label}`, `Does this place really stand for this?\n${yes} yes · ${no} no so far`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "No", style: "destructive", onPress: () => { handleVote(businessTagId, "DISPUTE"); } },
+      { text: "Yes", onPress: () => { handleVote(businessTagId, "CONFIRM"); } },
+    ]);
   };
 
   const handleAddTag = async (causeTagId: string) => {
@@ -290,7 +316,7 @@ export default function BusinessPage() {
       await Promise.all([refetch(), refetchVerified().catch(() => undefined)]);
       setComment(""); setRating(5); setShowReviewForm(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch {}
+    } catch { }
   };
 
   const handleDeleteReview = (reviewId: string) => {
@@ -377,6 +403,7 @@ export default function BusinessPage() {
   const checkinCount = business.checkins?.length ?? 0;
   const supporters = uniqueSupporters(business.checkins);
   const reviews = business.reviews ?? [];
+  const confirmedTags = (business.tags ?? []).filter((bt) => bt.status === "CONFIRMED");
   const myUserId = data?.me?.id;
   const isOwner = Boolean(myUserId) && String(myUserId) === String(business.author?.id);
   const cityState = getCityState(business.location?.address ?? undefined);
@@ -409,20 +436,20 @@ export default function BusinessPage() {
               <Text style={[styles.city, { color: C.txt2 }]} numberOfLines={1}>{cityState}</Text>
             </TouchableOpacity>
           ) : null}
-        {isOwner ? (
-          <TouchableOpacity
-            onPress={handleDeleteBusiness}
-            activeOpacity={0.82}
-            disabled={deletingBusiness}
-            accessibilityRole="button"
-            accessibilityLabel="Delete this business"
-            style={[styles.circleBtn, { borderColor: C.border }]}
-          >
-            {deletingBusiness
-              ? <ActivityIndicator color={C.danger} size="small" />
-              : <Trash2 size={16} color={C.danger} strokeWidth={2} />}
-          </TouchableOpacity>
-        ) : null}
+          {isOwner ? (
+            <TouchableOpacity
+              onPress={handleDeleteBusiness}
+              activeOpacity={0.82}
+              disabled={deletingBusiness}
+              accessibilityRole="button"
+              accessibilityLabel="Delete this business"
+              style={[styles.circleBtn, { borderColor: C.border }]}
+            >
+              {deletingBusiness
+                ? <ActivityIndicator color={C.danger} size="small" />
+                : <Trash2 size={16} color={C.danger} strokeWidth={2} />}
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
 
@@ -474,7 +501,17 @@ export default function BusinessPage() {
               <Text style={[styles.rankText, { color: C.txt }]}>placed #{rank} this week</Text>
             </View>
           ) : null}
-          {business.description ? <Text style={[styles.bio, { color: C.txt2 }]}>{business.description}</Text> : null}
+          {business.description ? <Text style={[styles.bio, { color: C.txt }]}>{business.description}</Text> : null}
+          {/* What people have confirmed this place stands for (CONFIRMED tags only). */}
+          {confirmedTags.length > 0 ? (
+            <View style={styles.headTags}>
+              {confirmedTags.map((bt) => (
+                <View key={bt.id} style={[styles.headTag, { backgroundColor: C.checkin }]}>
+                  <Text style={[styles.tagText, { color: C.onCheckin }]} numberOfLines={1}>#{formatTagLabel(bt.tag.name)}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
 
           <View style={styles.actions}>
             <TouchableOpacity
@@ -499,12 +536,14 @@ export default function BusinessPage() {
         </View>
 
         {/* Impact: the two numbers that matter big, the rest in one line. */}
-        <View style={styles.stats}>
-          <View style={[styles.stat, { borderColor: C.border }]}>
+        {/* One box, split down the middle. */}
+        <View style={[styles.stats, { borderColor: C.border }]}>
+          <View style={styles.stat}>
             <Text style={[styles.statNum, { color: C.txt }]}>{fmtNum(checkinCount)}</Text>
             <Text style={[styles.statLabel, { color: C.txt2 }]}>check-ins</Text>
           </View>
-          <View style={[styles.stat, { borderColor: C.border }]}>
+          <View style={[styles.statDivider, { backgroundColor: C.border }]} />
+          <View style={styles.stat}>
             <Text style={[styles.statNum, { color: C.txt }]}>{fmtNum(viaCount)}</Text>
             <View style={styles.statLabelRow}>
               <View style={[styles.statDot, { backgroundColor: C.checkin }]} />
@@ -618,51 +657,31 @@ export default function BusinessPage() {
         {(business.tags ?? []).length === 0 ? (
           <Text style={[styles.empty, { color: C.txt3 }]}>No causes tagged yet</Text>
         ) : (
-          (business.tags ?? []).map((bt) => {
-            const confirmed = bt.status === "CONFIRMED";
-            const disputed = bt.status === "DISPUTED";
-            return (
-              <View key={bt.id} style={[styles.row, { borderColor: C.border }]}>
-                <View style={styles.flex}>
-                  <View
-                    style={[
-                      styles.tag,
-                      confirmed ? { backgroundColor: C.checkin } : [styles.outlined, { borderColor: disputed ? C.danger : C.border }],
-                    ]}
-                  >
-                    <Text style={[styles.tagText, { color: disputed ? C.danger : C.txt }]} numberOfLines={1}>
-                      #{formatTagLabel(bt.tag.name)}
-                    </Text>
-                  </View>
-                  <Text style={[styles.rowMeta, { color: C.txt3 }]} numberOfLines={1}>
-                    {confirmed ? "Confirmed" : disputed ? "Disputed" : "Pending"} · {bt.confirmCount} yes · {bt.disputeCount} no
-                  </Text>
-                </View>
+          <View style={styles.tagCloud}>
+            {(business.tags ?? []).map((bt) => {
+              const confirmed = bt.status === "CONFIRMED";
+              const disputed = bt.status === "DISPUTED";
+              const mine = bt.myVote?.vote;
+              const label = formatTagLabel(bt.tag.name);
+              return (
                 <TouchableOpacity
-                  onPress={() => handleVote(bt.id, "CONFIRM")}
+                  key={bt.id}
+                  onPress={() => askVote(bt.id, label, bt.confirmCount, bt.disputeCount)}
                   activeOpacity={0.82}
-                  accessibilityLabel={`Confirm ${formatTagLabel(bt.tag.name)}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`#${label}, ${confirmed ? "confirmed" : disputed ? "disputed" : "pending"}. Tap to vote.`}
                   style={[
-                    styles.voteBtn,
-                    bt.myVote?.vote === "CONFIRM" ? { backgroundColor: C.accent } : [styles.outlined, { borderColor: C.border }],
+                    styles.causeTag,
+                    confirmed ? { backgroundColor: C.checkin } : [styles.outlined, { borderColor: disputed ? C.danger : C.border }],
                   ]}
                 >
-                  <Check size={15} color={bt.myVote?.vote === "CONFIRM" ? C.accentInv : C.txt} strokeWidth={2.5} />
+                  <Text style={[styles.tagText, { color: disputed ? C.danger : C.txt }]} numberOfLines={1}>#{label}</Text>
+                  {mine === "CONFIRM" ? <Check size={13} color={C.txt} strokeWidth={2.5} /> : null}
+                  {mine === "DISPUTE" ? <X size={13} color={C.danger} strokeWidth={2.5} /> : null}
                 </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => handleVote(bt.id, "DISPUTE")}
-                  activeOpacity={0.82}
-                  accessibilityLabel={`Dispute ${formatTagLabel(bt.tag.name)}`}
-                  style={[
-                    styles.voteBtn,
-                    bt.myVote?.vote === "DISPUTE" ? { backgroundColor: C.danger } : [styles.outlined, { borderColor: C.border }],
-                  ]}
-                >
-                  <X size={15} color={bt.myVote?.vote === "DISPUTE" ? C.txt : C.danger} strokeWidth={2.5} />
-                </TouchableOpacity>
-              </View>
-            );
-          })
+              );
+            })}
+          </View>
         )}
 
         {/* Reviews */}
@@ -705,58 +724,77 @@ export default function BusinessPage() {
         {reviews.length === 0 ? (
           <Text style={[styles.empty, { color: C.txt3 }]}>No reviews yet</Text>
         ) : (
-          reviews.map((review) => (
-            <View key={review.id} style={[styles.row, styles.reviewRow, { borderColor: C.border }]}>
+          <FlatList
+            horizontal
+            data={reviews}
+            keyExtractor={(review) => String(review.id)}
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={reviewCardW + REVIEW_GAP}
+            decelerationRate="fast"
+            contentContainerStyle={styles.reviewList}
+            renderItem={({ item: review }) => (
+            <TouchableOpacity
+              style={[styles.row, styles.reviewRow, { width: reviewCardW, }]}
+              activeOpacity={0.82}
+              disabled={!(myUserId && String(myUserId) === String(review.user.id)) || deletingReview}
+              onLongPress={() => handleDeleteReview(review.id)}
+              accessibilityHint={myUserId && String(myUserId) === String(review.user.id) ? "Hold to delete your review" : undefined}
+            >
               <View style={styles.reviewHead}>
                 <TouchableOpacity
                   onPress={() => { Haptics.selectionAsync(); router.push(`/user/${review.user.id}`); }}
                   activeOpacity={0.82}
                 >
-                  <Avatar uri={review.user.pfp} name={review.user.name} size={44} radius={22} color={getAvatarColor(String(review.user.id))} />
+                  <Avatar uri={review.user.pfp} name={review.user.name} size={44} radius={12} color={getAvatarColor(String(review.user.id))} />
                 </TouchableOpacity>
                 <View style={styles.flex}>
-                  <Text style={[styles.rowName, { color: C.txt }]} numberOfLines={1}>{review.user.name}</Text>
+                  <View style={styles.reviewName}>
+                    <Text style={[styles.rowName, { color: C.txt }]} numberOfLines={1}>{review.user.name}</Text>
+                    <View style={[styles.nameDot, { backgroundColor: C.checkin }]} />
+                  </View>
                   <View style={styles.metaRow}>
-                    <Text style={[styles.rowMeta, { color: C.txt3 }]}>{timeAgo(review.createdAt, now)} ago</Text>
+                    <Text style={[styles.rowMeta, styles.inline, { color: C.txt3 }]}>{timeAgo(review.createdAt, now)} ago</Text>
                     {review.verified ? (
                       <View style={styles.verified} accessibilityLabel="Verified visit">
                         <BadgeCheck size={13} color={C.bg} fill={C.txt} strokeWidth={2} />
-                        <Text style={[styles.rowMeta, { color: C.txt2 }]}>verified visit</Text>
+                        <Text style={[styles.rowMeta, styles.inline, { color: C.txt2 }]}>verified visit</Text>
                       </View>
                     ) : null}
                   </View>
+                  <View style={[styles.reviewBox, { borderColor: C.border }]}>
+                    <View style={styles.reviewStars} accessibilityLabel={`${review.rating} out of 5 stars`}>
+                      <Text style={[styles.rowMeta, styles.inline, { color: C.txt }]}>Rating</Text>
+                      <View style={styles.starRow}>
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <Star
+                            key={n}
+                            size={13}
+                            color={n <= review.rating ? C.gold : C.txt4}
+                            fill={n <= review.rating ? C.gold : "transparent"}
+                            strokeWidth={n <= review.rating ? 0 : 1.5}
+                          />
+                        ))}
+                      </View>
+                    </View>
+                    {review.comment ? <Text style={[styles.reviewText, { color: C.txt }]}>{review.comment}</Text> : null}
+                  </View>
                 </View>
-                <View style={styles.ratingRow}>
-                  <Star size={13} color={C.gold} fill={C.gold} strokeWidth={0} />
-                  <Text style={[styles.ratingNum, { color: C.txt }]}>{review.rating}</Text>
-                </View>
-                {myUserId && String(myUserId) === String(review.user.id) ? (
-                  <TouchableOpacity
-                    onPress={() => handleDeleteReview(review.id)}
-                    activeOpacity={0.82}
-                    disabled={deletingReview}
-                    hitSlop={10}
-                    accessibilityLabel="Delete your review"
-                  >
-                    <Trash2 size={15} color={C.danger} strokeWidth={2} />
-                  </TouchableOpacity>
-                ) : null}
               </View>
-              {review.comment ? <Text style={[styles.comment, { color: C.txt2 }]}>{review.comment}</Text> : null}
-            </View>
-          ))
+            </TouchableOpacity>
+            )}
+          />
         )}
 
         {/* Location: the same still map tile as proof posts (not a browsable map) and the full address. */}
         {business.location?.address || hasPoint ? (
           <>
-            <SectionTitle title="Location" />
+            <SectionTitle title="Location" style={styles.afterReviews} />
             <TouchableOpacity
               onPress={openMaps}
               activeOpacity={0.82}
               accessibilityRole="link"
               accessibilityLabel="Open in maps"
-              style={[styles.row, { borderColor: C.border }]}
+              style={[styles.row]}
             >
               {hasPoint ? (
                 <MiniMap name={business.name} lat={business.location.latitude} lng={business.location.longitude} size={64} />
@@ -810,10 +848,10 @@ export default function BusinessPage() {
 }
 
 /** A section title with the blue dot, as on Profile, Explore and the Board, and an optional link on the right. */
-function SectionTitle({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+function SectionTitle({ title, action, onAction, style }: { title: string; action?: string; onAction?: () => void; style?: ViewStyle }) {
   const C = useColors();
   return (
-    <View style={styles.sectionRow}>
+    <View style={[styles.sectionRow, style]}>
       <View style={[styles.sectionDot, { backgroundColor: C.checkin }]} />
       <Text style={[styles.section, { color: C.txt }]} numberOfLines={1}>{title}</Text>
       {action && onAction ? (
@@ -860,7 +898,9 @@ const styles = StyleSheet.create({
   name: { fontFamily: "Roobert-Bold", fontSize: 26, letterSpacing: -0.8, marginTop: 12, textAlign: "center" },
   cityRow: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 },
   city: { flexShrink: 1, fontFamily: "Roobert-Medium", fontSize: 14 },
-  bio: { fontFamily: "Roobert-Regular", fontSize: 14, lineHeight: 20, textAlign: "center", marginTop: 10 },
+  headTags: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 6, marginTop: 12, paddingHorizontal: 18 },
+  headTag: { height: 26, paddingHorizontal: 9, borderRadius: 6, justifyContent: "center" },
+  bio: { fontFamily: "Roobert-Medium", fontSize: 14, lineHeight: 20, textAlign: "center", marginTop: 10 },
   rankPill: {
     flexDirection: "row",
     alignItems: "center",
@@ -885,8 +925,15 @@ const styles = StyleSheet.create({
     borderRadius: 21,
   },
   actionText: { fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.2 },
-  stats: { flexDirection: "row", gap: 8, paddingHorizontal: 10, marginTop: 22 },
-  stat: { flex: 1, paddingVertical: 18, paddingHorizontal: 18, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth * 2 },
+  stats: {
+    flexDirection: "row",
+    marginHorizontal: 10,
+    marginTop: 22,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+  },
+  stat: { flex: 1, paddingVertical: 18, paddingHorizontal: 18 },
+  statDivider: { width: StyleSheet.hairlineWidth * 2, marginVertical: 16 },
   statNum: { fontFamily: "Roobert-Bold", fontSize: 34, letterSpacing: -1.4 },
   statLabelRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   statDot: { width: 7, height: 7, borderRadius: 4 },
@@ -894,7 +941,10 @@ const styles = StyleSheet.create({
   statLine: { fontFamily: "Roobert-Medium", fontSize: 13, textAlign: "center", marginTop: 14 },
   statLineNum: { fontFamily: "Roobert-Bold" },
   sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 18, marginTop: 28, marginBottom: 12 },
+  afterReviews: { marginTop: 16 },
   sectionDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
+  reviewName: { flexDirection: "row", alignItems: "center", gap: 6 },
+  nameDot: { width: 7, height: 7, borderRadius: 3.5 },
   section: { flexShrink: 1, fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.6 },
   seeAll: { flexDirection: "row", alignItems: "center", gap: 2, marginLeft: "auto" },
   seeAllText: { fontFamily: "Roobert-SemiBold", fontSize: 13 },
@@ -931,12 +981,24 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: StyleSheet.hairlineWidth * 2,
   },
-  tag: { alignSelf: "flex-start", maxWidth: "100%", height: 26, paddingHorizontal: 9, borderRadius: 6, justifyContent: "center" },
   tagText: { fontFamily: "Roobert-SemiBold", fontSize: 13, letterSpacing: -0.1 },
   rowName: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.3 },
   rowMeta: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 12, marginTop: 5 },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  voteBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  // The row carries the top spacing so the check icon and both texts share one centre line.
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 5 },
+  inline: { marginTop: 0 },
+  reviewBox: {
+    marginTop: 10,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    borderRadius: 20,
+    paddingHorizontal: 17,
+    paddingVertical: 13,
+  },
+  reviewStars: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  reviewText: { fontFamily: "Roobert-Medium", fontSize: 12, lineHeight: 20, marginTop: 6 },
+  starRow: { flexDirection: "row", alignItems: "center", gap: 2 },
+  tagCloud: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 18 },
+  causeTag: { flexDirection: "row", alignItems: "center", gap: 5, height: 32, paddingHorizontal: 11, borderRadius: 8 },
   form: { marginHorizontal: 10, marginBottom: 12, padding: 14, gap: 12, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth * 2 },
   starsRow: { flexDirection: "row", justifyContent: "center", gap: 4 },
   starBtn: { padding: 4 },
@@ -949,12 +1011,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   submit: { height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  reviewRow: { flexDirection: "column", alignItems: "stretch" },
+  reviewRow: { flexDirection: "column", alignItems: "stretch", marginHorizontal: 0, marginBottom: 0 },
+  reviewList: { paddingHorizontal: 10, gap: REVIEW_GAP },
   reviewHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   verified: { flexDirection: "row", alignItems: "center", gap: 4 },
-  ratingRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  ratingNum: { fontFamily: "Roobert-Bold", fontSize: 14 },
-  comment: { fontFamily: "Roobert-Regular", fontSize: 14, lineHeight: 20, marginTop: 10 },
   footer: { alignItems: "center", gap: 12, marginTop: 28, paddingHorizontal: 18 },
   footerRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   footerText: { fontFamily: "Roobert-Medium", fontSize: 13 },
