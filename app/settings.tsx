@@ -1,20 +1,12 @@
 import { UPDATE_PUSH_TOKEN } from "@/app/apollo/mutations/app";
 import { useAuth } from "@/contexts/auth";
 import { useColors } from "@/contexts/theme";
-import { layout } from "@/constants/layout";
-import { type } from "@/constants/typography";
 import { registerForPushNotificationsAsync } from "@/lib/pushNotifications";
 import { useMutation } from "@apollo/client/react";
 import * as Location from "expo-location";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import {
-  Bell,
-  ChevronRight,
-  LogOut,
-  MapPin,
-  User,
-} from "lucide-react-native";
+import { ArrowLeft, Bell, ChevronRight, Heart, LogOut, type LucideIcon, MapPin, User } from "lucide-react-native";
 import React from "react";
 import {
   Alert,
@@ -27,81 +19,55 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import Svg, { Line } from "react-native-svg";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-// ─── Back icon ────────────────────────────────────────────────────────────────
-function IconBack({ color }: { color: string }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Line x1="19" y1="12" x2="5" y2="12" stroke={color} strokeWidth={1.5} strokeLinecap="round" />
-      <Line x1="11" y1="6" x2="5" y2="12" stroke={color} strokeWidth={1.5} strokeLinecap="round" />
-      <Line x1="11" y1="18" x2="5" y2="12" stroke={color} strokeWidth={1.5} strokeLinecap="round" />
-    </Svg>
-  );
+interface SectionTitleProps {
+  title: string;
 }
 
-// ─── Section header ───────────────────────────────────────────────────────────
-function SectionLabel({ label }: { label: string }) {
+function SectionTitle({ title }: SectionTitleProps) {
   const C = useColors();
   return (
-    <Text style={[styles.sectionLabel, { color: C.txt3 }]}>{label.toUpperCase()}</Text>
+    <View style={styles.sectionRow}>
+      <View style={[styles.sectionDot, { backgroundColor: C.checkin }]} />
+      <Text style={[styles.sectionTitle, { color: C.txt }]}>{title}</Text>
+    </View>
   );
 }
 
-// ─── Row with chevron ─────────────────────────────────────────────────────────
 interface RowProps {
-  icon: React.ReactNode;
+  icon: LucideIcon;
   title: string;
   subtitle?: string;
   onPress?: () => void;
   right?: React.ReactNode;
-  showChevron?: boolean;
-  titleColor?: string;
-  first?: boolean;
-  last?: boolean;
+  danger?: boolean;
 }
 
-function Row({ icon, title, subtitle, onPress, right, showChevron = true, titleColor, first, last }: RowProps) {
+/** An outlined rounded row: round icon, title and subtitle, then a chevron or a control. */
+function Row({ icon: Icon, title, subtitle, onPress, right, danger = false }: RowProps) {
   const C = useColors();
-  return (
-    <TouchableOpacity
-      activeOpacity={onPress ? 0.82 : 1}
-      onPress={onPress}
-      style={[
-        styles.row,
-        {
-          backgroundColor: C.card,
-          borderColor: C.border,
-          borderTopLeftRadius: first ? layout.cardRadius : 0,
-          borderTopRightRadius: first ? layout.cardRadius : 0,
-          borderBottomLeftRadius: last ? layout.cardRadius : 0,
-          borderBottomRightRadius: last ? layout.cardRadius : 0,
-          borderTopWidth: first ? StyleSheet.hairlineWidth : 0,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderLeftWidth: StyleSheet.hairlineWidth,
-          borderRightWidth: StyleSheet.hairlineWidth,
-        },
-      ]}
-    >
-      <View style={styles.rowIcon}>{icon}</View>
-      <View style={styles.rowBody}>
-        <Text style={[styles.rowTitle, { color: titleColor ?? C.txt }]}>{title}</Text>
-        {subtitle ? (
-          <Text style={[styles.rowSubtitle, { color: C.txt3 }]}>{subtitle}</Text>
-        ) : null}
+  const tint = danger ? C.danger : C.txt;
+  const body = (
+    <>
+      <View style={[styles.rowIcon, { borderColor: danger ? C.danger : C.border }]}>
+        <Icon size={18} color={tint} strokeWidth={2} />
       </View>
-      {right ?? (
-        showChevron ? <ChevronRight size={15} color={C.txt3} /> : null
-      )}
-    </TouchableOpacity>
+      <View style={styles.rowBody}>
+        <Text style={[styles.rowTitle, { color: tint }]}>{title}</Text>
+        {subtitle ? <Text style={[styles.rowSubtitle, { color: C.txt2 }]}>{subtitle}</Text> : null}
+      </View>
+      {right ?? (onPress && !danger ? <ChevronRight size={18} color={C.txt3} strokeWidth={2.2} /> : null)}
+    </>
   );
-}
-
-// ─── Row divider inside a card group ─────────────────────────────────────────
-function Divider() {
-  const C = useColors();
-  return <View style={[styles.divider, { backgroundColor: C.border, marginLeft: 56 }]} />;
+  const look = [styles.row, { borderColor: danger ? C.danger : C.border }];
+  return onPress ? (
+    <TouchableOpacity activeOpacity={0.82} onPress={onPress} accessibilityRole="button" style={look}>
+      {body}
+    </TouchableOpacity>
+  ) : (
+    <View style={look}>{body}</View>
+  );
 }
 
 const NOTIF_PREF_KEY = "notif_pref";
@@ -109,6 +75,7 @@ const NOTIF_PREF_KEY = "notif_pref";
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function SettingsScreen() {
   const C = useColors();
+  const insets = useSafeAreaInsets();
   const { signOut } = useAuth();
 
   const [notifications, setNotifications] = React.useState(true);
@@ -175,125 +142,146 @@ export default function SettingsScreen() {
 
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: C.bg }]} edges={["top"]}>
+    <View style={[styles.root, { backgroundColor: C.bg }]}>
       <StatusBar barStyle={C.statusBar} />
 
-      {/* ── Header ── */}
-      <View style={[styles.header, { borderBottomColor: C.border }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <TouchableOpacity
           onPress={() => router.back()}
           activeOpacity={0.82}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          style={styles.backBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={[styles.circleBtn, { borderColor: C.border }]}
         >
-          <IconBack color={C.txt} />
+          <ArrowLeft size={18} color={C.txt} strokeWidth={2.2} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: C.txt }]}>Settings</Text>
-        <View style={styles.backBtn} />
+        <View style={styles.titleWrap}>
+          <Text style={[styles.title, { color: C.txt }]}>settings</Text>
+          <View style={[styles.titleDot, { backgroundColor: C.checkin }]} />
+        </View>
+        <View style={styles.circleSpacer} />
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]}
       >
-        {/* ── Account ── */}
-        <SectionLabel label="Account" />
-        <View style={styles.cardGroup}>
-          <Row
-            first
-            last
-            icon={<User size={18} color={C.txt2} />}
-            title="Edit profile"
-            subtitle="Name, photo, bio"
-            onPress={() => router.push("/edit-profile")}
-          />
+        <SectionTitle title="Account" />
+        <View style={styles.group}>
+          <Row icon={User} title="Edit profile" subtitle="Name, photo, bio, city" onPress={() => router.push("/edit-profile")} />
+          <Row icon={Heart} title="Causes you follow" subtitle="Get alerts for the causes you care about" onPress={() => router.push("/causes")} />
         </View>
 
-        {/* ── Preferences ── */}
-        <SectionLabel label="Preferences" />
-        <View style={styles.cardGroup}>
+        <SectionTitle title="Preferences" />
+        <View style={styles.group}>
           <Row
-            first
-            icon={<Bell size={18} color={C.txt2} />}
+            icon={Bell}
             title="Notifications"
-            subtitle="Push alerts for activity"
-            showChevron={false}
+            subtitle={notifications ? "On for check-ins and alerts" : "Off"}
             right={
               <Switch
                 value={notifications}
                 disabled={notifBusy}
                 onValueChange={handleNotificationsChange}
-                trackColor={{ false: C.border2, true: C.txt2 }}
-                thumbColor={C.accentInv}
+                trackColor={{ false: C.border2, true: C.checkin }}
+                thumbColor={C.onCheckin}
+                ios_backgroundColor={C.border2}
               />
             }
           />
-          <Divider />
           <Row
-            icon={<MapPin size={18} color={C.txt2} />}
+            icon={MapPin}
             title="Location access"
             subtitle={
               locationGranted == null
-                ? "Used to find nearby businesses"
+                ? "Used to find places near you"
                 : locationGranted
-                  ? "Allowed — manage in device settings"
-                  : "Off — tap to allow in device settings"
+                  ? "Allowed. Change it in your phone's settings"
+                  : "Off. Tap to allow it in your phone's settings"
             }
             onPress={() => Linking.openSettings()}
-            last
+            right={
+              locationGranted == null ? undefined : (
+                <View style={[styles.statusPill, locationGranted ? { backgroundColor: C.checkin } : { borderColor: C.border, borderWidth: StyleSheet.hairlineWidth * 2 }]}>
+                  <Text style={[styles.statusText, { color: locationGranted ? C.onCheckin : C.txt }]}>{locationGranted ? "On" : "Off"}</Text>
+                </View>
+              )
+            }
           />
         </View>
 
-        {/* ── Sign out ── */}
-        <View style={[styles.cardGroup, { marginBottom: 40 }]}>
-          <Row
-            first
-            last
-            icon={<LogOut size={18} color={C.danger} />}
-            title="Sign out"
-            titleColor={C.danger}
-            showChevron={false}
-            onPress={handleSignOut}
-          />
-        </View>
+        <TouchableOpacity
+          onPress={handleSignOut}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          style={[styles.signOut, { borderColor: C.danger }]}
+        >
+          <LogOut size={17} color={C.danger} strokeWidth={2.2} />
+          <Text style={[styles.signOutText, { color: C.danger }]}>Sign out</Text>
+        </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
+  root: { flex: 1 },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: layout.screenPadding,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingBottom: 6,
   },
-  backBtn: { width: 36, alignItems: "flex-start" },
-  headerTitle: { ...type.h3 },
-  scroll: { paddingHorizontal: layout.screenPadding, paddingTop: 16, paddingBottom: 40 },
-  sectionLabel: {
-    ...type.labelSm,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-    marginTop: 24,
-    marginBottom: 8,
-    marginLeft: 4,
+  circleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  cardGroup: { borderRadius: layout.cardRadius, overflow: "hidden" },
+  circleSpacer: { width: 40 },
+  titleWrap: { flexDirection: "row", alignItems: "flex-end", gap: 3, flexShrink: 1 },
+  title: { fontFamily: "Roobert-Heavy", fontSize: 25, letterSpacing: -1.4 },
+  titleDot: { width: 8, height: 8, borderRadius: 4, marginBottom: 6 },
+  scroll: { paddingHorizontal: 10 },
+  sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 8, marginTop: 22, marginBottom: 12 },
+  sectionDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
+  sectionTitle: { fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.6 },
+  group: { gap: 8 },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: layout.cardPadding,
-    paddingVertical: 13,
     gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth * 2,
   },
-  rowIcon: { width: 28, alignItems: "center" },
-  rowBody: { flex: 1 },
-  rowTitle: { ...type.body, fontFamily: "Roobert-Medium" },
-  rowSubtitle: { ...type.caption, marginTop: 1 },
-  divider: { height: StyleSheet.hairlineWidth },
+  rowIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rowBody: { flex: 1, gap: 2 },
+  rowTitle: { fontFamily: "Roobert-SemiBold", fontSize: 16, letterSpacing: -0.3 },
+  rowSubtitle: { fontFamily: "Roobert-Medium", fontSize: 13, lineHeight: 17 },
+  statusPill: { height: 28, paddingHorizontal: 12, borderRadius: 14, justifyContent: "center" },
+  statusText: { fontFamily: "Roobert-Bold", fontSize: 13 },
+  signOut: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    marginTop: 32,
+  },
+  signOutText: { fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.3 },
 });
