@@ -1,7 +1,6 @@
 import { FOLLOW_CAUSE, UNFOLLOW_CAUSE } from "@/app/apollo/mutations/app";
 import { CAUSE_TAGS, ME_QUERY } from "@/app/apollo/queries/general";
 import { CauseTagGroup, groupCauseTags } from "@/constants/causeTagGroups";
-import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { formatTagLabel } from "@/lib/tagName";
 import { useMutation, useQuery } from "@apollo/client/react";
@@ -55,65 +54,75 @@ export default function CausesScreen() {
     }
   }
 
+  const followingCount = (data?.causeTags ?? []).filter((t) => t.isFollowingCause).length;
+
   return (
     <View style={[styles.root, { backgroundColor: C.bg }]}>
       <StatusBar barStyle={C.statusBar} />
-      <View style={[styles.header, { paddingTop: insets.top + 8, borderBottomColor: C.border }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <TouchableOpacity
           onPress={() => router.back()}
           activeOpacity={0.82}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          style={[styles.backBtn, { backgroundColor: C.card, borderColor: C.border }]}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={[styles.circleBtn, { borderColor: C.border }]}
         >
-          <ArrowLeft size={18} color={C.txt} strokeWidth={2} />
+          <ArrowLeft size={18} color={C.txt} strokeWidth={2.2} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: C.txt }]}>Causes</Text>
-        <View style={styles.backBtn} />
+        <View style={styles.titleWrap}>
+          <Text style={[styles.title, { color: C.txt }]}>causes</Text>
+          <View style={[styles.titleDot, { backgroundColor: C.checkin }]} />
+        </View>
+        {followingCount > 0 ? (
+          <View style={[styles.countPill, { borderColor: C.border }]}>
+            <Text style={[styles.countText, { color: C.txt }]}>{followingCount} following</Text>
+          </View>
+        ) : (
+          <View style={styles.circleSpacer} />
+        )}
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
-        <Text style={[styles.intro, { color: C.txt3 }]}>
-          Follow causes to get alerts when businesses that share them join or get support near you.
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+        <Text style={[styles.intro, { color: C.txt2 }]}>
+          Follow what you care about. We&apos;ll let you know when places that stand for it join or get support near you.
         </Text>
 
         {loading && !data ? (
           <ActivityIndicator color={C.txt} style={styles.loader} />
         ) : groups.length === 0 ? (
-          <Text style={[styles.intro, { color: C.txt3 }]}>
-            No causes yet. They&apos;re created when people add businesses.
-          </Text>
+          <Text style={[styles.intro, { color: C.txt2 }]}>No causes yet.</Text>
         ) : (
           groups.map(({ group, label, tags }) => (
             <View key={group}>
-              <Text style={[styles.groupLabel, { color: C.txt3 }]}>{label.toUpperCase()}</Text>
-              <View style={styles.chips}>
+              <View style={styles.sectionRow}>
+                <View style={[styles.sectionDot, { backgroundColor: C.checkin }]} />
+                <Text style={[styles.sectionTitle, { color: C.txt }]}>{label}</Text>
+              </View>
+              <View style={styles.tags}>
                 {tags.map((tag) => {
                   const on = !!tag.isFollowingCause;
+                  const busy = busyId === tag.id;
                   return (
                     <TouchableOpacity
                       key={tag.id}
                       onPress={() => toggle(tag)}
-                      disabled={busyId === tag.id}
+                      disabled={busy}
                       activeOpacity={0.82}
-                      style={[
-                        styles.chip,
-                        { backgroundColor: on ? C.accent : C.card, borderColor: on ? C.accent : C.border },
-                      ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={`${on ? "Unfollow" : "Follow"} ${formatTagLabel(tag.name)}`}
+                      style={[styles.tag, on ? { backgroundColor: C.accent, borderColor: C.accent } : { borderColor: C.border }]}
                     >
-                      {busyId === tag.id ? (
+                      {busy ? (
                         <ActivityIndicator size="small" color={on ? C.accentInv : C.txt} />
                       ) : on ? (
-                        <Check size={13} color={C.accentInv} strokeWidth={2.5} />
+                        <Check size={14} color={C.accentInv} strokeWidth={2.6} />
                       ) : (
-                        <Plus size={13} color={C.txt} strokeWidth={2.5} />
+                        <Plus size={14} color={C.txt2} strokeWidth={2.6} />
                       )}
-                      <Text style={[styles.chipText, { color: on ? C.accentInv : C.txt }]}>
-                        {formatTagLabel(tag.name)}
-                      </Text>
+                      <Text style={[styles.tagText, { color: on ? C.accentInv : C.txt }]}>#{formatTagLabel(tag.name)}</Text>
                       {tag.followersCount ? (
-                        <Text style={[styles.chipCount, { color: on ? C.accentInv : C.txt3 }]}>
-                          {tag.followersCount}
-                        </Text>
+                        <Text style={[styles.tagCount, { color: on ? C.accentInv : C.txt3 }]}>{tag.followersCount}</Text>
                       ) : null}
                     </TouchableOpacity>
                   );
@@ -133,46 +142,39 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: layout.screenPadding,
-    paddingBottom: 12,
-    borderBottomWidth: layout.borderWidth,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingBottom: 6,
   },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    borderWidth: layout.borderWidth,
-    borderColor: "transparent",
+  circleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth * 2,
     alignItems: "center",
     justifyContent: "center",
   },
-  headerTitle: { fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.4 },
-  intro: {
-    fontFamily: "Roobert-Regular",
-    fontSize: 13,
-    lineHeight: 19,
-    paddingHorizontal: layout.screenPadding,
-    paddingTop: 16,
-  },
+  circleSpacer: { width: 40 },
+  titleWrap: { flexDirection: "row", alignItems: "flex-end", gap: 3, flexShrink: 1 },
+  title: { fontFamily: "Roobert-Heavy", fontSize: 25, letterSpacing: -1.4 },
+  titleDot: { width: 8, height: 8, borderRadius: 4, marginBottom: 6 },
+  countPill: { height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth * 2, justifyContent: "center" },
+  countText: { fontFamily: "Roobert-SemiBold", fontSize: 13 },
+  intro: { fontFamily: "Roobert-Medium", fontSize: 14, lineHeight: 20, marginHorizontal: 18, marginTop: 10 },
   loader: { marginTop: 40 },
-  groupLabel: {
-    fontFamily: "Roobert-SemiBold",
-    fontSize: 10,
-    letterSpacing: 0.6,
-    paddingHorizontal: layout.screenPadding,
-    paddingTop: 24,
-    paddingBottom: 10,
-  },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: layout.screenPadding },
-  chip: {
+  sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 18, marginTop: 24, marginBottom: 12 },
+  sectionDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
+  sectionTitle: { fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.6 },
+  tags: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginHorizontal: 14 },
+  tag: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    height: 36,
+    height: 38,
     paddingHorizontal: 14,
-    borderRadius: 18,
-    borderWidth: layout.borderWidth,
+    borderRadius: 19,
+    borderWidth: StyleSheet.hairlineWidth * 2,
   },
-  chipText: { fontFamily: "Roobert-SemiBold", fontSize: 13 },
-  chipCount: { fontFamily: "Roobert-Medium", fontSize: 11 },
+  tagText: { fontFamily: "Roobert-SemiBold", fontSize: 14, letterSpacing: -0.2 },
+  tagCount: { fontFamily: "Roobert-Medium", fontSize: 12 },
 });
