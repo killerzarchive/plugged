@@ -1,17 +1,22 @@
 import { MY_NOTIFICATIONS } from "@/app/apollo/queries/general";
 import { MARK_NOTIFICATIONS_READ } from "@/app/apollo/mutations/app";
+import { Avatar } from "@/components/ui/Avatar";
+import { ChipRow, type Chip } from "@/components/ui/ChipRow";
 import { useColors } from "@/contexts/theme";
+import { getAvatarColor } from "@/lib/avatarColor";
 import { useMutation, useQuery } from "@apollo/client/react";
 import {
+  ArrowLeft,
   Bell,
   CheckCircle2,
   FileText,
   Flame,
+  type LucideIcon,
   MapPin,
   Megaphone,
+  Plug,
   ShieldCheck,
   UserPlus,
-  Footprints,
   XCircle,
 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
@@ -20,15 +25,14 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Image,
-  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  type ViewStyle,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type NotifType =
@@ -60,14 +64,14 @@ interface NotifData {
   unreadNotificationCount: number;
 }
 
-type FilterKey = "All" | "Check-ins" | "Followers" | "Alerts";
-
-const FILTERS: { key: FilterKey; types?: NotifType[] }[] = [
-  { key: "All" },
-  { key: "Check-ins", types: ["CHECKIN", "VIA_CHECKIN"] },
-  { key: "Followers", types: ["NEW_FOLLOWER"] },
-  { key: "Alerts", types: ["PSA", "TRENDING", "TAG_CONFIRMED", "CLAIM_APPROVED", "CLAIM_REJECTED"] },
+// Following people isn't part of Plugged, so there's no "followers" filter.
+const FILTERS: (Chip & { types: NotifType[] })[] = [
+  { id: "checkins", label: "check-ins", Icon: MapPin, types: ["CHECKIN", "VIA_CHECKIN"] },
+  { id: "alerts", label: "alerts", Icon: Megaphone, types: ["PSA", "TRENDING", "TAG_CONFIRMED", "CLAIM_APPROVED", "CLAIM_REJECTED"] },
 ];
+
+/** Check-ins and plugs are blue ("check in, proof"); everything else is white. */
+const CHECKIN_TYPES: NotifType[] = ["CHECKIN", "VIA_CHECKIN"];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function timeAgo(iso: string): string {
@@ -76,56 +80,55 @@ function timeAgo(iso: string): string {
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
   if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
   if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
-  return new Date(iso).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
+  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 function sectionLabel(iso: string): string {
   const diff = (Date.now() - new Date(iso).getTime()) / 1000;
   if (diff < 86400) return "Today";
   if (diff < 172800) return "Yesterday";
-  if (diff < 604800) return "This Week";
+  if (diff < 604800) return "This week";
   return "Earlier";
 }
 
-function notifIcon(type: NotifType) {
-  switch (type) {
-    case "NEW_FOLLOWER":
-      return UserPlus;
-    case "CHECKIN":
-      return MapPin;
-    case "VIA_CHECKIN":
-      return Footprints;
-    case "PSA":
-      return Megaphone;
-    case "NEW_POST":
-      return FileText;
-    case "TRENDING":
-      return Flame;
-    case "TAG_CONFIRMED":
-      return ShieldCheck;
-    case "CLAIM_APPROVED":
-      return CheckCircle2;
-    case "CLAIM_REJECTED":
-      return XCircle;
-    default:
-      return Bell;
-  }
+const ICONS: Record<NotifType, LucideIcon> = {
+  NEW_FOLLOWER: UserPlus,
+  CHECKIN: MapPin,
+  VIA_CHECKIN: Plug,
+  PSA: Megaphone,
+  NEW_POST: FileText,
+  TRENDING: Flame,
+  TAG_CONFIRMED: ShieldCheck,
+  CLAIM_APPROVED: CheckCircle2,
+  CLAIM_REJECTED: XCircle,
+};
+
+/** The icon for a notification type (a bell for anything unknown). */
+function TypeIcon({ type, size, color, strokeWidth }: { type: NotifType; size: number; color: string; strokeWidth: number }) {
+  const Icon = ICONS[type] ?? Bell;
+  return <Icon size={size} color={color} strokeWidth={strokeWidth} />;
 }
 
 // ─── Notification row ─────────────────────────────────────────────────────────
-function NotifRow({
-  notif,
-  onPress,
-}: {
+export interface NotifRowProps {
   notif: Notification;
   onPress: () => void;
-}) {
+  style?: ViewStyle;
+}
+
+/**
+ * One notification: the person's or business's round picture with a type badge
+ * (blue for check-ins and plugs), the message, the place and time, and a blue
+ * dot while unread.
+ * Usage: <NotifRow notif={n} onPress={() => open(n)} />
+ */
+function NotifRow({ notif, onPress, style }: NotifRowProps) {
   const C = useColors();
-  const Icon = notifIcon(notif.type);
-  const avatar = notif.actor?.pfp ?? notif.business?.avatar;
+  const blue = CHECKIN_TYPES.includes(notif.type);
+  const who = notif.actor ?? null;
+  const pic = who?.pfp ?? notif.business?.avatar ?? null;
+  const name = who?.name ?? notif.business?.name ?? "";
+  const colorId = String(who?.id ?? notif.business?.id ?? notif.id);
 
   return (
     <TouchableOpacity
@@ -133,82 +136,49 @@ function NotifRow({
         Haptics.selectionAsync();
         onPress();
       }}
-      activeOpacity={0.7}
-      style={[styles.row, { backgroundColor: notif.read ? C.bg : C.bg2 }]}
+      activeOpacity={0.82}
+      accessibilityRole="button"
+      accessibilityLabel={`${notif.read ? "" : "New: "}${notif.message}`}
+      style={[styles.row, { borderColor: notif.read ? C.border : C.border2, backgroundColor: notif.read ? C.bg : C.card }, style]}
     >
-      {/* Unread left bar */}
-    
-
-      {/* Avatar */}
-      <View style={styles.avatarWrap}>
-        {avatar ? (
-          <View style={[styles.avatarCircle, { backgroundColor: C.bg3 }]}>
-            <Image
-              source={{ uri: avatar }}
-              style={{ width: "100%", height: "100%" }}
-              resizeMode="cover"
-            />
-          </View>
+      <View>
+        {pic || name ? (
+          <Avatar uri={pic} name={name} size={48} radius={24} color={getAvatarColor(colorId)} />
         ) : (
-          <View style={[styles.avatarCircle, { backgroundColor: C.bg3 }]}>
-            <Icon size={22} color={C.txt2} strokeWidth={1.5} />
+          <View style={[styles.iconCircle, { backgroundColor: C.card2 }]}>
+            <TypeIcon type={notif.type} size={20} color={C.txt2} strokeWidth={1.8} />
           </View>
         )}
-        {/* Type badge */}
-        <View
-          style={[
-            styles.typeBadge,
-            { backgroundColor: C.bg, borderColor: C.bg },
-          ]}
-        >
-          <View
-            style={[
-              styles.typeBadgeInner,
-              { backgroundColor: notif.read ? C.bg3 : C.txt },
-            ]}
-          >
-            <Icon size={9} color={notif.read ? C.txt2 : C.bg} strokeWidth={2} />
-          </View>
+        <View style={[styles.badge, { backgroundColor: blue ? C.checkin : C.accent, borderColor: notif.read ? C.bg : C.card }]}>
+          <TypeIcon type={notif.type} size={10} color={blue ? C.onCheckin : C.accentInv} strokeWidth={2.4} />
         </View>
       </View>
 
-      {/* Content */}
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.message, { color: C.txt }]} numberOfLines={2}>
+      <View style={styles.flex}>
+        <Text
+          style={[styles.message, { color: notif.read ? C.txt2 : C.txt }, !notif.read && styles.messageUnread]}
+          numberOfLines={2}
+        >
           {notif.message}
         </Text>
-        {notif.business && (
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 4,
-              marginTop: 3,
-            }}
-          >
-            <MapPin size={10} color={C.txt3} />
-            <Text
-              style={[styles.businessName, { color: C.txt3 }]}
-              numberOfLines={1}
-            >
-              {notif.business.name}
-            </Text>
-          </View>
-        )}
-        <Text style={[styles.timeText, { color: C.txt3 }]}>
+        <Text style={[styles.meta, { color: C.txt3 }]} numberOfLines={1}>
+          {notif.business ? `${notif.business.name} · ` : ""}
           {timeAgo(notif.createdAt)}
         </Text>
       </View>
+
+      {!notif.read ? <View style={[styles.unreadDot, { backgroundColor: C.checkin }]} /> : null}
     </TouchableOpacity>
   );
 }
 
-// ─── Section header ───────────────────────────────────────────────────────────
-function SectionHead({ label }: { label: string }) {
+/** A section title with the blue dot, as on Profile and the business page. */
+function SectionTitle({ label }: { label: string }) {
   const C = useColors();
   return (
-    <View style={[styles.sectionHead, { backgroundColor: C.bg }]}>
-      <Text style={[styles.sectionLabel, { color: C.txt3 }]}>{label}</Text>
+    <View style={styles.sectionRow}>
+      <View style={[styles.sectionDot, { backgroundColor: C.checkin }]} />
+      <Text style={[styles.section, { color: C.txt }]}>{label}</Text>
     </View>
   );
 }
@@ -216,361 +186,218 @@ function SectionHead({ label }: { label: string }) {
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function NotificationsScreen() {
   const C = useColors();
-  const { data, loading, error, refetch } = useQuery<NotifData>(
-    MY_NOTIFICATIONS,
-    {
-      variables: { skip: 0, take: 50 },
-      fetchPolicy: "cache-and-network",
-    },
-  );
+  const insets = useSafeAreaInsets();
+  const { data, loading, error, refetch } = useQuery<NotifData>(MY_NOTIFICATIONS, {
+    variables: { skip: 0, take: 50 },
+    fetchPolicy: "cache-and-network",
+  });
   const [markRead] = useMutation(MARK_NOTIFICATIONS_READ);
-  const [activeFilter, setActiveFilter] = useState<FilterKey>("All");
+  const [filter, setFilter] = useState<string | null>(null);
 
+  // Opening the screen marks everything read (the bell's badge clears); this
+  // visit still shows which ones were new.
+  const unreadCount = data?.unreadNotificationCount ?? 0;
   useEffect(() => {
-    if (data?.unreadNotificationCount && data.unreadNotificationCount > 0) {
-      markRead().catch(() => {});
-    }
-  }, [data?.unreadNotificationCount]);
+    if (unreadCount > 0) markRead().catch(() => undefined);
+  }, [unreadCount, markRead]);
 
   function handlePress(notif: Notification) {
     if (notif.type === "NEW_FOLLOWER" && notif.actorId) {
       router.push(`/user/${notif.actorId}`);
     } else if ((notif.type === "CLAIM_APPROVED" || notif.type === "CLAIM_REJECTED") && notif.businessId) {
-      router.push(`/claim-business?businessId=${notif.businessId}` as any);
-    } else if (notif.type === "CHECKIN" && notif.businessId) {
-      // A friend's check-in — open that business's live proof stories.
+      router.push({ pathname: "/claim-business", params: { businessId: notif.businessId } });
+    } else if ((notif.type === "CHECKIN" || notif.type === "VIA_CHECKIN") && notif.businessId) {
+      // A check-in or a plug: open that business's proof stories.
       router.push(`/stories/${notif.businessId}`);
     } else if (notif.businessId) {
       router.push(`/business/${notif.businessId}`);
     }
   }
 
-  const notifications = data?.myNotifications ?? [];
-  const unread = data?.unreadNotificationCount ?? 0;
+  const notifications = useMemo(() => data?.myNotifications ?? [], [data]);
+  const newCount = notifications.filter((n) => !n.read).length;
 
-  const filteredNotifications = useMemo(() => {
-    const filter = FILTERS.find((f) => f.key === activeFilter);
-    if (!filter?.types) return notifications;
-    return notifications.filter((n) => filter.types!.includes(n.type));
-  }, [notifications, activeFilter]);
-
-  const sectioned = useMemo(() => {
-    const groups: Record<string, Notification[]> = {};
-    const ORDER = ["Today", "Yesterday", "This Week", "Earlier"];
-    for (const n of filteredNotifications) {
+  const items = useMemo(() => {
+    const types = FILTERS.find((f) => f.id === filter)?.types;
+    const shown = types ? notifications.filter((n) => types.includes(n.type)) : notifications;
+    const groups = new Map<string, Notification[]>();
+    for (const n of shown) {
       const label = sectionLabel(n.createdAt);
-      if (!groups[label]) groups[label] = [];
-      groups[label].push(n);
+      groups.set(label, [...(groups.get(label) ?? []), n]);
     }
-    const items: Array<
-      { type: "header"; label: string } | { type: "item"; notif: Notification }
-    > = [];
-    for (const label of ORDER) {
-      if (!groups[label]?.length) continue;
-      items.push({ type: "header", label });
-      for (const n of groups[label]) items.push({ type: "item", notif: n });
+    const out: ({ kind: "header"; label: string } | { kind: "item"; notif: Notification })[] = [];
+    for (const label of ["Today", "Yesterday", "This week", "Earlier"]) {
+      const list = groups.get(label);
+      if (!list?.length) continue;
+      out.push({ kind: "header", label });
+      for (const n of list) out.push({ kind: "item", notif: n });
     }
-    return items;
-  }, [filteredNotifications]);
+    return out;
+  }, [notifications, filter]);
 
   const Header = (
     <View>
-      {/* Title row */}
-      <View style={styles.titleRow}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <View style={styles.titleInner}>
-            <View style={[styles.titleDot, { backgroundColor: C.txt }]} />
-            <Text style={[styles.title, { color: C.txt }]}>Activity</Text>
+      <View style={styles.topBar}>
+        <TouchableOpacity
+          onPress={() => {
+            Haptics.selectionAsync();
+            router.back();
+          }}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={[styles.circleBtn, { borderColor: C.border }]}
+        >
+          <ArrowLeft size={18} color={C.txt} strokeWidth={2.2} />
+        </TouchableOpacity>
+        <View style={styles.titleWrap}>
+          <Text style={[styles.title, { color: C.txt }]}>activity</Text>
+          <View style={[styles.titleDot, { backgroundColor: C.checkin }]} />
+        </View>
+        {newCount > 0 ? (
+          <View style={[styles.newPill, { borderColor: C.border }]}>
+            <View style={[styles.unreadDot, { backgroundColor: C.checkin }]} />
+            <Text style={[styles.newText, { color: C.txt }]}>{newCount} new</Text>
           </View>
-         
-        </View>
+        ) : (
+          <View style={styles.circleSpacer} />
+        )}
       </View>
-
-      {/* Unread banner */}
-      {unread > 0 && (
-        <View style={[styles.banner, { backgroundColor: C.txt }]}>
-          <View style={[styles.bannerDot, { backgroundColor: C.bg }]} />
-          <Text
-            style={{
-              color: C.bg,
-              fontFamily: "Roobert-SemiBold",
-              fontSize: 13,
-              flex: 1,
-            }}
-          >
-            {unread} unread notification{unread !== 1 ? "s" : ""}
-          </Text>
-          <TouchableOpacity
-            onPress={() => markRead().catch(() => {})}
-            activeOpacity={0.7}
-          >
-            <Text
-              style={{
-                color: C.bg,
-                fontFamily: "Roobert-Bold",
-                fontSize: 12,
-                opacity: 0.6,
-              }}
-            >
-              Mark all read
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* Filter chips */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterRow}
-      >
-        {FILTERS.map((f) => {
-          const active = activeFilter === f.key;
-          return (
-            <TouchableOpacity
-              key={f.key}
-              onPress={() => {
-                Haptics.selectionAsync();
-                setActiveFilter(f.key);
-              }}
-              activeOpacity={0.75}
-              style={[
-                styles.filterChip,
-                { backgroundColor: active ? C.txt : C.bg2 },
-              ]}
-            >
-              <Text
-                style={{
-                  color: active ? C.bg : C.txt2,
-                  fontFamily: active ? "Roobert-Bold" : "Roobert-Medium",
-                  fontSize: 13,
-                }}
-              >
-                {f.key}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+      <ChipRow chips={FILTERS} activeId={filter} onChange={setFilter} allLabel="all" compact />
     </View>
   );
 
-  return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={["top"]}>
-      <StatusBar barStyle={C.statusBar} />
+  let body: React.ReactNode = null;
+  if (loading && notifications.length === 0) {
+    body = (
+      <View style={styles.center}>
+        <ActivityIndicator color={C.txt3} />
+      </View>
+    );
+  } else if (error && notifications.length === 0) {
+    body = (
+      <View style={[styles.center, styles.pad]}>
+        <Text style={[styles.emptyTitle, { color: C.txt }]}>Couldn&apos;t load activity</Text>
+        <TouchableOpacity
+          onPress={() => refetch()}
+          activeOpacity={0.82}
+          style={[styles.retry, { backgroundColor: C.accent }]}
+        >
+          <Text style={[styles.retryText, { color: C.accentInv }]}>Try again</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
-      {loading && notifications.length === 0 ? (
+  return (
+    <View style={[styles.root, { backgroundColor: C.bg, paddingTop: insets.top }]}>
+      <StatusBar barStyle={C.statusBar} />
+      {body ? (
         <>
           {Header}
-          <View
-            style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
-          >
-            <ActivityIndicator color={C.txt3} />
-          </View>
-        </>
-      ) : error ? (
-        <>
-          {Header}
-          <View
-            style={{
-              flex: 1,
-              alignItems: "center",
-              justifyContent: "center",
-              paddingHorizontal: 40,
-            }}
-          >
-            <Text
-              style={{
-                color: C.txt2,
-                fontFamily: "Roobert-Regular",
-                fontSize: 14,
-                textAlign: "center",
-              }}
-            >
-              {error.message}
-            </Text>
-          </View>
+          {body}
         </>
       ) : (
         <FlatList
-          data={sectioned}
-          keyExtractor={(item) =>
-            item.type === "header" ? `h-${item.label}` : `n-${item.notif.id}`
-          }
+          data={items}
+          keyExtractor={(item) => (item.kind === "header" ? `h-${item.label}` : `n-${item.notif.id}`)}
           ListHeaderComponent={Header}
           ListEmptyComponent={
-            <View
-              style={{
-                paddingTop: 80,
-                alignItems: "center",
-                paddingHorizontal: 40,
-              }}
-            >
-           
-              <Text
-                style={{
-                  color: C.txt,
-                  fontFamily: "Roobert-Bold",
-                  fontSize: 20,
-                  textAlign: "center",
-                  marginTop: 20,
-                }}
-              >
-                All caught up
-              </Text>
-              <Text
-                style={{
-                  color: C.txt3,
-                  fontFamily: "Roobert-Regular",
-                  fontSize: 14,
-                  marginTop: 8,
-                  textAlign: "center",
-                  lineHeight: 22,
-                }}
-              >
-                {activeFilter === "All"
-                  ? "Activity from people and places you follow will show up here."
-                  : `No ${activeFilter.toLowerCase()} notifications yet.`}
+            <View style={[styles.empty, styles.pad]}>
+              <Text style={[styles.emptyTitle, { color: C.txt }]}>All caught up</Text>
+              <Text style={[styles.emptySub, { color: C.txt3 }]}>
+                {filter
+                  ? `No ${FILTERS.find((f) => f.id === filter)?.label ?? ""} yet.`
+                  : "When someone checks in from your proof or a cause you follow gets a new spot, it shows up here."}
               </Text>
             </View>
           }
-          renderItem={({ item }) => {
-            if (item.type === "header")
-              return <SectionHead label={item.label} />;
-            return (
-              <NotifRow
-                notif={item.notif}
-                onPress={() => handlePress(item.notif)}
-              />
-            );
-          }}
+          renderItem={({ item }) =>
+            item.kind === "header" ? (
+              <SectionTitle label={item.label} />
+            ) : (
+              <NotifRow notif={item.notif} onPress={() => handlePress(item.notif)} />
+            )
+          }
           onRefresh={refetch}
           refreshing={loading}
-          contentContainerStyle={{ paddingBottom: 120 }}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
           showsVerticalScrollIndicator={false}
-          bounces
         />
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleInner: { flexDirection: "row", alignItems: "center", gap: 12 },
-  titleDot: { width: 8, height: 8, borderRadius: 4 },
-  titleRow: {
+  root: { flex: 1 },
+  flex: { flex: 1 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  pad: { paddingHorizontal: 32, gap: 14 },
+  topBar: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 16,
-  },
-  title: {
-    fontFamily: "Roobert-Bold",
-    fontSize: 22,
-    letterSpacing: -0.8,
-  },
-  unreadBadge: {
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  filterRow: {
-    paddingHorizontal: 16,
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingTop: 8,
     paddingBottom: 14,
-    gap: 8,
   },
-  filterChip: {
-    paddingHorizontal: 18,
-    paddingVertical: 9,
-    borderRadius: 18,
+  circleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  sectionHead: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 8,
+  circleSpacer: { width: 40 },
+  titleWrap: { flexDirection: "row", alignItems: "flex-end", gap: 3 },
+  title: { fontFamily: "Roobert-Heavy", fontSize: 25, letterSpacing: -1.4 },
+  titleDot: { width: 8, height: 8, borderRadius: 4, marginBottom: 6 },
+  newPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth * 2,
   },
-  sectionLabel: {
-    fontFamily: "Roobert-Bold",
-    fontSize: 13,
-    letterSpacing: -0.2,
-  },
+  newText: { fontFamily: "Roobert-SemiBold", fontSize: 13 },
+  sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 18, marginTop: 22, marginBottom: 10 },
+  sectionDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
+  section: { fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.6 },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    gap: 14,
-    position: "relative",
-  },
-  unreadBar: {
-    position: "absolute",
-    left: 0,
-    top: 10,
-    bottom: 10,
-    width: 3,
-    borderTopRightRadius: 3,
-    borderBottomRightRadius: 3,
-  },
-  avatarWrap: {
-    position: "relative",
-  },
-  avatarCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 17,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  typeBadge: {
-    position: "absolute",
-    bottom: -2,
-    right: -2,
-    borderRadius: 10,
-    borderWidth: 2,
-  },
-  typeBadgeInner: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  message: {
-    fontFamily: "Roobert-Medium",
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  businessName: {
-    fontFamily: "Roobert-Regular",
-    fontSize: 12,
-  },
-  timeText: {
-    fontFamily: "Roobert-Regular",
-    fontSize: 12,
-    marginTop: 4,
-  },
-  emptyIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  banner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginHorizontal: 16,
-    marginBottom: 12,
-    paddingHorizontal: 16,
+    gap: 12,
     paddingVertical: 12,
-    borderRadius: 14,
+    paddingHorizontal: 14,
+    marginHorizontal: 10,
+    marginBottom: 8,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth * 2,
   },
-  bannerDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
+  iconCircle: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
+  badge: {
+    position: "absolute",
+    right: -3,
+    bottom: -3,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
   },
+  message: { fontFamily: "Roobert-Medium", fontSize: 14, lineHeight: 19 },
+  messageUnread: { fontFamily: "Roobert-SemiBold" },
+  meta: { fontFamily: "Roobert-SemiBold", fontSize: 12, marginTop: 4 },
+  unreadDot: { width: 8, height: 8, borderRadius: 4 },
+  empty: { paddingTop: 80, alignItems: "center" },
+  emptyTitle: { fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.5, textAlign: "center" },
+  emptySub: { fontFamily: "Roobert-Medium", fontSize: 14, lineHeight: 20, textAlign: "center" },
+  retry: { height: 44, paddingHorizontal: 24, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  retryText: { fontFamily: "Roobert-Bold", fontSize: 14 },
 });
