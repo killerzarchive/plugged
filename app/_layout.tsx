@@ -1,4 +1,3 @@
-import "../global.css";
 import { ApolloProvider } from "@apollo/client/react";
 import { useFonts } from "expo-font";
 import { Stack } from 'expo-router';

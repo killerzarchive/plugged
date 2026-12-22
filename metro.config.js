@@ -1,5 +1,4 @@
 const { getDefaultConfig } = require('expo/metro-config');
-const { withNativeWind } = require('nativewind/metro');
 
 const config = getDefaultConfig(__dirname);
 
@@ -14,4 +13,4 @@ if (!config.resolver.sourceExts.includes('mjs')) {
 // Required for lucide-react-native ESM package exports
 config.resolver.unstable_enablePackageExports = true;
 
-module.exports = withNativeWind(config, { input: "./global.css" });
+module.exports = config;
