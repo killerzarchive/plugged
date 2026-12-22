@@ -1,14 +1,17 @@
 import { ProofVideo } from "@/components/feed/ProofVideo";
-import { ViaPill } from "@/components/feed/ViaPill";
 import { allCheckinSlides, photoSlides, ProofPostVia } from "@/lib/checkinSlides";
-import { isVideo, MAX_VIDEO_S, storyHoursLeft, thumbnailOf } from "@/lib/proof";
-import { layout, squircle } from "@/constants/layout";
+import { Avatar } from "@/components/ui/Avatar";
+import { layout } from "@/constants/layout";
+import { useColors } from "@/contexts/theme";
+import { getCityState } from "@/lib/address";
+import { getAvatarColor } from "@/lib/avatarColor";
+import { isVideo, MAX_VIDEO_S, storyHoursLeft, thumbnailOf, VIA_WINDOW_MS } from "@/lib/proof";
 import { timeAgo } from "@/lib/time";
 import { gql } from "@apollo/client";
 import { useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
-import { ChevronRight, MapPin, Store, X } from "lucide-react-native";
+import { Camera, ChevronRight, X } from "lucide-react-native";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -30,10 +33,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-// Proof stories are shown over the photo itself, so this screen is always
-// dark regardless of theme — like every full-screen photo viewer.
-const INK = "#FFFFFF";
-const INK_DIM = "rgba(255,255,255,0.6)";
 const STORY_MS = 5000;
 /** A proof video gets its full length on screen. */
 const VIDEO_STORY_MS = MAX_VIDEO_S * 1000;
@@ -55,7 +54,7 @@ const STORIES_QUERY = gql`
         author { id name pfp }
         mediaType
         poster
-        via { id media mediaType poster author { id name } }
+        via { id media mediaType poster author { id name pfp } }
       }
       checkins { id createdAt user { id name pfp } }
     }
@@ -76,7 +75,7 @@ const PROOF_QUERY = gql`
         author { id name pfp }
         mediaType
         poster
-        via { id media mediaType poster author { id name } }
+        via { id media mediaType poster author { id name pfp } }
       }
     }
   }
@@ -110,6 +109,7 @@ interface StoriesData {
  * newest first, with every proof photo the business page keeps.
  */
 export default function StoryViewer() {
+  const C = useColors();
   const insets = useSafeAreaInsets();
   const { businessId, show } = useLocalSearchParams<{ businessId: string; show?: string }>();
   const showAll = show === "all";
@@ -168,242 +168,297 @@ export default function StoryViewer() {
 
   if (loading && !data) {
     return (
-      <View style={[styles.root, styles.center]}>
-        <ActivityIndicator color={INK} />
+      <View style={[styles.root, styles.center, { backgroundColor: C.bg }]}>
+        <ActivityIndicator color={C.txt} />
       </View>
     );
   }
 
   if (!story || !data?.business) {
     return (
-      <View style={[styles.root, styles.center]}>
+      <View style={[styles.root, styles.center, { backgroundColor: C.bg }]}>
         <StatusBar barStyle="light-content" />
-        <Text style={styles.emptyTitle}>{showAll ? "No check-ins yet" : "No stories right now"}</Text>
-        <Text style={styles.emptySub}>
+        <Text style={[styles.emptyTitle, { color: C.txt }]}>{showAll ? "No check-ins yet" : "No stories right now"}</Text>
+        <Text style={[styles.emptySub, { color: C.txt2 }]}>
           {showAll ? "Be the first to support this business." : "Stories leave Home after 24 hours. Older proof is on the business page."}
         </Text>
-        <TouchableOpacity onPress={close} activeOpacity={0.82} style={styles.emptyBtn}>
-          <Text style={styles.emptyBtnText}>Close</Text>
+        <TouchableOpacity onPress={close} activeOpacity={0.82} style={[styles.emptyBtn, { backgroundColor: C.accent }]}>
+          <Text style={[styles.emptyBtnText, { color: C.accentInv }]}>Close</Text>
         </TouchableOpacity>
       </View>
     );
   }
 
   const author = story.author;
+  const live = !!story.media && storyHoursLeft(story.createdAt, now) > 0;
+  // "plug in" credits this post, which the server accepts for 72 h.
+  const canPlugIn = !!story.postId && now - new Date(story.createdAt).getTime() < VIA_WINDOW_MS;
+  const biz = data.business;
+  const place = getCityState(biz.location?.address ?? undefined) ?? biz.location?.address ?? null;
+
+  const plugIn = () => {
+    if (!story.postId) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    router.push({
+      pathname: "/checkin",
+      params: {
+        businessId: String(biz.id),
+        viaPostId: story.postId,
+        viaName: author?.name ?? "",
+        viaMedia: thumbnailOf(story) ?? "",
+      },
+    });
+  };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
+    <View style={[styles.root, { backgroundColor: C.bg, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
       <StatusBar barStyle="light-content" />
 
-      {/* Top: progress bars + author */}
+      {/* Top: progress bars (blue: proof) + who posted it */}
       <View style={styles.top}>
         <View style={[styles.bars, stories.length > 15 && styles.barsTight]}>
           {stories.map((s, i) => (
-            <View key={s.id} style={styles.barTrack}>
-              {i < index && <View style={[styles.barFill, styles.barFull]} />}
-              {i === index && <Animated.View style={[styles.barFill, barStyle]} />}
+            <View key={s.id} style={[styles.barTrack, { backgroundColor: C.txt4 }]}>
+              {i < index && <View style={[styles.barFill, styles.barFull, { backgroundColor: C.txt }]} />}
+              {i === index && <Animated.View style={[styles.barFill, { backgroundColor: C.checkin }, barStyle]} />}
             </View>
           ))}
         </View>
         <View style={styles.authorRow}>
-          <Pressable
+          <TouchableOpacity
             style={styles.authorTap}
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${author?.name ?? "their"} profile`}
             onPress={() => {
               if (author?.id) router.push(`/user/${author.id}`);
             }}
           >
-            <View style={styles.avatar}>
-              {author?.pfp ? (
-                <Image source={{ uri: author.pfp }} style={StyleSheet.absoluteFill} />
-              ) : (
-                <Text style={styles.avatarInitial}>{author?.name?.[0]?.toUpperCase() ?? "?"}</Text>
-              )}
+            <View style={[styles.ring, { borderColor: live ? C.checkin : "transparent" }]}>
+              <Avatar
+                uri={author?.pfp}
+                name={author?.name}
+                size={38}
+                radius={19}
+                color={getAvatarColor(String(author?.id ?? ""))}
+              />
             </View>
             <View style={styles.authorText}>
-              <Text style={styles.authorName} numberOfLines={1}>{author?.name ?? "Someone"}</Text>
-              <Text style={styles.authorMeta}>
-                {timeAgo(story.createdAt, now)}
-                {story.media ? ` · gone in ${storyHoursLeft(story.createdAt, now)}h` : ""}
-              </Text>
+              <Text style={[styles.authorName, { color: C.txt }]} numberOfLines={1}>{author?.name ?? "Someone"}</Text>
+              <View style={styles.metaRow}>
+                {live ? <View style={[styles.dot, { backgroundColor: C.checkin }]} /> : null}
+                <Text style={[styles.authorMeta, { color: C.txt2 }]} numberOfLines={1}>
+                  {timeAgo(story.createdAt, now)} ago
+                  {live ? ` · live for ${storyHoursLeft(story.createdAt, now)}h` : ""}
+                </Text>
+              </View>
             </View>
-          </Pressable>
+          </TouchableOpacity>
           <TouchableOpacity
             onPress={close}
             activeOpacity={0.82}
+            accessibilityLabel="Close"
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            style={styles.closeBtn}
+            style={[styles.closeBtn, { borderColor: C.border }]}
           >
-            <X size={18} color={INK} strokeWidth={2.2} />
+            <X size={18} color={C.txt} strokeWidth={2.2} />
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* BeReal-style photo card with the business inset */}
-      <View style={styles.card}>
+      {/* The proof, with the business inset and "plug in" on top */}
+      <View style={[styles.card, { backgroundColor: C.card }]}>
         {story.media && isVideo(story) ? (
           <ProofVideo key={story.id} uri={story.media} poster={story.poster} active muted={false} />
         ) : story.media ? (
           <Image source={{ uri: story.media }} style={StyleSheet.absoluteFill} resizeMode="cover" />
         ) : (
           <View style={styles.noPhoto}>
-            <View style={styles.bigAvatar}>
-              {author?.pfp ? (
-                <Image source={{ uri: author.pfp }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-              ) : (
-                <Text style={styles.bigInitial}>{author?.name?.[0]?.toUpperCase() ?? "?"}</Text>
-              )}
-            </View>
-            <Text style={styles.noPhotoTitle}>{author?.name ?? "Someone"} checked in</Text>
-            <Text style={styles.noPhotoDate}>
+            <Avatar
+              uri={author?.pfp}
+              name={author?.name}
+              size={BIG_AVATAR}
+              radius={BIG_AVATAR / 2}
+              color={getAvatarColor(String(author?.id ?? ""))}
+              style={styles.bigAvatar}
+            />
+            <Text style={[styles.noPhotoTitle, { color: C.txt }]}>{author?.name ?? "Someone"} checked in</Text>
+            <Text style={[styles.noPhotoDate, { color: C.txt2 }]}>
               {new Date(story.createdAt).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
             </Text>
           </View>
         )}
         <View style={styles.tapRow}>
-          <Pressable style={styles.tapPrev} onPress={prev} />
-          <Pressable style={styles.tapNext} onPress={next} />
+          <Pressable style={styles.tapPrev} onPress={prev} accessibilityLabel="Previous" />
+          <Pressable style={styles.tapNext} onPress={next} accessibilityLabel="Next" />
         </View>
-        {story.via ? (
-          <ViaPill name={story.via.author?.name} media={thumbnailOf(story.via)} style={styles.via} />
+        {/* Plugged in by someone else: the proof they posted (the one that brought
+            this person in) in the bottom-right corner; their face if it's gone. */}
+        {story.via?.author ? (
+          <TouchableOpacity
+            onPress={() => {
+              if (story.via?.author?.id) router.push(`/user/${story.via.author.id}`);
+            }}
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityLabel={`Plugged in by ${story.via.author.name}`}
+            style={styles.via}
+          >
+            <View style={[styles.viaLabel, { backgroundColor: C.shadow }]}>
+              <Text style={[styles.viaLabelText, { color: C.txt }]} numberOfLines={1}>
+                plugged in by {story.via.author.name.trim().split(/\s+/)[0]}
+              </Text>
+            </View>
+            {thumbnailOf(story.via) ? (
+              <View style={[styles.viaProof, { borderColor: C.checkin, backgroundColor: C.card }]}>
+                <Image source={{ uri: thumbnailOf(story.via)! }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+              </View>
+            ) : (
+              <View style={[styles.viaRing, { borderColor: C.checkin, backgroundColor: C.bg }]}>
+                <Avatar
+                  uri={story.via.author.pfp}
+                  name={story.via.author.name}
+                  size={VIA_AVATAR}
+                  radius={VIA_AVATAR / 2}
+                  color={getAvatarColor(String(story.via.author.id))}
+                />
+              </View>
+            )}
+          </TouchableOpacity>
         ) : null}
-        <View style={styles.inset} pointerEvents="none">
-          {data.business.avatar ? (
-            <Image source={{ uri: data.business.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-          ) : (
-            <Store size={22} color={INK} strokeWidth={1.8} />
-          )}
+        <View style={[styles.inset, { borderColor: C.bg }]} pointerEvents="none">
+          <Avatar uri={biz.avatar} name={biz.name} size={INSET} radius={INSET / 2} color={getAvatarColor(String(biz.id))} />
         </View>
+        {canPlugIn ? (
+          <TouchableOpacity
+            onPress={plugIn}
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityLabel={`Plug in: check in at ${biz.name}`}
+            style={[styles.plugIn, { backgroundColor: C.checkin }]}
+          >
+            <Camera size={15} color={C.onCheckin} strokeWidth={2.2} />
+            <Text style={[styles.plugInText, { color: C.onCheckin }]}>plug in</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
-      {/* Location pin → business */}
+      {/* The business → its page */}
       <TouchableOpacity
-        activeOpacity={0.85}
+        activeOpacity={0.82}
         onPress={() => {
           Haptics.selectionAsync();
-          router.replace(`/business/${data.business!.id}`);
+          router.replace(`/business/${biz.id}`);
         }}
-        style={styles.pin}
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${biz.name}`}
+        style={[styles.pin, { borderColor: C.border }]}
       >
-        <View style={styles.pinIcon}>
-          <MapPin size={16} color={INK} strokeWidth={2} />
-        </View>
+        <Avatar uri={biz.avatar} name={biz.name} size={40} radius={20} color={getAvatarColor(String(biz.id))} />
         <View style={styles.pinText}>
-          <Text style={styles.pinName} numberOfLines={1}>{data.business.name}</Text>
-          {data.business.location?.address ? (
-            <Text style={styles.pinAddr} numberOfLines={1}>{data.business.location.address}</Text>
+          <Text style={[styles.pinName, { color: C.txt }]} numberOfLines={1}>{biz.name}</Text>
+          {place ? (
+            <View style={styles.metaRow}>
+              <View style={[styles.dot, { backgroundColor: C.checkin }]} />
+              <Text style={[styles.pinAddr, { color: C.txt2 }]} numberOfLines={1}>{place}</Text>
+            </View>
           ) : null}
         </View>
-        <ChevronRight size={16} color={INK_DIM} strokeWidth={2} />
+        <ChevronRight size={16} color={C.txt2} strokeWidth={2} />
       </TouchableOpacity>
     </View>
   );
 }
 
-const INSET = 64;
+const INSET = 56;
+const VIA_AVATAR = 48;
 const BIG_AVATAR = 144;
-const SURFACE = "#161616";
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#000000", gap: 12 },
+  root: { flex: 1, gap: 12 },
   center: { alignItems: "center", justifyContent: "center", padding: 24 },
   top: { paddingHorizontal: 14, gap: 12 },
   bars: { flexDirection: "row", gap: 4 },
   barsTight: { gap: 2 },
-  barTrack: { flex: 1, height: 3, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.22)", overflow: "hidden" },
-  barFill: { height: "100%", backgroundColor: INK },
+  barTrack: { flex: 1, height: 3, borderRadius: 2, overflow: "hidden" },
+  barFill: { height: "100%" },
   barFull: { width: "100%" },
   authorRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   authorTap: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
-  avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: squircle(38),
-    backgroundColor: SURFACE,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarInitial: { color: INK, fontFamily: "Roobert-Bold", fontSize: 15 },
+  ring: { padding: 2, borderRadius: 23, borderWidth: 2 },
   authorText: { flex: 1 },
-  authorName: { color: INK, fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.3 },
-  authorMeta: { color: INK_DIM, fontFamily: "Roobert-Regular", fontSize: 12, marginTop: 1 },
+  authorName: { fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.3 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  authorMeta: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 12 },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: SURFACE,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth * 2,
     alignItems: "center",
     justifyContent: "center",
   },
   card: {
     flex: 1,
     marginHorizontal: 8,
-    borderRadius: layout.photoRadius + 4,
+    borderRadius: layout.cardRadiusLg,
     overflow: "hidden",
-    backgroundColor: SURFACE,
   },
   noPhoto: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 24 },
-  bigAvatar: {
-    width: BIG_AVATAR,
-    height: BIG_AVATAR,
-    borderRadius: squircle(BIG_AVATAR),
-    backgroundColor: "#2A2824",
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-  },
-  bigInitial: { color: INK, fontFamily: "Roobert-Bold", fontSize: 56 },
-  noPhotoTitle: { color: INK, fontFamily: "Roobert-Bold", fontSize: 24, letterSpacing: -0.6, textAlign: "center" },
-  noPhotoDate: { color: INK_DIM, fontFamily: "Roobert-Regular", fontSize: 15, marginTop: 6 },
+  bigAvatar: { marginBottom: 20 },
+  noPhotoTitle: { fontFamily: "Roobert-Bold", fontSize: 24, letterSpacing: -0.6, textAlign: "center" },
+  noPhotoDate: { fontFamily: "Roobert-Medium", fontSize: 15, marginTop: 6 },
   tapRow: { ...StyleSheet.absoluteFill, flexDirection: "row" },
-  via: { position: "absolute", left: 14, bottom: 14, maxWidth: "80%" },
+  via: { position: "absolute", right: 14, bottom: 14, maxWidth: "80%", flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  viaLabel: { flexShrink: 1, height: 28, paddingHorizontal: 11, borderRadius: 14, justifyContent: "center" },
+  viaLabelText: { fontFamily: "Roobert-SemiBold", fontSize: 12, letterSpacing: -0.1 },
+  viaProof: { width: 72, height: 96, borderRadius: 16, borderWidth: 3, overflow: "hidden" },
+  viaRing: { padding: 2, borderRadius: VIA_AVATAR / 2 + 5, borderWidth: 3 },
   tapPrev: { flex: 1 },
   tapNext: { flex: 2 },
   inset: {
     position: "absolute",
     top: 14,
     left: 14,
-    width: INSET,
-    height: INSET,
-    borderRadius: squircle(INSET),
-    borderWidth: 2.5,
-    borderColor: "#000000",
-    backgroundColor: SURFACE,
+    borderRadius: INSET / 2 + 3,
+    borderWidth: 3,
     overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
   },
+  plugIn: {
+    position: "absolute",
+    top: 14,
+    right: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+  },
+  plugInText: { fontFamily: "Roobert-Bold", fontSize: 14, letterSpacing: -0.2 },
   pin: {
     marginHorizontal: 8,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    padding: 10,
-    borderRadius: 16,
-    backgroundColor: SURFACE,
-  },
-  pinIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: "rgba(255,255,255,0.08)",
-    alignItems: "center",
-    justifyContent: "center",
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth * 2,
   },
   pinText: { flex: 1 },
-  pinName: { color: INK, fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.2 },
-  pinAddr: { color: INK_DIM, fontFamily: "Roobert-Regular", fontSize: 12, marginTop: 1 },
-  emptyTitle: { color: INK, fontFamily: "Roobert-Bold", fontSize: 18 },
-  emptySub: { color: INK_DIM, fontFamily: "Roobert-Regular", fontSize: 13, marginTop: 6 },
+  pinName: { fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.3 },
+  pinAddr: { flexShrink: 1, fontFamily: "Roobert-SemiBold", fontSize: 12 },
+  emptyTitle: { fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.5 },
+  emptySub: { fontFamily: "Roobert-Medium", fontSize: 14, lineHeight: 20, textAlign: "center", marginTop: 6 },
   emptyBtn: {
     marginTop: 20,
-    paddingHorizontal: 22,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: INK,
+    paddingHorizontal: 24,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
   },
-  emptyBtnText: { color: "#000000", fontFamily: "Roobert-Bold", fontSize: 14 },
+  emptyBtnText: { fontFamily: "Roobert-Bold", fontSize: 14 },
 });

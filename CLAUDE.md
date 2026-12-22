@@ -28,7 +28,7 @@ photo proof that they actually supported them, and push those businesses up a we
 5. **Add a business**: `app/add-business.tsx` (geocodes the address; `returnTo=checkin` supported).
 6. **Business page**: `app/(tabs)/business/[id].tsx` (causes, info, check-in, today's stories, reviews).
 7. **Check-in with proof**: `app/checkin.tsx`. A **camera-only** photo (bag, receipt or product),
-   a 200 m location check, and a 24 h story. Rules are in `lib/proof.ts`.
+   a 200 m location check, and a 24 h story. Rules are in `lib/proof.ts`. It opens as a bottom sheet (see "Check-in sheet").
 8. **Points and a weekly city board**: the `leaderboard` tab (businesses, `period: "7d"`, filtered to your city).
 9. **Impact profile**: the `profile` tab (points, check-ins, businesses supported, causes, streak).
 10. **Follow a cause**: `app/causes.tsx` (FOLLOW_CAUSE / UNFOLLOW_CAUSE).
@@ -44,6 +44,9 @@ A check-in with a photo calls `createCheckIn`, uploads the photo (`lib/uploadPos
 calls `createPost` with `type: "CHECK_IN"`. A story is "live" for 24 h (`isLiveStory`).
 Viewer: `app/stories/[businessId].tsx` (`?show=all` plays every check-in, newest first, opened from the business avatar or Proof grid;
 with `proofPosts` it shows every kept photo; check-ins without one get a name and date card). Camera only (`takeProofPhoto`), never the gallery.
+The viewer uses the app colours: a blue progress bar, a blue ring and "live for Nh" on a live story's poster, the business's round picture top left,
+a blue "plug in" pill top right (proof under 72 h; opens `/checkin` with `viaPostId`, using the slide's `postId`), and an outlined business row at the bottom.
+A story that came from someone's post shows that original proof photo bottom right (blue outline, "plugged in by Ana"; her face once the photo is gone).
 **Kept on the business page:** a story leaves Home (and every other list) after 24 h, but proof posted since
 `PERMANENT_PROOF_SINCE` (server `proofService.ts`, 2026-12-22) stays on its business page for good: `Business.proofPosts`
 (newest first), shown as the page's "Proof" grid (9, then "See all"; blue dot on live ones). Older proof was posted under
@@ -109,8 +112,17 @@ Explore's `BusinessCard` (the Near you look).
 then a red delete circle for whoever added it), a round picture
 (blue ring while someone's proof is live today; tap for every check-in as a story), name with `VerifiedBadge`, the type, an outlined "placed #N this week" pill, a blue "Check in" pill and a white Follow / outlined Following pill.
 Two big stats (check-ins, plugged in) and one line (followers, today, rating). Blue-dot sections: Supported all time
-(stacked faces of everyone who checked in, `SupportersRow`; tap plays every check-in), Causes (blue #tag when confirmed, outlined when pending, red when disputed; round yes/no votes; "Add"
-opens the picker), Reviews ("Write one"; gold stars, `C.gold`). Location (the `MiniMap` still tile, the full address, "Get directions"; opens maps). Footer: "added by", then claim.
+(stacked faces of everyone who checked in, `SupportersRow`; tap plays every check-in), Causes (separate #tags: blue when confirmed, outlined when pending,
+red when disputed; tapping one asks "does this place really stand for this?" Yes / No, and your vote shows as a small check or cross; "Add"
+opens the picker). Confirmed causes also show as blue #tags under the description. Reviews ("Write one"; sideways cards: name with a blue dot,
+time and "verified visit", then a box with "Rating", gold stars and the text; hold your own review to delete it). Location (the `MiniMap` still tile, the full address, "Get directions"; opens maps). Footer: "added by", then claim.
+
+### Check-in sheet
+`app/checkin.tsx` rises from the bottom with a curved top, a grabber and no outline, over the dimmed screen (tap the strip above it or ✕ to close;
+it starts higher on short phones). Blue-dot lowercase "check in" title. The list step opens with this week's top three (`TopCluster`: overlapping
+rounded photos, first in the middle, blue number badges; same ranking as the Board; tap one to check in there; hidden while searching), then
+"Top this week", then a two-column grid of businesses (round picture, distance or "here" with a blue dot). The proof step pins the blue
+"Check in with proof" pill and "Check in without a photo" to the bottom; everything above scrolls only if it doesn't fit.
 
 ### Ratings
 After a check-in, `app/checkin.tsx` offers an optional 1-5 star step (`createReview`, one review per person per business).
@@ -277,7 +289,7 @@ The user chose this direction from a Clubhouse screenshot. It overrides conflict
 Use the style only: never Clubhouse's name, logo, icons or artwork.
 - **Tabs:** four, icons only: Home (`feed`), Explore, Board (`leaderboard`), Profile. A floating "check in" pill
   sits above them (`components/ui/CustomTabBar.tsx`). Tab screens pad their scroll content by `layout.tabClearance`.
-- **Check-in** is a full screen at `app/checkin.tsx` (route `/checkin`), not a tab.
+- **Check-in** is a bottom sheet at `app/checkin.tsx` (route `/checkin`, `transparentModal`), not a tab. See "Check-in sheet".
 - **Headers:** `TabHeader`: a big lowercase title; on the right an invite envelope, the bell, a list/map pill (Explore only, `mapToggle`)
   and your ringed avatar (`RingAvatar`, also the Profile tab icon). The pill sets the `view=map` route param (`useMapView()`).
   Topics use `ChipRow` ("for you" first, an icon per chip from `constants/causeIcons.ts`). Home has one row of group chips; no sub-tag row.

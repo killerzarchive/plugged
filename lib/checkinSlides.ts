@@ -3,6 +3,8 @@ import type { Supporter } from "@/lib/supporters";
 
 export interface CheckinSlide {
   id: string;
+  /** The proof post behind this slide (for "plug in" credit); null for a check-in without one. */
+  postId: string | null;
   createdAt: string;
   author?: Supporter | null;
   /** The proof photo: live ones, or (business page) every one the server still keeps. */
@@ -19,7 +21,7 @@ export interface ProofPostVia {
   media?: string | null;
   mediaType?: string | null;
   poster?: string | null;
-  author?: { id: string; name: string } | null;
+  author?: { id: string; name: string; pfp?: string | null } | null;
 }
 
 interface Checkin {
@@ -59,6 +61,7 @@ export function photoSlides(posts: ProofPost[], now: number, keepOld = false): C
       const stillOnly = !p.media && !!p.poster;
       return {
         id: `post-${p.id}`,
+        postId: String(p.id),
         createdAt: p.createdAt!,
         author: p.author,
         media: stillOnly ? p.poster! : p.media!,
@@ -93,6 +96,7 @@ export function allCheckinSlides(
       const photo = match >= 0 ? photos.splice(match, 1)[0] : null;
       return {
         id: `checkin-${c.id}`,
+        postId: photo?.postId ?? null,
         createdAt: c.createdAt,
         author: c.user,
         media: photo?.media ?? null,

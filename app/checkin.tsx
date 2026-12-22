@@ -1,11 +1,15 @@
 import { CREATE_CHECKIN, CREATE_POST, CREATE_REVIEW } from "@/app/apollo/mutations/app";
-import { ALL_BUSINESSES } from "@/app/apollo/queries/general";
+import { ALL_BUSINESSES, LEADERBOARD_BUSINESSES_BY_POINTS } from "@/app/apollo/queries/general";
 import { layout } from "@/constants/layout";
 import { useColors } from "@/contexts/theme";
 import { ProofVideo } from "@/components/feed/ProofVideo";
 import { ViaPill } from "@/components/feed/ViaPill";
+import { Avatar } from "@/components/ui/Avatar";
 import { LoadError } from "@/components/ui/LoadError";
 import { useBusinessesWithCoords } from "@/hooks/useBusinessesWithCoords";
+import { useMyLocation } from "@/hooks/useMyLocation";
+import { boardEntries } from "@/lib/board";
+import { getAvatarColor } from "@/lib/avatarColor";
 import { haversineKm } from "@/lib/geo";
 import {
   CHECKIN_RADIUS_M,
@@ -31,7 +35,6 @@ import {
   RotateCcw,
   Search,
   Star,
-  Store,
   Video,
   X,
 } from "lucide-react-native";
@@ -42,14 +45,17 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
+  type ViewStyle,
   Linking,
   Platform,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -64,9 +70,114 @@ interface Business {
 type Step = "pick" | "proof" | "rate" | "done";
 type Coords = { lat: number; lng: number };
 
+export interface SheetProps {
+  children: React.ReactNode;
+  style?: ViewStyle;
+}
+
+/**
+ * The check-in sheet: rises from the bottom and stays attached to it, with a
+ * curved top and a grabber. Tapping the dimmed strip above it closes it.
+ * Usage: <Sheet><Text>…</Text></Sheet>
+ */
+function Sheet({ children, style }: SheetProps) {
+  const C = useColors();
+  const insets = useSafeAreaInsets();
+  // Shorter sheet on tall phones; on small ones (SE, mini) it starts higher so
+  // the whole check-in, buttons included, fits without scrolling.
+  const { height: screenH } = useWindowDimensions();
+  const topGap = insets.top + (screenH >= 780 ? 64 : 10);
+  return (
+    <View style={[styles.overlay, { backgroundColor: C.shadow }]}>
+      <StatusBar barStyle="light-content" />
+      <TouchableOpacity
+        onPress={() => router.back()}
+        activeOpacity={0.82}
+        accessibilityRole="button"
+        accessibilityLabel="Close check-in"
+        style={{ height: topGap }}
+      />
+      <View style={[styles.sheet, { backgroundColor: C.bg }, style]}>
+        <View style={[styles.grabber, { backgroundColor: C.txt4 }]} />
+        {children}
+      </View>
+    </View>
+  );
+}
+
+interface TopEntry {
+  periodPoints: number;
+  business: { id: string; name: string; avatar?: string | null; location?: { address?: string | null } | null };
+}
+
+export interface TopClusterProps {
+  /** This week's top businesses, first place first (up to three are shown). */
+  top: TopEntry[];
+  onPick: (id: string) => void;
+  style?: ViewStyle;
+}
+
+/**
+ * This week's three most supported spots as overlapping rounded photos:
+ * first in the middle and in front, second on the left, third on the right.
+ * Tapping one starts a check-in there.
+ * Usage: <TopCluster top={entries} onPick={(id) => …} />
+ */
+function TopCluster({ top, onPick, style }: TopClusterProps) {
+  const C = useColors();
+  // Draw order left to right: 2nd, 1st, 3rd.
+  const order = [top[1], top[0], top[2]].map((e, i) => ({ e, place: [2, 1, 3][i] })).filter((x) => x.e);
+  return (
+    <View style={[styles.cluster, style]}>
+      {order.map(({ e, place }) => {
+        const first = place === 1;
+        return (
+          <TouchableOpacity
+            key={e.business.id}
+            onPress={() => onPick(String(e.business.id))}
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityLabel={`Number ${place} this week: ${e.business.name}. Check in here.`}
+            style={[
+              styles.pebble,
+              first ? styles.pebbleFirst : place === 2 ? styles.pebbleLeft : styles.pebbleRight,
+              { borderColor: C.bg, backgroundColor: getAvatarColor(String(e.business.id)) },
+            ]}
+          >
+            {e.business.avatar ? (
+              <Image source={{ uri: e.business.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            ) : (
+              <Text style={[styles.pebbleInitial, { color: C.accentInv }]}>
+                {e.business.name.trim().charAt(0).toUpperCase()}
+              </Text>
+            )}
+            <View style={[styles.pebbleRank, { backgroundColor: C.checkin, borderColor: C.bg }]}>
+              <Text style={[styles.pebbleRankText, { color: C.onCheckin }]}>{place}</Text>
+            </View>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The blue-dot lowercase title used across the tabs. */
+function SheetTitle({ title }: { title: string }) {
+  const C = useColors();
+  return (
+    <View style={styles.titleWrap}>
+      <Text style={[styles.title, { color: C.txt }]} numberOfLines={1}>{title}</Text>
+      <View style={[styles.titleDot, { backgroundColor: C.checkin }]} />
+    </View>
+  );
+}
+
 export default function CheckInScreen() {
   const C = useColors();
   const insets = useSafeAreaInsets();
+  // Two tiles per row: 10 pt margins either side and an 8 pt gap between.
+  const { width: screenW } = useWindowDimensions();
+  const tileW = Math.floor((screenW - 20 - 8) / 2);
   // viaPostId: opened from someone's proof post, which gets credit for bringing you here.
   const params = useLocalSearchParams<{
     businessId?: string;
@@ -97,6 +208,18 @@ export default function CheckInScreen() {
   const { data, error, refetch } = useQuery<{ allBusinesses: Business[] }>(ALL_BUSINESSES);
   const businesses = useMemo(() => data?.allBusinesses ?? [], [data]);
   const withCoords = useBusinessesWithCoords(businesses);
+
+  // This week's top three, ranked the same way as the Board (your city, else everywhere).
+  const { city: hereCity } = useMyLocation();
+  const { data: boardData } = useQuery<{ leaderboardBusinessesByPoints: TopEntry[] }>(LEADERBOARD_BUSINESSES_BY_POINTS, {
+    variables: { period: "7d", take: 100 },
+    errorPolicy: "ignore",
+  });
+  const top = useMemo(() => {
+    const all = boardData?.leaderboardBusinessesByPoints ?? [];
+    const local = boardEntries(all, hereCity);
+    return (local.length ? local : boardEntries(all, null)).slice(0, 3);
+  }, [boardData, hereCity]);
 
   const [createCheckIn] = useMutation(CREATE_CHECKIN);
   const [createPost] = useMutation(CREATE_POST);
@@ -261,11 +384,12 @@ export default function CheckInScreen() {
   // ── Step 3: rate (optional) ─────────────────────────────────────────────
   if (step === "rate" && selected) {
     return (
+      <Sheet>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={[styles.root, styles.center, { backgroundColor: C.bg, paddingTop: insets.top }]}
+        style={[styles.root, styles.center, { paddingBottom: insets.bottom + 16 }]}
       >
-        <StatusBar barStyle={C.statusBar} />
+        <Avatar uri={selected.avatar} name={selected.name} size={64} radius={32} color={getAvatarColor(String(selected.id))} />
         <Text style={[styles.doneTitle, { color: C.txt }]}>How was {selected.name}?</Text>
         <Text style={[styles.doneSub, { color: C.txt3 }]}>
           You checked in, so your rating counts as a verified visit.
@@ -285,9 +409,9 @@ export default function CheckInScreen() {
             >
               <Star
                 size={40}
-                color={n <= stars ? C.txt : C.txt3}
-                fill={n <= stars ? C.txt : "transparent"}
-                strokeWidth={1.6}
+                color={n <= stars ? C.gold : C.txt3}
+                fill={n <= stars ? C.gold : "transparent"}
+                strokeWidth={n <= stars ? 0 : 1.6}
               />
             </TouchableOpacity>
           ))}
@@ -299,7 +423,7 @@ export default function CheckInScreen() {
           placeholderTextColor={C.txt3}
           multiline
           maxLength={500}
-          style={[styles.reviewInput, { backgroundColor: C.input, color: C.txt }]}
+          style={[styles.reviewInput, { backgroundColor: C.card, color: C.txt }]}
         />
         <View style={styles.doneActions}>
           <TouchableOpacity
@@ -324,15 +448,18 @@ export default function CheckInScreen() {
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
+      </Sheet>
     );
   }
 
   // ── Step 4: done ────────────────────────────────────────────────────────
   if (step === "done" && selected) {
     return (
-      <View style={[styles.root, styles.center, { backgroundColor: C.bg, paddingTop: insets.top }]}>
-        <StatusBar barStyle={C.statusBar} />
-        <CheckCircle2 size={56} color={C.txt} strokeWidth={1.5} />
+      <Sheet>
+      <View style={[styles.root, styles.center, { paddingBottom: insets.bottom + 16 }]}>
+        <View style={[styles.doneBadge, { backgroundColor: C.checkin }]}>
+          <CheckCircle2 size={34} color={C.onCheckin} strokeWidth={2} />
+        </View>
         <Text style={[styles.doneTitle, { color: C.txt }]}>You supported {selected.name}</Text>
         <Text style={[styles.doneSub, { color: C.txt3 }]}>
           {postedStory
@@ -358,25 +485,34 @@ export default function CheckInScreen() {
           </TouchableOpacity>
         </View>
       </View>
+      </Sheet>
     );
   }
 
   // ── Step 2: proof ───────────────────────────────────────────────────────
   if (step === "proof" && selectedId) {
     return (
-      <View style={[styles.root, { backgroundColor: C.bg }]}>
-        <StatusBar barStyle={C.statusBar} />
-        <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+      <Sheet>
+        <View style={styles.header}>
           <TouchableOpacity
             onPress={reset}
             activeOpacity={0.82}
+            accessibilityLabel="Back to the list"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            style={[styles.iconBtn, { backgroundColor: C.card, borderColor: C.border }]}
+            style={[styles.iconBtn, { borderColor: C.border }]}
           >
             <ArrowLeft size={18} color={C.txt} strokeWidth={2} />
           </TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: C.txt }]}>Check in</Text>
-          <View style={styles.iconBtn} />
+          <SheetTitle title="check in" />
+          <TouchableOpacity
+            onPress={() => router.back()}
+            activeOpacity={0.82}
+            accessibilityLabel="Close"
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={[styles.iconBtn, { borderColor: C.border }]}
+          >
+            <X size={18} color={C.txt} strokeWidth={2.2} />
+          </TouchableOpacity>
         </View>
 
         <View style={styles.body}>
@@ -384,14 +520,16 @@ export default function CheckInScreen() {
             <ActivityIndicator color={C.txt} />
           ) : (
             <>
-              <View style={[styles.bizCard, { backgroundColor: C.card, borderColor: C.border }]}>
-                <View style={[styles.bizAvatar, { backgroundColor: C.card2 }]}>
-                  {selected.avatar ? (
-                    <Image source={{ uri: selected.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                  ) : (
-                    <Store size={18} color={C.txt3} strokeWidth={1.8} />
-                  )}
-                </View>
+              {/* Everything above the buttons scrolls, only if it doesn't fit, so
+                  the check-in buttons always stay on screen. */}
+              <ScrollView
+                style={styles.flex}
+                contentContainerStyle={styles.proofScroll}
+                showsVerticalScrollIndicator={false}
+                alwaysBounceVertical={false}
+              >
+              <View style={[styles.bizCard, { borderColor: C.border }]}>
+                <Avatar uri={selected.avatar} name={selected.name} size={44} radius={22} color={getAvatarColor(String(selected.id))} />
                 <View style={styles.flex}>
                   <Text style={[styles.bizName, { color: C.txt }]} numberOfLines={1}>{selected.name}</Text>
                   {selected.location?.address ? (
@@ -418,14 +556,13 @@ export default function CheckInScreen() {
                 </View>
               ) : null}
 
-              <View
-                style={[
-                  styles.rangePill,
-                  { backgroundColor: inRange ? C.accent : C.card, borderColor: inRange ? C.accent : C.border },
-                ]}
-              >
-                <MapPin size={13} color={inRange ? C.accentInv : C.txt2} strokeWidth={2} />
-                <Text style={[styles.rangeText, { color: inRange ? C.accentInv : C.txt2 }]}>
+              <View style={[styles.rangePill, { borderColor: C.border }]}>
+                {inRange ? (
+                  <View style={[styles.rangeDot, { backgroundColor: C.checkin }]} />
+                ) : (
+                  <MapPin size={13} color={C.txt2} strokeWidth={2} />
+                )}
+                <Text style={[styles.rangeText, { color: inRange ? C.txt : C.txt2 }]}>
                   {locState === "loading"
                     ? "Finding your location…"
                     : selectedMeters == null
@@ -441,7 +578,7 @@ export default function CheckInScreen() {
                 )}
               </View>
 
-              <View style={[styles.kindRow, { backgroundColor: C.card }]}>
+              <View style={[styles.kindRow, { borderColor: C.border }]}>
                 {(["photo", "video"] as const).map((k) => {
                   const on = proofKind === k;
                   return (
@@ -477,7 +614,7 @@ export default function CheckInScreen() {
                 activeOpacity={0.85}
                 style={[
                   styles.photoBox,
-                  { backgroundColor: C.card, borderColor: C.border, opacity: inRange ? 1 : 0.4 },
+                  { backgroundColor: C.card, opacity: inRange ? 1 : 0.4 },
                 ]}
               >
                 {photoUri ? (
@@ -490,7 +627,7 @@ export default function CheckInScreen() {
                     {fromPost ? (
                       <ViaPill name={params.viaName} media={params.viaMedia} style={styles.photoVia} />
                     ) : null}
-                    <View style={[styles.retake, { backgroundColor: C.bg }]}>
+                    <View style={[styles.retake, { backgroundColor: C.shadow }]}>
                       <RotateCcw size={13} color={C.txt} strokeWidth={2} />
                       <Text style={[styles.retakeText, { color: C.txt }]}>Retake</Text>
                     </View>
@@ -532,8 +669,7 @@ export default function CheckInScreen() {
                   </Text>
                 </View>
               ) : null}
-
-              <View style={styles.flex} />
+              </ScrollView>
 
               <TouchableOpacity
                 onPress={() => submit(true)}
@@ -541,13 +677,17 @@ export default function CheckInScreen() {
                 activeOpacity={0.82}
                 style={[
                   styles.primaryBtn,
-                  { backgroundColor: C.accent, opacity: !inRange || !photoUri ? 0.35 : 1 },
+                  styles.checkinBtn,
+                  { backgroundColor: C.checkin, opacity: !inRange || !photoUri ? 0.35 : 1 },
                 ]}
               >
                 {submitting ? (
-                  <ActivityIndicator color={C.accentInv} />
+                  <ActivityIndicator color={C.onCheckin} />
                 ) : (
-                  <Text style={[styles.primaryBtnText, { color: C.accentInv }]}>Check in with proof</Text>
+                  <>
+                    <Camera size={17} color={C.onCheckin} strokeWidth={2.2} />
+                    <Text style={[styles.primaryBtnText, { color: C.onCheckin }]}>Check in with proof</Text>
+                  </>
                 )}
               </TouchableOpacity>
               <TouchableOpacity
@@ -561,29 +701,28 @@ export default function CheckInScreen() {
             </>
           )}
         </View>
-      </View>
+      </Sheet>
     );
   }
 
   // ── Step 1: pick a business ─────────────────────────────────────────────
   return (
-    <View style={[styles.root, { backgroundColor: C.bg }]}>
-      <StatusBar barStyle={C.statusBar} />
-      <View style={[styles.pickHeader, { paddingTop: insets.top + 12 }]}>
+    <Sheet>
+      <View style={styles.pickHeader}>
         <View style={styles.titleRow}>
-          <Text style={[styles.title, { color: C.txt }]}>check in</Text>
+          <SheetTitle title="check in" />
           <TouchableOpacity
             onPress={() => router.back()}
             activeOpacity={0.82}
             accessibilityLabel="Close"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            style={[styles.iconBtn, { backgroundColor: C.card, borderColor: C.border }]}
+            style={[styles.iconBtn, { borderColor: C.border }]}
           >
             <X size={18} color={C.txt} strokeWidth={2.2} />
           </TouchableOpacity>
         </View>
         <Text style={[styles.subtitle, { color: C.txt3 }]}>Where are you supporting today?</Text>
-        <View style={[styles.search, { backgroundColor: C.input, borderColor: C.inputBorder }]}>
+        <View style={[styles.search, { backgroundColor: C.card }]}>
           <Search size={15} color={C.txt3} strokeWidth={1.8} />
           <TextInput
             value={query}
@@ -607,7 +746,28 @@ export default function CheckInScreen() {
         data={list}
         keyExtractor={(r) => String(r.business.id)}
         keyboardShouldPersistTaps="handled"
+        numColumns={2}
+        columnWrapperStyle={styles.gridRow}
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+        ListHeaderComponent={
+          top.length && !query.trim() ? (
+            <View style={styles.topWrap}>
+              <TopCluster
+                top={top}
+                onPick={(bid) => {
+                  Haptics.selectionAsync();
+                  setSelectedId(bid);
+                  setPhotoUri(null);
+                  setStep("proof");
+                }}
+              />
+              <Text style={[styles.topTitle, { color: C.txt }]}>Top this week</Text>
+              <Text style={[styles.topSub, { color: C.txt3 }]}>
+                The most supported spots{hereCity ? ` in ${hereCity}` : ""}. Check in with proof to push yours up.
+              </Text>
+            </View>
+          ) : undefined
+        }
         renderItem={({ item }) => {
           const near = item.meters != null && item.meters <= CHECKIN_RADIUS_M;
           return (
@@ -619,26 +779,32 @@ export default function CheckInScreen() {
                 setPhotoUri(null);
                 setStep("proof");
               }}
-              style={[styles.row, { borderBottomColor: C.border }]}
+              style={[styles.tile, { width: tileW, borderColor: C.border }]}
+              accessibilityLabel={`Check in at ${item.business.name}`}
             >
-              <View style={[styles.rowAvatar, { backgroundColor: C.card2 }]}>
-                {item.business.avatar ? (
-                  <Image source={{ uri: item.business.avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                ) : (
-                  <Store size={16} color={C.txt3} strokeWidth={1.8} />
+              <View style={styles.tileTop}>
+                <Avatar
+                  uri={item.business.avatar}
+                  name={item.business.name}
+                  size={44}
+                  radius={22}
+                  color={getAvatarColor(String(item.business.id))}
+                />
+                {item.meters != null && (
+                  <View style={styles.distRow}>
+                    {near ? <View style={[styles.rangeDot, { backgroundColor: C.checkin }]} /> : null}
+                    <Text style={[styles.rowDist, { color: near ? C.txt : C.txt3 }]}>
+                      {near ? "here" : formatDistance(item.meters)}
+                    </Text>
+                  </View>
                 )}
               </View>
-              <View style={styles.flex}>
-                <Text style={[styles.rowName, { color: C.txt }]} numberOfLines={1}>{item.business.name}</Text>
+              <View>
+                <Text style={[styles.rowName, { color: C.txt }]} numberOfLines={2}>{item.business.name}</Text>
                 <Text style={[styles.rowMeta, { color: C.txt3 }]} numberOfLines={1}>
                   {item.business.location?.address ?? ""}
                 </Text>
               </View>
-              {item.meters != null && (
-                <Text style={[styles.rowDist, { color: near ? C.txt : C.txt3 }]}>
-                  {near ? "Here" : formatDistance(item.meters)}
-                </Text>
-              )}
             </TouchableOpacity>
           );
         }}
@@ -665,48 +831,80 @@ export default function CheckInScreen() {
           </TouchableOpacity>
         }
       />
-    </View>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
+  overlay: { flex: 1 },
+  sheet: {
+    flex: 1,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    overflow: "hidden",
+  },
+  topWrap: { alignItems: "center", paddingHorizontal: layout.screenPadding, paddingTop: 6, paddingBottom: 22 },
+  cluster: { flexDirection: "row", alignItems: "center", justifyContent: "center", height: 168 },
+  pebble: {
+    width: 92,
+    height: 128,
+    borderRadius: 46,
+    borderWidth: 3,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pebbleFirst: { width: 108, height: 152, borderRadius: 54, zIndex: 2 },
+  pebbleLeft: { marginRight: -22, transform: [{ rotate: "-9deg" }], zIndex: 1 },
+  pebbleRight: { marginLeft: -22, transform: [{ rotate: "9deg" }], zIndex: 1 },
+  pebbleInitial: { fontFamily: "Roobert-Bold", fontSize: 30 },
+  pebbleRank: {
+    position: "absolute",
+    bottom: 10,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pebbleRankText: { fontFamily: "Roobert-Bold", fontSize: 12 },
+  topTitle: { fontFamily: "Roobert-Bold", fontSize: 24, letterSpacing: -0.7, marginTop: 14 },
+  topSub: { fontFamily: "Roobert-Medium", fontSize: 14, lineHeight: 20, textAlign: "center", marginTop: 6 },
+  grabber: { alignSelf: "center", width: 40, height: 5, borderRadius: 3, marginTop: 8, marginBottom: 6 },
+  titleWrap: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
+  titleDot: { width: 9, height: 9, borderRadius: 5, marginTop: 6 },
   center: { alignItems: "center", justifyContent: "center", paddingHorizontal: layout.screenPadding },
-  pickHeader: { paddingHorizontal: layout.screenPadding, paddingBottom: 8, gap: 10 },
+  pickHeader: { paddingHorizontal: layout.screenPadding, paddingTop: 8, paddingBottom: 12, gap: 12 },
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   title: { fontFamily: "Roobert-Heavy", fontSize: 30, letterSpacing: -1.4 },
-  subtitle: { fontFamily: "Roobert-Regular", fontSize: 14, marginTop: -6 },
+  subtitle: { fontFamily: "Roobert-Medium", fontSize: 14, marginTop: -6 },
   search: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     height: layout.inputHeight,
-    borderRadius: layout.inputRadius,
-    borderWidth: layout.borderWidth,
-    paddingHorizontal: 14,
+    borderRadius: layout.inputHeight / 2,
+    paddingHorizontal: 16,
   },
   searchInput: { flex: 1, height: "100%", fontFamily: "Roobert-Regular", fontSize: 14 },
   warn: { fontFamily: "Roobert-Medium", fontSize: 12 },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
+  gridRow: { gap: 8, paddingHorizontal: 10, marginBottom: 8 },
+  tile: {
+    minHeight: 138,
+    justifyContent: "space-between",
     gap: 12,
-    paddingVertical: 12,
-    marginHorizontal: layout.screenPadding,
-    borderBottomWidth: layout.borderWidth,
+    padding: 14,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth * 2,
   },
-  rowAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rowName: { fontFamily: "Roobert-SemiBold", fontSize: 14, letterSpacing: -0.2 },
-  rowMeta: { fontFamily: "Roobert-Regular", fontSize: 11, marginTop: 2 },
-  rowDist: { fontFamily: "Roobert-SemiBold", fontSize: 12 },
+  tileTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 6 },
+  rowName: { fontFamily: "Roobert-SemiBold", fontSize: 15, letterSpacing: -0.3 },
+  rowMeta: { fontFamily: "Roobert-SemiBold", fontSize: 12, marginTop: 4 },
+  rowDist: { fontFamily: "Roobert-SemiBold", fontSize: 13 },
+  distRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   empty: { paddingVertical: 32, alignItems: "center" },
   emptyText: { fontFamily: "Roobert-Medium", fontSize: 13 },
   addRow: {
@@ -715,11 +913,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     height: 48,
-    marginHorizontal: layout.screenPadding,
-    marginTop: 16,
-    borderRadius: layout.btnRadius,
-    borderWidth: layout.borderWidth,
-    borderStyle: "dashed",
+    marginHorizontal: 10,
+    marginTop: 8,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth * 2,
   },
   addText: { fontFamily: "Roobert-SemiBold", fontSize: 14 },
   header: {
@@ -727,34 +924,27 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: layout.screenPadding,
-    paddingBottom: 8,
+    paddingTop: 8,
+    paddingBottom: 4,
   },
-  headerTitle: { fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.4 },
   iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    borderWidth: layout.borderWidth,
-    borderColor: "transparent",
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth * 2,
     alignItems: "center",
     justifyContent: "center",
   },
   body: { flex: 1, paddingHorizontal: layout.screenPadding, paddingTop: 12, gap: 12 },
+  proofScroll: { flexGrow: 1, gap: 12, paddingBottom: 4 },
   bizCard: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    padding: 12,
-    borderRadius: layout.cardRadius,
-    borderWidth: layout.borderWidth,
-  },
-  bizAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 11,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth * 2,
   },
   bizName: { fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.3 },
   bizAddr: { fontFamily: "Roobert-Regular", fontSize: 12, marginTop: 2 },
@@ -766,9 +956,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 18,
-    borderWidth: layout.borderWidth,
+    borderWidth: StyleSheet.hairlineWidth * 2,
     maxWidth: "100%",
   },
+  rangeDot: { width: 7, height: 7, borderRadius: 4 },
   rangeText: { fontFamily: "Roobert-SemiBold", fontSize: 12, flexShrink: 1 },
   viaCard: {
     flexDirection: "row",
@@ -781,30 +972,33 @@ const styles = StyleSheet.create({
   viaTitle: { fontFamily: "Roobert-SemiBold", fontSize: 14, letterSpacing: -0.2 },
   viaSub: { fontFamily: "Roobert-Regular", fontSize: 12, marginTop: 2 },
   photoVia: { position: "absolute", left: 12, bottom: 12, maxWidth: "70%" },
-  kindRow: { flexDirection: "row", padding: 3, borderRadius: 14, gap: 3 },
+  kindRow: { flexDirection: "row", padding: 3, borderRadius: 22, gap: 3, borderWidth: StyleSheet.hairlineWidth * 2 },
   kind: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    height: 34,
-    borderRadius: 11,
+    height: 36,
+    borderRadius: 18,
   },
   kindText: { fontFamily: "Roobert-SemiBold", fontSize: 13 },
   progressWrap: { gap: 6 },
   progressTrack: { height: 4, borderRadius: 2, overflow: "hidden" },
   progressFill: { height: 4, borderRadius: 2 },
   progressText: { fontFamily: "Roobert-Medium", fontSize: 12 },
+  // Fills the room left above the buttons; if there isn't enough, the area above
+  // the buttons scrolls instead of pushing them off screen.
   photoBox: {
-    height: 300,
+    flexGrow: 1,
+    minHeight: 200,
+    maxHeight: 380,
     borderRadius: layout.cardRadiusLg,
-    borderWidth: layout.borderWidth,
     overflow: "hidden",
   },
-  photoEmpty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 6 },
+  photoEmpty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 24 },
   photoTitle: { fontFamily: "Roobert-SemiBold", fontSize: 15, marginTop: 6 },
-  photoSub: { fontFamily: "Roobert-Regular", fontSize: 12 },
+  photoSub: { fontFamily: "Roobert-Regular", fontSize: 12, lineHeight: 17, textAlign: "center", maxWidth: 240 },
   retake: {
     position: "absolute",
     right: 12,
@@ -820,16 +1014,17 @@ const styles = StyleSheet.create({
   tip: { fontFamily: "Roobert-Regular", fontSize: 11, lineHeight: 15 },
   primaryBtn: {
     height: layout.btnHeight,
-    borderRadius: layout.btnRadius,
+    borderRadius: layout.btnHeight / 2,
     alignItems: "center",
     justifyContent: "center",
     alignSelf: "stretch",
   },
+  checkinBtn: { flexDirection: "row", gap: 8 },
   primaryBtnText: { fontFamily: "Roobert-Bold", fontSize: 15, letterSpacing: -0.3 },
   secondaryBtn: {
     height: layout.btnHeight,
-    borderRadius: layout.btnRadius,
-    borderWidth: layout.borderWidth,
+    borderRadius: layout.btnHeight / 2,
+    borderWidth: StyleSheet.hairlineWidth * 2,
     alignItems: "center",
     justifyContent: "center",
     alignSelf: "stretch",
@@ -846,12 +1041,13 @@ const styles = StyleSheet.create({
   },
   doneSub: { fontFamily: "Roobert-Regular", fontSize: 14, textAlign: "center", marginTop: 6, lineHeight: 20 },
   doneActions: { alignSelf: "stretch", gap: 10, marginTop: 28 },
+  doneBadge: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center" },
   stars: { flexDirection: "row", gap: 10, marginTop: 28 },
   reviewInput: {
     alignSelf: "stretch",
     minHeight: 88,
     marginTop: 24,
-    borderRadius: layout.inputRadius,
+    borderRadius: 22,
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 14,
