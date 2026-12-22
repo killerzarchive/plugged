@@ -82,7 +82,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!token || meCheckLoading || meCheckError) return;
     if (meCheck && meCheck.me == null) {
-      signOut();
+      // The server no longer knows this token: sign out once the current
+      // render has finished (signing out clears state).
+      const t = setTimeout(() => {
+        signOut();
+      }, 0);
+      return () => clearTimeout(t);
     }
   }, [token, meCheck, meCheckLoading, meCheckError, signOut]);
 

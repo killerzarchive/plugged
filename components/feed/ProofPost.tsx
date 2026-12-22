@@ -16,7 +16,7 @@ import { timeAgo } from "@/lib/time";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { Camera, Share as ShareIcon, Unplug, Volume2, VolumeX } from "lucide-react-native";
+import { Share as ShareIcon, Volume2, VolumeX } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
 import { Alert, Image, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
 

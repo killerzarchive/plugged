@@ -1,7 +1,6 @@
 import type { LucideIcon } from "lucide-react-native";
 import {
   Briefcase,
-  Building2,
   Dumbbell,
   Flower2,
   GraduationCap,
@@ -14,7 +13,6 @@ import {
   Pizza,
   Scissors,
   ShoppingBag,
-  Sparkles,
   Store,
   Utensils,
 } from "lucide-react-native";

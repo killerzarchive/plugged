@@ -29,6 +29,8 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
     if (Platform.OS === "android") {
       await Notifications.setNotificationChannelAsync("default", {
         name: "default",
+        // Exported through a re-export the import plugin can't follow.
+        // eslint-disable-next-line import/namespace
         importance: Notifications.AndroidImportance.DEFAULT,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: "#0A84FF",

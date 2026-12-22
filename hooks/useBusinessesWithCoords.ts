@@ -70,6 +70,9 @@ export function useBusinessesWithCoords<T extends BusinessLike>(businesses: T[])
           return { business: h, lat, lng };
         })
         .filter((x): x is WithCoords<T> => x !== null),
+    // geocodeTick isn't read inside: it changes when the shared geocode cache
+    // fills in, which is what should rebuild this list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [businesses, geocodeTick],
   );
 }

@@ -225,8 +225,9 @@ export default function CheckInScreen() {
   const [createPost] = useMutation(CREATE_POST);
   const [createReview] = useMutation(CREATE_REVIEW);
 
+  // Finds you. The first run starts already "loading" (the initial state);
+  // the retry button calls `retryLocate`, which shows loading first.
   const locate = useCallback(async () => {
-    setLocState("loading");
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
@@ -241,18 +242,27 @@ export default function CheckInScreen() {
     }
   }, []);
 
-  useEffect(() => {
+  const retryLocate = useCallback(() => {
+    setLocState("loading");
     locate();
   }, [locate]);
 
-  // Opened from a business page or right after adding a business.
+  // Find you as soon as the sheet opens (after its first render).
   useEffect(() => {
-    if (typeof params.businessId === "string" && params.businessId) {
-      setSelectedId(params.businessId);
-      setPhotoUri(null);
-      setStep("proof");
-    }
-  }, [params.businessId]);
+    const t = setTimeout(locate, 0);
+    return () => clearTimeout(t);
+  }, [locate]);
+
+  // Opened from a business page or right after adding a business: jump to
+  // the proof step (React's "adjust state while rendering" pattern).
+  const paramBusinessId = typeof params.businessId === "string" && params.businessId ? params.businessId : null;
+  const [openedFor, setOpenedFor] = useState<string | null>(null);
+  if (paramBusinessId && openedFor !== paramBusinessId) {
+    setOpenedFor(paramBusinessId);
+    setSelectedId(paramBusinessId);
+    setPhotoUri(null);
+    setStep("proof");
+  }
 
   const distanceTo = useCallback(
     (id: string): number | null => {
@@ -572,7 +582,7 @@ export default function CheckInScreen() {
                         : `${formatDistance(selectedMeters)} away — you need to be within ${CHECKIN_RADIUS_M} m`}
                 </Text>
                 {!inRange && locState !== "loading" && (
-                  <TouchableOpacity onPress={locate} activeOpacity={0.82} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <TouchableOpacity onPress={retryLocate} activeOpacity={0.82} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                     <LocateFixed size={14} color={C.txt} strokeWidth={2} />
                   </TouchableOpacity>
                 )}
