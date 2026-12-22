@@ -1,11 +1,13 @@
 import { SUBMIT_CLAIM } from "@/app/apollo/mutations/app";
+import { Avatar } from "@/components/ui/Avatar";
+import { LabeledInput } from "@/components/ui/LabeledInput";
 import { useColors } from "@/contexts/theme";
-import { type Palette, useThemedStyles } from "@/hooks/useThemedStyles";
+import { getAvatarColor } from "@/lib/avatarColor";
 import { gql } from "@apollo/client";
 import { useMutation, useQuery } from "@apollo/client/react";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowLeft, CheckCircle2, Clock, ShieldCheck, XCircle } from "lucide-react-native";
+import { ArrowLeft, Check, Clock, X } from "lucide-react-native";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -15,7 +17,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -27,6 +28,7 @@ const CLAIM_STATUS_QUERY = gql`
     business(businessId: $businessId) {
       id
       name
+      avatar
       claimed
     }
     me {
@@ -58,7 +60,6 @@ interface Claim {
 
 export default function ClaimBusinessScreen() {
   const C = useColors();
-  const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { businessId } = useLocalSearchParams<{ businessId: string }>();
   const numId = businessId ? parseInt(businessId, 10) : 0;
@@ -68,7 +69,7 @@ export default function ClaimBusinessScreen() {
   const [proofNote, setProofNote] = useState("");
 
   const { data, loading, refetch } = useQuery<{
-    business: { id: string; name: string; claimed: boolean };
+    business: { id: string; name: string; avatar?: string | null; claimed: boolean };
     me: { id: string; claims: Claim[] };
   }>(CLAIM_STATUS_QUERY, { variables: { businessId: numId }, skip: !numId });
 
@@ -98,7 +99,7 @@ export default function ClaimBusinessScreen() {
 
   if (loading && !data) {
     return (
-      <View style={[styles.screen, { alignItems: "center", justifyContent: "center" }]}>
+      <View style={[styles.screen, styles.center, { backgroundColor: C.bg }]}>
         <StatusBar barStyle={C.statusBar} />
         <ActivityIndicator color={C.txt} />
       </View>
@@ -106,86 +107,101 @@ export default function ClaimBusinessScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView
+      style={[styles.screen, { backgroundColor: C.bg }]}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
       <StatusBar barStyle={C.statusBar} />
 
-      <View style={[styles.navBar, { marginTop: insets.top }]}>
-        <TouchableOpacity onPress={() => router.back()} activeOpacity={0.82} style={styles.navBack}>
-          <ArrowLeft size={18} color={C.txt} strokeWidth={2} />
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={[styles.circleBtn, { borderColor: C.border }]}
+        >
+          <ArrowLeft size={18} color={C.txt} strokeWidth={2.2} />
         </TouchableOpacity>
-        <Text style={styles.navTitle} numberOfLines={1}>Claim business</Text>
-        <View style={{ width: 36 }} />
+        <View style={styles.titleWrap}>
+          <Text style={[styles.title, { color: C.txt }]}>claim</Text>
+          <View style={[styles.titleDot, { backgroundColor: C.checkin }]} />
+        </View>
+        <View style={styles.circleSpacer} />
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled">
-        <View style={styles.iconBadge}>
-          <ShieldCheck size={28} color={C.txt} strokeWidth={1.8} />
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]}
+      >
+        <View style={styles.hero}>
+          <View style={[styles.avatarRing, { borderColor: C.border }]}>
+            <Avatar
+              uri={business?.avatar}
+              name={business?.name}
+              size={AVATAR}
+              radius={AVATAR / 2}
+              color={getAvatarColor(String(business?.id ?? businessId))}
+            />
+          </View>
+          <Text style={[styles.name, { color: C.txt }]} numberOfLines={2}>{business?.name ?? "This business"}</Text>
+          <Text style={[styles.ask, { color: C.txt2 }]}>Is this your business?</Text>
         </View>
 
-        <Text style={styles.heading}>{business?.name ?? "This business"}</Text>
-
         {business?.claimed ? (
-          <View style={styles.statusCard}>
-            <CheckCircle2 size={20} color={C.txt} strokeWidth={2} />
-            <Text style={styles.statusTitle}>Already claimed</Text>
-            <Text style={styles.statusBody}>This business has already been claimed by its owner.</Text>
-          </View>
+          <StatusBox kind="done" title="Already claimed" body="The owner has already claimed this business." />
         ) : existingClaim ? (
           <ClaimStatusView claim={existingClaim} />
         ) : (
           <>
-            <Text style={styles.subheading}>
-              Verify you're the owner using the email or phone number listed on this business's profile. We'll auto-approve if it matches — otherwise our team will review it.
+            <Text style={[styles.intro, { color: C.txt2 }]}>
+              Use the email or phone number listed for this business. If it matches, you&apos;re approved straight away. If not, we&apos;ll review it.
             </Text>
 
-            <View style={{ marginTop: 24 }}>
-              <Text style={styles.label}>Business email</Text>
-              <TextInput
-                value={verifyEmail}
-                onChangeText={setVerifyEmail}
-                placeholder="you@business.com"
-                placeholderTextColor={C.txt3}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                style={styles.input}
-              />
+            <View style={styles.sectionRow}>
+              <View style={[styles.sectionDot, { backgroundColor: C.checkin }]} />
+              <Text style={[styles.sectionTitle, { color: C.txt }]}>Verify it&apos;s you</Text>
             </View>
 
-            <View style={{ marginTop: 14 }}>
-              <Text style={styles.label}>Business phone</Text>
-              <TextInput
-                value={verifyPhone}
-                onChangeText={setVerifyPhone}
-                placeholder="555-123-4567"
-                placeholderTextColor={C.txt3}
-                keyboardType="phone-pad"
-                style={styles.input}
-              />
-            </View>
+            <LabeledInput
+              label="Business email"
+              value={verifyEmail}
+              onChangeText={setVerifyEmail}
+              placeholder="you@business.com"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <LabeledInput
+              label="Business phone"
+              value={verifyPhone}
+              onChangeText={setVerifyPhone}
+              placeholder="555-123-4567"
+              keyboardType="phone-pad"
+            />
+            <LabeledInput
+              label="Anything else (optional)"
+              value={proofNote}
+              onChangeText={setProofNote}
+              placeholder="A website, business license, etc."
+              multiline
+            />
 
-            <View style={{ marginTop: 14 }}>
-              <Text style={styles.label}>Additional proof (optional)</Text>
-              <TextInput
-                value={proofNote}
-                onChangeText={setProofNote}
-                placeholder="Link to a website, business license, etc."
-                placeholderTextColor={C.txt3}
-                multiline
-                numberOfLines={3}
-                textAlignVertical="top"
-                style={[styles.input, { minHeight: 84 }]}
-              />
-            </View>
-
-            {error ? <Text style={styles.errorText}>{error.message}</Text> : null}
+            {error ? <Text style={[styles.errorText, { color: C.danger }]}>{error.message}</Text> : null}
 
             <TouchableOpacity
               onPress={handleSubmit}
               disabled={!canSubmit}
-              activeOpacity={0.85}
-              style={[styles.submitBtn, !canSubmit && { opacity: 0.4 }]}
+              activeOpacity={0.82}
+              accessibilityRole="button"
+              style={[styles.submitBtn, { backgroundColor: C.accent }, !canSubmit && styles.dim]}
             >
-              {submitting ? <ActivityIndicator color={C.accentInv} /> : <Text style={styles.submitText}>Submit claim</Text>}
+              {submitting ? (
+                <ActivityIndicator color={C.accentInv} />
+              ) : (
+                <Text style={[styles.submitText, { color: C.accentInv }]}>Submit claim</Text>
+              )}
             </TouchableOpacity>
           </>
         )}
@@ -195,77 +211,104 @@ export default function ClaimBusinessScreen() {
 }
 
 function ClaimStatusView({ claim }: { claim: Claim }) {
-  const C = useColors();
-  const styles = useThemedStyles(makeStyles);
   if (claim.status === "APPROVED") {
-    return (
-      <View style={styles.statusCard}>
-        <CheckCircle2 size={20} color={C.txt} strokeWidth={2} />
-        <Text style={styles.statusTitle}>Claim approved</Text>
-        <Text style={styles.statusBody}>You're now the verified owner of this business.</Text>
-      </View>
-    );
+    return <StatusBox kind="done" title="Claim approved" body="You're now the verified owner of this business." />;
   }
   if (claim.status === "REJECTED") {
     return (
-      <View style={styles.statusCard}>
-        <XCircle size={20} color={C.danger} strokeWidth={2} />
-        <Text style={styles.statusTitle}>Claim rejected</Text>
-        <Text style={styles.statusBody}>
-          We couldn't verify your ownership. Reach out to support if you believe this is a mistake.
-        </Text>
-      </View>
+      <StatusBox
+        kind="rejected"
+        title="Claim not approved"
+        body="We couldn't confirm you own this business. Contact support if you think that's a mistake."
+      />
     );
   }
   return (
-    <View style={styles.statusCard}>
-      <Clock size={20} color={C.txt} strokeWidth={2} />
-      <Text style={styles.statusTitle}>Pending review</Text>
-      <Text style={styles.statusBody}>
-        We couldn't auto-verify your contact info. Our team is reviewing your claim and will follow up soon.
-      </Text>
+    <StatusBox
+      kind="pending"
+      title="Under review"
+      body="Your contact details didn't match the listing, so we're checking your claim and will get back to you soon."
+    />
+  );
+}
+
+interface StatusBoxProps {
+  kind: "done" | "pending" | "rejected";
+  title: string;
+  body: string;
+}
+
+function StatusBox({ kind, title, body }: StatusBoxProps) {
+  const C = useColors();
+  const tint = kind === "rejected" ? C.danger : C.txt;
+  return (
+    <View style={[styles.statusBox, { borderColor: kind === "rejected" ? C.danger : C.border }]}>
+      <View style={[styles.statusIcon, kind === "done" ? { backgroundColor: C.accent } : { borderColor: tint, borderWidth: StyleSheet.hairlineWidth * 2 }]}>
+        {kind === "done" ? (
+          <Check size={18} color={C.accentInv} strokeWidth={2.6} />
+        ) : kind === "pending" ? (
+          <Clock size={18} color={tint} strokeWidth={2.2} />
+        ) : (
+          <X size={18} color={tint} strokeWidth={2.6} />
+        )}
+      </View>
+      <View style={styles.statusCopy}>
+        <Text style={[styles.statusTitle, { color: C.txt }]}>{title}</Text>
+        <Text style={[styles.statusBody, { color: C.txt2 }]}>{body}</Text>
+      </View>
     </View>
   );
 }
 
-const makeStyles = (C: Palette) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg },
-  navBar: {
-    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-    paddingHorizontal: 16, paddingBottom: 12,
+const AVATAR = 96;
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  center: { alignItems: "center", justifyContent: "center" },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingBottom: 6,
   },
-  navBack: {
-    width: 44, height: 44, borderRadius: 14, backgroundColor: C.card,
-    alignItems: "center", justifyContent: "center",
+  circleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  navTitle: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 16, flex: 1, textAlign: "center", marginHorizontal: 10 },
-  iconBadge: {
-    alignSelf: "center", width: 56, height: 56, borderRadius: 18,
-    backgroundColor: C.pill, alignItems: "center", justifyContent: "center",
-    marginTop: 12, marginBottom: 14,
+  circleSpacer: { width: 40 },
+  titleWrap: { flexDirection: "row", alignItems: "flex-end", gap: 3, flexShrink: 1 },
+  title: { fontFamily: "Roobert-Heavy", fontSize: 25, letterSpacing: -1.4 },
+  titleDot: { width: 8, height: 8, borderRadius: 4, marginBottom: 6 },
+  scroll: { paddingHorizontal: 14 },
+  hero: { alignItems: "center", paddingTop: 14 },
+  avatarRing: { padding: 4, borderRadius: AVATAR / 2 + 7, borderWidth: 3 },
+  name: { fontFamily: "Roobert-Bold", fontSize: 24, letterSpacing: -0.8, textAlign: "center", marginTop: 12 },
+  ask: { fontFamily: "Roobert-SemiBold", fontSize: 14, marginTop: 4 },
+  intro: { fontFamily: "Roobert-Medium", fontSize: 14, lineHeight: 20, textAlign: "center", marginTop: 14, marginHorizontal: 12 },
+  sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 4, marginTop: 24, marginBottom: 12 },
+  sectionDot: { width: 8, height: 8, borderRadius: 4, marginTop: 3 },
+  sectionTitle: { fontFamily: "Roobert-Bold", fontSize: 20, letterSpacing: -0.6 },
+  errorText: { fontFamily: "Roobert-SemiBold", fontSize: 13, textAlign: "center", marginTop: 4 },
+  submitBtn: { height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", marginTop: 16 },
+  submitText: { fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.3 },
+  dim: { opacity: 0.4 },
+  statusBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    marginTop: 24,
+    padding: 16,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth * 2,
   },
-  heading: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 20, textAlign: "center", letterSpacing: -0.4 },
-  subheading: {
-    color: C.txt2, fontFamily: "Roobert-Regular", fontSize: 13,
-    lineHeight: 19, textAlign: "center", marginTop: 10, paddingHorizontal: 8,
-  },
-  label: { color: C.txt3, fontFamily: "Roobert-SemiBold", fontSize: 11, marginBottom: 6, textTransform: "uppercase", letterSpacing: 0.4 },
-  input: {
-    height: 48, borderRadius: 14, backgroundColor: C.input,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: C.inputBorder,
-    color: C.txt, fontFamily: "Roobert-Regular", fontSize: 14, paddingHorizontal: 14,
-  },
-  errorText: { color: C.danger, fontFamily: "Roobert-Medium", fontSize: 12, marginTop: 12, textAlign: "center" },
-  submitBtn: {
-    height: 52, borderRadius: 16, backgroundColor: C.accent,
-    alignItems: "center", justifyContent: "center", marginTop: 24,
-  },
-  submitText: { color: C.accentInv, fontFamily: "Roobert-Bold", fontSize: 15 },
-  statusCard: {
-    marginTop: 20, backgroundColor: C.card, borderRadius: 20, padding: 20,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: C.border,
-    alignItems: "center", gap: 8,
-  },
-  statusTitle: { color: C.txt, fontFamily: "Roobert-Bold", fontSize: 15 },
-  statusBody: { color: C.txt2, fontFamily: "Roobert-Regular", fontSize: 13, lineHeight: 19, textAlign: "center" },
+  statusIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  statusCopy: { flex: 1, gap: 3 },
+  statusTitle: { fontFamily: "Roobert-Bold", fontSize: 16, letterSpacing: -0.3 },
+  statusBody: { fontFamily: "Roobert-Medium", fontSize: 13, lineHeight: 18 },
 });
